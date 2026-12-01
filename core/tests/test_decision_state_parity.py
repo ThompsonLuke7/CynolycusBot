@@ -28,6 +28,21 @@ def test_compare_vectors_counts_real_disagreements_only():
     assert np.isclose(t.loc["x", "share"], 1 / 3)
 
 
+def test_spy_day_id_is_an_identifier_not_compared(tmp_path, monkeypatch):
+    from scripts.decision_state import parity_check as pc
+    rows = pd.DataFrame({"decision_ts": [BAR], "bar_ts": [BAR], "ticker": ["SPY"],
+                         "git_commit": [None], "f__day_id": [618.0], "f__ret_1": [0.01]})
+    monkeypatch.setattr(pc, "load_decision_state", lambda root, module, start: rows.copy())
+    monkeypatch.setattr(pc, "FIXED_IN_COMMIT", {})
+    monkeypatch.setattr(pc, "spy_cache_check", lambda sessions: {"sessions": [], "bad_sessions": {}})
+    monkeypatch.setattr(pc, "reference_for", lambda module, archived: (
+        pd.DataFrame({"bar_ts": [BAR], "ticker": ["SPY"], "day_id": [617.0], "ret_1": [0.01]}),
+        ["bar_ts", "ticker"], "stub"))
+    (tmp_path / "spy_day_trader").mkdir()
+    m = pc.run(days=7, root=tmp_path, max_mismatch=0.01, modules=["spy_day_trader"])["modules"]["spy_day_trader"]
+    assert m["status"] == "PASS" and m["ignored_identifiers"] == ["day_id"] and m["features_compared"] == 1
+
+
 def _swing_rows(stamps, tickers, *, synced, selected=None):
     import json
     return pd.DataFrame({

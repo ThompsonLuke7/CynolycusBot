@@ -98,6 +98,12 @@ def _lines_for_date(path: Path, day: date, *, key: str = "timestamp") -> list[di
 # --- checks ------------------------------------------------------------------------
 
 def check_state_store() -> Check:
+    # Since 2026-11-30 nothing trades through the nervous-system Postgres (Meta is
+    # back on the direct path); with the mode off an absent database is expected.
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    if not state_store_enabled():
+        return Check("state_store", "SKIP", "nervous system off (CYNOLYCUS_NERVOUS_SYSTEM_MODE); nothing reads it")
     try:
         with socket.create_connection(("127.0.0.1", 55432), timeout=2):
             return Check("state_store", "PASS", "127.0.0.1:55432 accepts connections")

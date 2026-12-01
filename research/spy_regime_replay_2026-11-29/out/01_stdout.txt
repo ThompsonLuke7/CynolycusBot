@@ -1,0 +1,41 @@
+{'features_all': 1645, 'features_used': 1576, 'excluded': 69}
+long parity {'spearman_test': 0.9882146942546501, 'top15pct_overlap': 0.8612521150592216, 'seconds': 36.2}
+short parity {'spearman_test': 0.9865583148830661, 'top15pct_overlap': 0.8181049069373942, 'seconds': 81.5}
+fold 0 2022-01-01..2022-07-01 long: train 10725 test 4914 (17s)
+fold 0 2022-01-01..2022-07-01 short: train 10725 test 4914 (23s)
+fold 1 2022-07-01..2023-01-01 long: train 15638 test 4985 (19s)
+fold 1 2022-07-01..2023-01-01 short: train 15638 test 4985 (29s)
+fold 2 2023-01-01..2023-07-01 long: train 20623 test 4895 (24s)
+fold 2 2023-01-01..2023-07-01 short: train 20623 test 4895 (34s)
+fold 3 2023-07-01..2024-01-01 long: train 25519 test 4919 (28s)
+fold 3 2023-07-01..2024-01-01 short: train 25519 test 4919 (39s)
+fold 4 2024-01-01..2024-07-01 long: train 30437 test 4868 (31s)
+fold 4 2024-01-01..2024-07-01 short: train 30437 test 4868 (43s)
+fold 5 2024-07-01..2025-01-01 long: train 35307 test 4943 (34s)
+fold 5 2024-07-01..2025-01-01 short: train 35307 test 4943 (48s)
+fold 6 2025-01-01..2025-07-01 long: train 40250 test 4745 (39s)
+fold 6 2025-01-01..2025-07-01 short: train 40250 test 4745 (53s)
+fold 7 2025-07-01..2026-01-01 long: train 44995 test 5019 (42s)
+fold 7 2025-07-01..2026-01-01 short: train 44995 test 5019 (54s)
+fold 8 2026-01-01..2026-04-02 long: train 50013 test 2436 (45s)
+fold 8 2026-01-01..2026-04-02 short: train 50013 test 2436 (61s)
+{
+  "features_all": 1645,
+  "features_used": 1576,
+  "excluded": 69,
+  "parity_long": {
+    "spearman_test": 0.9882146942546501,
+    "top15pct_overlap": 0.8612521150592216,
+    "seconds": 36.2
+  },
+  "parity_short": {
+    "spearman_test": 0.9865583148830661,
+    "top15pct_overlap": 0.8181049069373942,
+    "seconds": 81.5
+  },
+  "oof_rows": 41724,
+  "oof_span": [
+    "2022-01-03 14:30:00+00:00",
+    "2026-04-01 20:00:00+00:00"
+  ]
+}

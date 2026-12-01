@@ -1719,6 +1719,21 @@ class SwingLiveRunner:
         ticker = sig.ticker
         # Entry at close of confirmation bar (matches backtest realism)
         entry_price = float(conf_bar["close"])
+        # Exits-only switch (core/trading_controls.py, account or this module): skip before
+        # any contract lookup. The client gate refuses the order too; this keeps it clean.
+        from core.trading_controls import entry_block_reason
+
+        blocked = entry_block_reason(getattr(self._client, "owner", None) or "multi_ticker_swing_30m")
+        if blocked:
+            logger.info("[%s] entry skipped: %s", ticker, blocked)
+            self._emit("entry_skipped", {
+                "ticker": ticker,
+                "direction": int(sig.direction),
+                "reason": "entries_frozen",
+                "detail": blocked,
+                "entry_price": entry_price,
+            })
+            return
         now_et = datetime.now(_ET)
         bucket = _entry_bucket(now_et)
         if (

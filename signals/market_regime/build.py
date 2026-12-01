@@ -91,6 +91,12 @@ def _publish_states(
     ``core.broker_equity_snapshot.capture_from_env`` does for PORTFOLIO.
     """
 
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    if not state_store_enabled():
+        logger.info("market-regime state publication skipped (nervous system off)")
+        return "DISABLED"
+
     try:
         from core.nervous_system.config.runtime import NervousSystemSettings
         from core.nervous_system.persistence.database import (

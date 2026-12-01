@@ -697,3 +697,21 @@ def test_the_file_never_supplies_a_value_it_does_not_hold(tmp_path, monkeypatch)
     message = str(exc_info.value)
     assert "CYNOLYCUS_ACCOUNT_ALIAS" in message
     assert "CYNOLYCUS_ENVIRONMENT" not in message
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [("off", False), (" OFF ", False), ("", False), ("shadow", True), ("Enforce", True)],
+)
+def test_state_store_enabled_follows_the_mode(raw: str, expected: bool) -> None:
+    """2026-11-30: the mode is the one switch for every state publisher."""
+
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    assert state_store_enabled({"CYNOLYCUS_NERVOUS_SYSTEM_MODE": raw}) is expected
+
+
+def test_state_store_is_disabled_when_the_mode_is_unset() -> None:
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    assert state_store_enabled({}) is False

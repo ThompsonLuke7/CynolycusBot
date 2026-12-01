@@ -223,8 +223,17 @@ log "combined_server args: ${SERVER_ARGS[*]:-(none)}"
 # down until 21:56 ET. Meta lost 13 actions at 09:35 and nothing said why until
 # the daily review. Try to bring it up; if that fails, say so loudly and launch
 # anyway (the server degrades rather than refusing to trade).
+#
+# Since 2026-11-30 nothing trades through the state store (Meta is back on the
+# direct path) and .env sets CYNOLYCUS_NERVOUS_SYSTEM_MODE=off, so the check is
+# skipped. Setting the mode back to shadow/enforce re-enables it. An exported
+# value wins over .env, as it does for the Python side.
+ns_mode="${CYNOLYCUS_NERVOUS_SYSTEM_MODE:-$(sed -n 's/^CYNOLYCUS_NERVOUS_SYSTEM_MODE=//p' "$REPO_ROOT/.env" 2>/dev/null | tail -n 1)}"
+ns_mode="$(printf '%s' "$ns_mode" | tr -d '[:space:]"' | tr '[:upper:]' '[:lower:]')"
 state_store_up() { (exec 3<>/dev/tcp/127.0.0.1/55432) 2>/dev/null; }
-if ! state_store_up; then
+if [ -z "$ns_mode" ] || [ "$ns_mode" = "off" ]; then
+  log "state store: nervous system off (CYNOLYCUS_NERVOUS_SYSTEM_MODE=${ns_mode:-unset}) — not checked"
+elif ! state_store_up; then
   log "WARNING: state store 127.0.0.1:55432 is down — trying: docker compose -f compose.nervous-system.yaml up -d postgres"
   if docker compose -f "$REPO_ROOT/compose.nervous-system.yaml" up -d postgres >> "$SERVER_LOG" 2>&1; then
     for _ in $(seq 1 30); do state_store_up && break; sleep 2; done
@@ -232,8 +241,8 @@ if ! state_store_up; then
   if state_store_up; then
     log "state store is up"
   else
-    log "ERROR: state store still DOWN (is the Docker daemon running?). Meta/governed paths will fail every"
-    log "  context/publication call until it is back: docker compose -f compose.nervous-system.yaml up -d postgres"
+    log "ERROR: state store still DOWN (is the Docker daemon running?). Nervous-system state publication"
+    log "  fails until it is back: docker compose -f compose.nervous-system.yaml up -d postgres"
   fi
 fi
 

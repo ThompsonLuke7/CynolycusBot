@@ -173,7 +173,7 @@ class _ObservableClient(_Client):
         return []
 
 
-def _patch_store(monkeypatch, uow):
+def _patch_store(monkeypatch, uow, *, enabled=True):
     monkeypatch.setattr(_bes, "AlpacaOptionsClient", lambda **_k: _ObservableClient())
     import sys
     import types
@@ -193,8 +193,15 @@ def _patch_store(monkeypatch, uow):
     _from_env.calls = []
     runtime.NervousSystemSettings = type("S", (), {"from_env": staticmethod(_from_env)})
     runtime._from_env = _from_env
+    runtime.state_store_enabled = lambda environ=None: enabled
     database = types.ModuleType("core.nervous_system.persistence.database")
-    database.create_database_engine = lambda _s: object()
+
+    def _engine(_settings):
+        _engine.calls += 1
+        return object()
+
+    _engine.calls = 0
+    database.create_database_engine = _engine
     database.create_session_factory = lambda _e: object()
     uow_mod = types.ModuleType("core.nervous_system.persistence.uow")
     uow_mod.UnitOfWork = lambda _factory: uow
@@ -240,3 +247,18 @@ def test_capture_from_env_keeps_the_local_record_when_publication_fails(tmp_path
     assert result["position_count"] == 1
     assert json.loads(open(result["path"]).readline())["account"]["equity"] == "100123.45"
     assert result["publication_status"] == "FAILED"
+
+
+def test_capture_from_env_skips_the_store_when_the_nervous_system_is_off(tmp_path, monkeypatch):
+    """Since 2026-11-30 the mode is off: keep the mark record, never connect."""
+    uow = _RecordingUow()
+    _patch_store(monkeypatch, uow, enabled=False)
+
+    result = _bes.capture_from_env(env_file=".env", account_label="paper", root=tmp_path)
+
+    import sys
+
+    assert result["publication_status"] == "DISABLED"
+    assert result["position_count"] == 1
+    assert sys.modules["core.nervous_system.persistence.database"].create_database_engine.calls == 0
+    assert uow.committed is False

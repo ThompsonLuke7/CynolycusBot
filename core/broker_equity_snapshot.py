@@ -630,6 +630,15 @@ def capture_from_env(
     if not publish:
         return capture_snapshot(client=client, account_label=account_label, root=root)
 
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    if not state_store_enabled():
+        # Nervous system off (2026-11-30): keep the local mark record, skip the
+        # database entirely rather than recording a connection failure.
+        result = capture_snapshot(client=client, account_label=account_label, root=root)
+        result["publication_status"] = "DISABLED"
+        return result
+
     try:
         from core.nervous_system.config.runtime import NervousSystemSettings
         from core.nervous_system.persistence.database import (

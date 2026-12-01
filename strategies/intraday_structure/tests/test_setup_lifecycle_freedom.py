@@ -155,6 +155,51 @@ def test_a_running_position_is_not_touched_by_the_session_reset() -> None:
     assert "carried over from a prior session" not in _reasons(engine)
 
 
+# --- orphaned setups (no candidate owns them) -------------------------------------------
+
+def _orphan(engine: IntradayStructureEngine, state: SetupState = SetupState.ARMED):
+    """XYZ's setup in ``state`` since DAY1, its candidate evicted (eviction keeps pre-entry setups)."""
+    _warm(engine)
+    setup = engine.setups[SETUP_ID]
+    setup.state, setup.state_entered_at = state, DAY1
+    engine.candidates.pop(("XYZ", Direction.LONG))
+    return setup
+
+
+def _other_ticker_bar(engine: IntradayStructureEngine, at: datetime) -> None:
+    engine.register_candidate(Candidate(ticker="ABC", timestamp=at - timedelta(minutes=1),
+                                        direction=Direction.LONG, sources=("high_liquidity_universe",), score=0.5))
+    engine.on_bar(Bar("ABC", at, 50.0, 50.2, 49.8, 50.0, 10_000.0))
+
+
+def test_an_orphaned_pre_entry_setup_closes_on_the_next_session_first_bar() -> None:
+    engine = _engine()
+    _orphan(engine)
+    _other_ticker_bar(engine, DAY2)  # any candidate's bar: XYZ itself never prints again
+    setup = engine.setups.get(SETUP_ID)
+    assert setup is None or setup.state == SetupState.CLOSED
+    closing = [t for t in engine.transitions if t.setup_id == SETUP_ID and t.to_state == SetupState.CLOSED]
+    assert closing and closing[-1].reason == "carried over from a prior session"
+    assert closing[-1].spot == 100.0, "price comes from XYZ's own tape, not ABC's bar"
+
+
+def test_an_orphan_from_the_same_session_is_kept_for_re_registration() -> None:
+    engine = _engine()
+    setup = _orphan(engine)
+    engine._orphan_sweep_session = None  # force the sweep to run on a same-session bar
+    _other_ticker_bar(engine, DAY1 + timedelta(minutes=40))
+    assert setup.state == SetupState.ARMED
+    engine.register_candidate(_candidate(DAY1 + timedelta(minutes=41)))
+    assert engine.setups[SETUP_ID] is setup and setup.state == SetupState.ARMED
+
+
+def test_an_orphaned_position_is_not_touched() -> None:
+    engine = _engine()
+    setup = _orphan(engine, SetupState.RUNNING)
+    _other_ticker_bar(engine, DAY2)
+    assert setup.state == SetupState.RUNNING
+
+
 # --- pre-entry staleness ------------------------------------------------------------
 
 def test_an_armed_setup_ages_out_and_frees_its_slot() -> None:

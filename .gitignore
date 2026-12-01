@@ -254,6 +254,8 @@ core/API/Schwab_API/schwab_tokens.json
 !**/config/*.json
 !**/config/*.csv
 !examples/intraday_structure/*.json
+# Frozen intraday market-state model (read live by signals.market_regime.intraday_state)
+!signals/market_regime/models/*.json
 
 # Re-include live pipeline dependencies (read by shared_universe / dynamic_theme)
 !themes/theme_expansion_legacy/data/*.csv

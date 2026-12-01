@@ -1,0 +1,34 @@
+0/8158 securities, 118 rows
+1000/8158 securities, 99,769 rows
+2000/8158 securities, 200,024 rows
+3000/8158 securities, 300,434 rows
+4000/8158 securities, 383,918 rows
+5000/8158 securities, 469,264 rows
+6000/8158 securities, 546,350 rows
+7000/8158 securities, 627,690 rows
+8000/8158 securities, 711,340 rows
+{
+  "rows": 721256,
+  "securities": 8007,
+  "missing_bar_files": 0,
+  "months": [
+    "2017-01-01",
+    "2026-10-01"
+  ],
+  "names_per_month_median": 6385,
+  "sector_share": {
+    "XLY": 0.141,
+    "XLF": 0.135,
+    "XLI": 0.122,
+    "XLE": 0.117,
+    "XLK": 0.117,
+    "XLB": 0.092,
+    "XLRE": 0.073,
+    "XLV": 0.064,
+    "XLC": 0.06,
+    "XLU": 0.041,
+    "XLP": 0.038
+  },
+  "median_corr": 0.374,
+  "share_margin_below_0.05": 0.656
+}

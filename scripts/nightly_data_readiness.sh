@@ -335,6 +335,17 @@ fi
   if [ "$REGIME_SHADOW_STATUS" -ne 0 ]; then
     echo "[$(ts)] WARNING: regime shadow log failed (exit=$REGIME_SHADOW_STATUS); research only, readiness unaffected"
   fi
+  # Group-state shadow (research/group_state_2026-11-30/PREREG.md, rule group-state@1): the AI-trade
+  # basket, its subgroups, exposure members, news/regime/credit context and the rotation board.
+  # Research only: no orders, no live state. Append-only; sessions missed while the server was down
+  # are filled from bars that existed then and flagged logged_late.
+  run_timed "post: group-state shadow log" \
+    "${READINESS_GROUP_STATE_TIMEOUT_SECONDS:-1500}" \
+    "$PYTHON" -u -m signals.group_state.shadow_log
+  GROUP_STATE_STATUS=$?
+  if [ "$GROUP_STATE_STATUS" -ne 0 ]; then
+    echo "[$(ts)] WARNING: group-state shadow log failed (exit=$GROUP_STATE_STATUS); research only, readiness unaffected"
+  fi
   echo "[$(ts)] nightly_data_readiness.sh complete status=$STATUS"
 } >> "$LOG_FILE" 2>&1
 

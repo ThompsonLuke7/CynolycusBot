@@ -1,0 +1,336 @@
+{
+  "stock_rows": 8908370,
+  "market_rows": 1839,
+  "sessions": [
+    "2019-06-03",
+    "2026-09-24"
+  ],
+  "coverage": {
+    "swing_30m": {
+      "rows": 1348911,
+      "has_block_row": 0.97,
+      "non_null": {
+        "ctx_stk_rel_vs_sma50": 0.9666,
+        "ctx_stk_rel_slope20": 0.9698,
+        "ctx_stk_rel_ret_60": 0.9644,
+        "ctx_stk_above_sma20": 0.9697,
+        "ctx_stk_capture_asym20": 0.9551,
+        "ctx_stk_lower_high": 0.9638,
+        "ctx_stk_n_flags": 0.9491,
+        "ctx_stk_vs_sec_slope20": 0.963,
+        "ctx_stk_vs_sec_vs_sma50": 0.9624,
+        "ctx_sec_rel_vs_sma50": 0.9189,
+        "ctx_sec_rel_slope20": 0.9189,
+        "ctx_sec_breadth20": 0.9189,
+        "ctx_sec_capture_asym20": 0.9046,
+        "ctx_sec_lower_high_share": 0.9189,
+        "ctx_sec_n_flags": 0.9046,
+        "ctx_sector_code": 0.963,
+        "ctx_sector_margin": 0.963,
+        "ctx_mkt_breadth20": 1.0,
+        "ctx_mkt_sectors_weak": 0.9847,
+        "ctx_mkt_sectors_breakdown": 0.9847,
+        "ctx_mkt_regime_votes": 0.881
+      }
+    },
+    "meta_ranker": {
+      "rows": 796425,
+      "has_block_row": 0.996,
+      "non_null": {
+        "ctx_stk_rel_vs_sma50": 0.9959,
+        "ctx_stk_rel_slope20": 0.9959,
+        "ctx_stk_rel_ret_60": 0.9958,
+        "ctx_stk_above_sma20": 0.9958,
+        "ctx_stk_capture_asym20": 0.9833,
+        "ctx_stk_lower_high": 0.9953,
+        "ctx_stk_n_flags": 0.9827,
+        "ctx_stk_vs_sec_slope20": 0.9957,
+        "ctx_stk_vs_sec_vs_sma50": 0.9954,
+        "ctx_sec_rel_vs_sma50": 0.9398,
+        "ctx_sec_rel_slope20": 0.9398,
+        "ctx_sec_breadth20": 0.9398,
+        "ctx_sec_capture_asym20": 0.9278,
+        "ctx_sec_lower_high_share": 0.9398,
+        "ctx_sec_n_flags": 0.9278,
+        "ctx_sector_code": 0.9957,
+        "ctx_sector_margin": 0.9957,
+        "ctx_mkt_breadth20": 1.0,
+        "ctx_mkt_sectors_weak": 0.9873,
+        "ctx_mkt_sectors_breakdown": 0.9873,
+        "ctx_mkt_regime_votes": 1.0
+      }
+    },
+    "spy_daytrader": {
+      "market_non_null": {
+        "ctx_mkt_breadth20": 1.0,
+        "ctx_mkt_sectors_weak": 0.988,
+        "ctx_mkt_sectors_breakdown": 0.988,
+        "ctx_mkt_regime_votes": 1.0
+      }
+    },
+    "momentum_htf_stage2": {
+      "market_non_null": {
+        "ctx_mkt_breadth20": 1.0,
+        "ctx_mkt_sectors_weak": 0.92,
+        "ctx_mkt_sectors_breakdown": 0.92,
+        "ctx_mkt_regime_votes": 0.7238
+      },
+      "stock_non_null_all_pit_rows": {
+        "ctx_stk_rel_vs_sma50": 0.9654,
+        "ctx_stk_rel_slope20": 0.9742,
+        "ctx_stk_rel_ret_60": 0.9592,
+        "ctx_stk_above_sma20": 0.9642,
+        "ctx_stk_capture_asym20": 0.9598,
+        "ctx_stk_lower_high": 0.9406,
+        "ctx_stk_n_flags": 0.9248,
+        "ctx_stk_vs_sec_slope20": 0.9676,
+        "ctx_stk_vs_sec_vs_sma50": 0.94,
+        "ctx_sec_rel_vs_sma50": 0.8915,
+        "ctx_sec_rel_slope20": 0.8915,
+        "ctx_sec_breadth20": 0.8915,
+        "ctx_sec_capture_asym20": 0.877,
+        "ctx_sec_lower_high_share": 0.8915,
+        "ctx_sec_n_flags": 0.877,
+        "ctx_sector_code": 0.9744,
+        "ctx_sector_margin": 0.9744
+      }
+    }
+  },
+  "leak_screen_stock_rank_ic": {
+    "ctx_stk_rel_vs_sma50": {
+      "as_joined_next_session": 0.0218,
+      "leaky_same_session_control": 0.194
+    },
+    "ctx_stk_rel_slope20": {
+      "as_joined_next_session": 0.0163,
+      "leaky_same_session_control": 0.1798
+    },
+    "ctx_stk_rel_ret_60": {
+      "as_joined_next_session": 0.0243,
+      "leaky_same_session_control": 0.1139
+    },
+    "ctx_stk_above_sma20": {
+      "as_joined_next_session": 0.0111,
+      "leaky_same_session_control": 0.2319
+    },
+    "ctx_stk_capture_asym20": {
+      "as_joined_next_session": -0.0144,
+      "leaky_same_session_control": -0.1672
+    },
+    "ctx_stk_lower_high": {
+      "as_joined_next_session": -0.0128,
+      "leaky_same_session_control": -0.025
+    },
+    "ctx_stk_n_flags": {
+      "as_joined_next_session": -0.016,
+      "leaky_same_session_control": -0.1766
+    },
+    "ctx_stk_vs_sec_slope20": {
+      "as_joined_next_session": 0.0156,
+      "leaky_same_session_control": 0.1725
+    },
+    "ctx_stk_vs_sec_vs_sma50": {
+      "as_joined_next_session": 0.0211,
+      "leaky_same_session_control": 0.1874
+    },
+    "ctx_sec_rel_vs_sma50": {
+      "as_joined_next_session": 0.0013,
+      "leaky_same_session_control": 0.0305
+    },
+    "ctx_sec_rel_slope20": {
+      "as_joined_next_session": 0.0001,
+      "leaky_same_session_control": 0.029
+    },
+    "ctx_sec_breadth20": {
+      "as_joined_next_session": 0.0019,
+      "leaky_same_session_control": 0.0469
+    },
+    "ctx_sec_capture_asym20": {
+      "as_joined_next_session": -0.0028,
+      "leaky_same_session_control": -0.0286
+    },
+    "ctx_sec_lower_high_share": {
+      "as_joined_next_session": -0.004,
+      "leaky_same_session_control": -0.0061
+    },
+    "ctx_sec_n_flags": {
+      "as_joined_next_session": -0.0027,
+      "leaky_same_session_control": -0.0287
+    },
+    "ctx_sector_code": {
+      "as_joined_next_session": -0.0105,
+      "leaky_same_session_control": -0.0102
+    },
+    "ctx_sector_margin": {
+      "as_joined_next_session": 0.0117,
+      "leaky_same_session_control": 0.0115
+    }
+  },
+  "leak_screen_market_corr": {
+    "ctx_mkt_breadth20": {
+      "as_joined_next_session": -0.0442,
+      "leaky_same_session_control": 0.202
+    },
+    "ctx_mkt_sectors_weak": {
+      "as_joined_next_session": 0.0152,
+      "leaky_same_session_control": -0.0613
+    },
+    "ctx_mkt_sectors_breakdown": {
+      "as_joined_next_session": -0.0024,
+      "leaky_same_session_control": -0.0751
+    },
+    "ctx_mkt_regime_votes": {
+      "as_joined_next_session": 0.0274,
+      "leaky_same_session_control": -0.0888
+    }
+  },
+  "quantiles": {
+    "ctx_stk_rel_vs_sma50": [
+      -0.5016,
+      -0.0912,
+      -0.0199,
+      0.0436,
+      0.4836
+    ],
+    "ctx_stk_rel_slope20": [
+      -0.4802,
+      -0.0893,
+      -0.0155,
+      0.0559,
+      0.6593
+    ],
+    "ctx_stk_rel_ret_60": [
+      -0.7203,
+      -0.1747,
+      -0.0403,
+      0.087,
+      1.1727
+    ],
+    "ctx_stk_above_sma20": [
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      1.0
+    ],
+    "ctx_stk_capture_asym20": [
+      -11.6715,
+      -0.8947,
+      0.0877,
+      1.2352,
+      10.1934
+    ],
+    "ctx_stk_lower_high": [
+      0.0,
+      0.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "ctx_stk_n_flags": [
+      0.0,
+      1.0,
+      2.0,
+      4.0,
+      4.0
+    ],
+    "ctx_stk_vs_sec_slope20": [
+      -0.4696,
+      -0.0836,
+      -0.0122,
+      0.0547,
+      0.6492
+    ],
+    "ctx_stk_vs_sec_vs_sma50": [
+      -0.4874,
+      -0.0851,
+      -0.0154,
+      0.0441,
+      0.48
+    ],
+    "ctx_sec_rel_vs_sma50": [
+      -0.1389,
+      -0.0315,
+      -0.0037,
+      0.0254,
+      0.1449
+    ],
+    "ctx_sec_rel_slope20": [
+      -0.1502,
+      -0.0336,
+      -0.0034,
+      0.0296,
+      0.1653
+    ],
+    "ctx_sec_breadth20": [
+      0.0099,
+      0.3034,
+      0.5581,
+      0.7714,
+      0.9833
+    ],
+    "ctx_sec_capture_asym20": [
+      -2.3374,
+      -0.3999,
+      0.0173,
+      0.467,
+      2.5928
+    ],
+    "ctx_sec_lower_high_share": [
+      0.0645,
+      0.3571,
+      0.5806,
+      0.7679,
+      1.0
+    ],
+    "ctx_sec_n_flags": [
+      0.0,
+      0.0,
+      1.0,
+      3.0,
+      4.0
+    ],
+    "ctx_sector_code": [
+      0.0,
+      1.0,
+      3.0,
+      6.0,
+      10.0
+    ],
+    "ctx_sector_margin": [
+      0.0005,
+      0.0131,
+      0.0315,
+      0.065,
+      0.3064
+    ],
+    "ctx_mkt_breadth20": [
+      0.0524,
+      0.3996,
+      0.5544,
+      0.6964,
+      0.8836
+    ],
+    "ctx_mkt_sectors_weak": [
+      0.0909,
+      0.3,
+      0.4444,
+      0.6,
+      1.0
+    ],
+    "ctx_mkt_sectors_breakdown": [
+      0.0,
+      0.1111,
+      0.2727,
+      0.4,
+      0.8
+    ],
+    "ctx_mkt_regime_votes": [
+      0.0,
+      1.0,
+      2.0,
+      4.0,
+      7.0
+    ]
+  }
+}

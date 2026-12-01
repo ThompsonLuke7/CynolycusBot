@@ -94,6 +94,24 @@ def _environment_with_env_file(path: str | os.PathLike = ".env") -> Mapping[str,
     return merged
 
 
+def state_store_enabled(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether anything should write to the nervous-system Postgres at all.
+
+    False when ``CYNOLYCUS_NERVOUS_SYSTEM_MODE`` is ``off`` or unset. Since
+    2026-11-30 no module trades through the governed path: Meta was moved back to
+    the shared direct path by user decision and the database is kept for later.
+    State publishers check this first, so an intentionally absent database is a
+    quiet skip and not a daily stream of connection-refused warnings.
+
+    Reads the raw name only, without validating the full settings, so a partial
+    configuration still answers the question.
+    """
+
+    env = _environment_with_env_file() if environ is None else environ
+    raw = str(env.get(_MODE_NAME, "") or "").strip()
+    return bool(raw) and _normalise_enum(raw) != PolicyMode.OFF.name
+
+
 def _missing_environment_error(names: list[str]) -> ValidationError:
     return ValidationError.from_exception_data(
         "NervousSystemSettings",

@@ -83,6 +83,39 @@ def upsert(rows: pd.DataFrame, path: Path = LIVE_DAILY_CONTEXT) -> int:
     return len(rows)
 
 
+NEWS_SNAPSHOT_DIR = REPO / "Data/research/source_snapshots/news_catalyst_signal"
+NEWS_SNAPSHOT_DAYS = 14   # late articles land within days; ~3 MB a night
+
+
+def snapshot_news_signal(asof: pd.Timestamp, *, source: Path | None = None,
+                         out_dir: Path = NEWS_SNAPSHOT_DIR, days: int = NEWS_SNAPSHOT_DAYS) -> Path | None:
+    """Immutable copy of the recent news_catalyst_signal rows as they stood when tonight's
+    live context rows were built (2026-11-26 parity: the file's daily rows are rewritten as
+    late articles arrive, so any later rebuild counts more news than live had, and so does
+    the training export). Future training can join news as-of these snapshots. The last
+    ``days`` days only: older rows no longer change. Never overwrites; returns the path.
+    (The first snapshot, 2026-11-27 07:35 UTC, kept 45 days.)"""
+    from strategies.multi_ticker_swing.models.export_for_colab import NEWS_CATALYST_SIGNAL
+
+    src = Path(source) if source is not None else NEWS_CATALYST_SIGNAL
+    if not src.exists():
+        logger.warning("news snapshot skipped: %s missing", src)
+        return None
+    taken = pd.Timestamp.now(tz="UTC")
+    out = out_dir / f"asof_{pd.Timestamp(asof).strftime('%Y%m%d')}_taken_{taken.strftime('%Y%m%dT%H%M%SZ')}.parquet"
+    if out.exists():
+        return out
+    news = pd.read_parquet(src)
+    ts = pd.to_datetime(news["timestamp"], utc=True, errors="coerce")
+    recent = news.loc[ts >= taken.normalize() - pd.Timedelta(days=days)].copy()
+    recent["snapshot_taken_utc"] = taken
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".parquet.tmp")
+    recent.to_parquet(tmp, index=False)
+    tmp.replace(out)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--asof", default=None, help="NY date; default today")
@@ -98,9 +131,15 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("no context rows built for %s", [d.date() for d in dates])
         return 1
     total = upsert(rows, Path(args.out))
+    try:
+        snap = snapshot_news_signal(asof)
+    except Exception as exc:  # noqa: BLE001 - research record only; the live rows are written
+        logger.warning("news snapshot failed (%s: %s); live context rows unaffected", type(exc).__name__, exc)
+        snap = None
     cover = rows.drop(columns=["ticker", "date"]).notna().mean()
     print(json.dumps({"tickers": len(tickers), "dates": [str(d.date()) for d in dates], "rows": len(rows),
-                      "file_rows": total, "out": args.out, "sources": rows.attrs.get("sources"),
+                      "file_rows": total, "out": args.out, "news_snapshot": str(snap) if snap else None,
+                      "sources": rows.attrs.get("sources"),
                       "lowest_coverage": cover.sort_values().head(5).round(2).to_dict()}, indent=2, default=str))
     return 0
 

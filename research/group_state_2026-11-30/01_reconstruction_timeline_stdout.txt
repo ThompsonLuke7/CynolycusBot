@@ -1,0 +1,49 @@
+ai_core state counts 2024-06..2026-11: {'NORMAL': 254, 'BREAKDOWN': 161, 'STRONG': 151, 'WEAKENING': 53, 'UNKNOWN': 5}
+
+mean next-20-session relative move by state (in-sample, overlapping, hand-picked group):
+           count    mean  median
+state                           
+BREAKDOWN    143  0.0001 -0.0023
+NORMAL       254  0.0214  0.0294
+STRONG       151  0.0412  0.0488
+UNKNOWN        5 -0.0131  0.0211
+WEAKENING     51  0.0083 -0.0109
+
+ai_core weekly snapshot, Aug-Nov 2026:
+                state  n_flags  rel_slope20  breadth20  capture_asym20  lower_high_share  state_qqq
+session                                                                                            
+2026-08-07  BREAKDOWN      3.0       -0.052      0.660           1.156             0.853  WEAKENING
+2026-08-14     NORMAL      1.0        0.051      0.724          -0.118             0.853     NORMAL
+2026-08-21  BREAKDOWN      4.0       -0.027      0.314           1.066             0.846  BREAKDOWN
+2026-08-28  BREAKDOWN      4.0       -0.035      0.192           1.919             0.801  BREAKDOWN
+2026-09-04  BREAKDOWN      4.0       -0.049      0.295           0.975             0.840  BREAKDOWN
+2026-09-11  BREAKDOWN      3.0       -0.042      0.494           0.533             0.885  WEAKENING
+2026-09-18  WEAKENING      2.0       -0.001      0.526          -0.098             0.872  BREAKDOWN
+2026-09-25     NORMAL      1.0        0.027      0.750          -0.553             0.846  BREAKDOWN
+2026-10-02     NORMAL      1.0        0.115      0.737          -2.232             0.776     NORMAL
+2026-10-09     NORMAL      1.0        0.008      0.606           0.225             0.671  BREAKDOWN
+2026-10-16  BREAKDOWN      4.0       -0.105      0.110           2.232             0.658  BREAKDOWN
+2026-10-23  BREAKDOWN      4.0       -0.156      0.123           2.609             0.697  BREAKDOWN
+2026-10-30  BREAKDOWN      4.0       -0.169      0.187           2.222             0.710  BREAKDOWN
+2026-11-06  BREAKDOWN      4.0       -0.194      0.129           0.861             0.865  BREAKDOWN
+2026-11-13  BREAKDOWN      3.0       -0.051      0.316           0.132             0.826  BREAKDOWN
+2026-11-20  BREAKDOWN      3.0       -0.097      0.026          -0.786             0.826  BREAKDOWN
+2026-11-27  BREAKDOWN      3.0       -0.151      0.090           0.152             0.819  BREAKDOWN
+
+first BREAKDOWN per group:
+                    state_10_06 first_breakdown_after_08_01 first_breakdown_after_10_06
+ai_core                  NORMAL                  2026-08-03                  2026-10-14
+ai_exposure              NORMAL                  2026-08-03                  2026-10-09
+ai_power              BREAKDOWN                  2026-08-03                  2026-10-07
+ai_software              NORMAL                  2026-10-16                  2026-10-16
+compute_semis            NORMAL                  2026-08-03                  2026-10-14
+datacenter_physical   BREAKDOWN                  2026-08-03                  2026-10-07
+hyperscalers             STRONG                  2026-10-16                  2026-10-16
+neocloud                 NORMAL                  2026-08-05                  2026-10-07
+networking_optical       NORMAL                  2026-08-03                  2026-10-14
+semicap_memory           NORMAL                  2026-08-03                  2026-10-14
+
+earlier AI drawdowns (ai_core weekly state):
+  2024-07-05..2024-08-30: ['NORMAL', 'STRONG', 'NORMAL', 'NORMAL', 'WEAKENING', 'WEAKENING', 'BREAKDOWN', 'BREAKDOWN', 'NORMAL']
+  2025-01-17..2025-02-14: ['NORMAL', 'NORMAL', 'WEAKENING', 'WEAKENING', 'WEAKENING']
+  2025-02-21..2025-04-25: ['BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'BREAKDOWN', 'WEAKENING']

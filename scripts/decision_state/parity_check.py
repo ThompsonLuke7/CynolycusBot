@@ -67,6 +67,12 @@ FIXED_IN_COMMIT = {"spy_day_trader": "320dccf7"}
 # effect at the next combined-server restart.
 PRE_FIX = {"multi_ticker_swing_30m":
            lambda df: ~df["run_meta_json"].fillna("").astype(str).str.contains('"bar_sync"')}
+# Archived columns that are identifiers, not model inputs, and depend on where a frame's
+# history starts. spy_day_trader day_id: a factorised session counter, dropped from the
+# training features (Policy/Agent/run_train.py drop_base) and absent from the live GA-XGB
+# long/short feature lists; the live frame starts one session earlier than the nightly
+# rebuild, so it is off by one on every row (2026-11-26).
+IDENTIFIERS = {"spy_day_trader": ("day_id",)}
 NOT_WIRED["dealer_ranker"] = ("reference invalid: dealer_swing_rankings_<snapshot>.parquet is rewritten after "
                               "the 15:45 decision (11-18 file holds a 17:45 capture); the archive is the record")
 
@@ -278,6 +284,8 @@ def run(*, days: int, root: Path, max_mismatch: float, modules: list[str] | None
             sampled = {"tickers": len(keep), "of": int(archived["ticker"].nunique())}
             archived = archived[archived["ticker"].isin(keep)]
         archived = normalize_keys(module, archived)
+        ignored = [c for c in IDENTIFIERS.get(module, ()) if FEATURE_PREFIX + c in archived.columns]
+        archived = archived.drop(columns=[FEATURE_PREFIX + c for c in ignored])
         input_check = None
         if module == "spy_day_trader":
             sessions = sorted(set(_utc(archived["bar_ts"]).dt.tz_convert("America/New_York").dt.date))
@@ -310,6 +318,7 @@ def run(*, days: int, root: Path, max_mismatch: float, modules: list[str] | None
         failed |= status == "FAIL"
         report["modules"][module] = {
             "status": status, "reference": source, **cov, "excluded_pre_fix_rows": excluded,
+            **({"ignored_identifiers": ignored} if ignored else {}),
             **({"sampled_tickers": sampled} if sampled else {}),
             **({"input_check": input_check} if input_check else {}),
             "worst": table.head(10).to_dict(orient="records"), "by_slot": by_slot,

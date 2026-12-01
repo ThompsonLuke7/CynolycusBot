@@ -130,7 +130,8 @@ class AlpacaOptionsClient:
             # the way the broker refuses an unfunded buy, so every caller's
             # existing rejection handling applies unchanged.
             refusal = order_refusal(
-                json_body, get_position=self.get_position, get_account=self.get_account
+                json_body, get_position=self.get_position, get_account=self.get_account,
+                owner=self.owner,
             )
             if refusal is not None:
                 logger.warning(

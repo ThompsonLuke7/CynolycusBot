@@ -93,6 +93,7 @@ def fetch_intraday(
     paginate: bool = True,
     max_pages: int | None = None,
     skip_delisted: bool = True,
+    regular_hours_only: bool = True,
 ) -> pd.DataFrame:
     """
     Fetch intraday bars using Alpaca's official SDK (alpaca-py).
@@ -111,6 +112,9 @@ def fetch_intraday(
         skip_delisted: return empty for symbols in the delisted registry without a
             request. Point-in-time research passes False: Alpaca still serves a dead
             symbol's history, and skipping it silently re-creates survivorship.
+        regular_hours_only: apply `keep_regular_hours` to intraday bars (the long-standing
+            cache definition). False keeps pre-market and after-hours bars (04:00-20:00 ET
+            on SIP); callers that store them must keep them out of regular-session series.
     """
     clean_ticker = normalize_ticker(ticker)
     if skip_delisted and is_delisted(clean_ticker):
@@ -191,7 +195,7 @@ def fetch_intraday(
         .reset_index(drop=True)
     )
     tf_slug = _timeframe_slug(timeframe)
-    if not tf_slug.endswith("d"):
+    if regular_hours_only and not tf_slug.endswith("d"):
         df = keep_regular_hours(df)
 
     if save_path is None:

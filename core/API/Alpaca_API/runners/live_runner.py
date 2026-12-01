@@ -65,8 +65,14 @@ def archive_spy_decision(*, inference, symbol: str, bar15: dict, run_id: str, sc
             cand.setdefault(f"prob__{k}", v)
         for k, v in (thresholds or {}).items():
             cand[f"thr__{k}"] = v
+        # The GA pivot/tb models' own inputs (stacked p_* parity, 2026-11-26). Extras, not
+        # f__ features: the nightly reference holds only the meta features.
+        ga_row = _spy_ga_input_row(inference)
+        if ga_row is not None:
+            for k, v in ga_row.items():
+                cand[f"ga__{k}"] = float(v)
         extras = ["raw_action", "raw_pos", "exec_pos", "gate_status",
-                  *[c for c in cand if c.startswith(("prob__", "thr__"))]]
+                  *[c for c in cand if c.startswith(("prob__", "thr__", "ga__"))]]
         archive_decision_state(
             module=SPY_ARCHIVE_MODULE,
             run_id=run_id,
@@ -88,6 +94,19 @@ def archive_spy_decision(*, inference, symbol: str, bar15: dict, run_id: str, sc
     except Exception:  # noqa: BLE001 - archiving must never stop the bar handler
         import logging
         logging.getLogger(__name__).exception("spy: decision-state archive failed (handler continues)")
+
+
+def _spy_ga_input_row(inference) -> pd.Series | None:
+    """The GA predictor's last input row, found through engine -> agent -> base agent."""
+    obj = inference
+    for _ in range(4):
+        if obj is None:
+            return None
+        predictor = getattr(obj, "_ga_predictor", None)
+        if predictor is not None and hasattr(predictor, "last_input_row"):
+            return predictor.last_input_row()
+        obj = getattr(obj, "_base_agent", None) or getattr(obj, "_agent", None)
+    return None
 
 
 def _spy_signal_score(probs: dict, raw_pos: int) -> float | None:
@@ -1347,6 +1366,53 @@ def _extend_context_with_alpaca_gap(
     combined = combined.sort_values("timestamp")
     combined = combined.drop_duplicates(subset=["symbol", "timestamp"], keep="last")
     return combined.reset_index(drop=True)
+
+
+def sync_context_bars_from_rest(
+    df: pd.DataFrame | None,
+    *,
+    ticker: str,
+    feed: DataFeed,
+    interval_minutes: int = 10,
+    now: pd.Timestamp | None = None,
+    lookback: pd.Timedelta = pd.Timedelta(hours=2),
+    fetch=None,
+) -> tuple[pd.DataFrame | None, dict]:
+    """Overwrite the recent buckets of a stream-built context frame with REST bars.
+
+    The SPY loop decides when SPY's own bucket closes, but a context symbol's stream
+    bar is only emitted when that symbol next trades, so thin names (VIXY, UUP) often
+    had no bar yet for the just-closed bucket and the model forward-filled the previous
+    one (parity 2026-11-25: VIXY stale on 25/38 decisions). By the end of the day the
+    stream bars equal the REST bars (11-25 VIXY/UUP/QQQ: identical), so this only
+    fixes timing. Complete buckets only (start + interval <= now); REST rows replace
+    stream rows for the same bucket start. Returns (frame, summary)."""
+    if fetch is None:
+        fetch = fetch_intraday
+    step = pd.Timedelta(minutes=int(interval_minutes))
+    now = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now).tz_convert("UTC")
+    start = (now - lookback).floor(step)
+    fetched = fetch(ticker=ticker, start=start.isoformat(), end=now.isoformat(),
+                    timeframe=f"{int(interval_minutes)}Min", limit=None, feed=feed, save_path=None)
+    if fetched is None or fetched.empty:
+        return df, {"symbol": ticker, "fetched": 0, "replaced": 0, "added": 0, "changed": 0}
+    if "timestamp" not in fetched.columns:
+        fetched = fetched.reset_index().rename(columns={"index": "timestamp"})
+    rest = _normalize_runtime_vix_frame(fetched, symbol=ticker)
+    rest = rest[rest["timestamp"] + step <= now]
+    if df is None or df.empty:
+        base = rest.iloc[0:0]
+    else:
+        base = _normalize_runtime_vix_frame(df, symbol=ticker)
+    overlap = base[base["timestamp"].isin(rest["timestamp"])].set_index("timestamp")
+    cols = ["open", "high", "low", "close", "volume"]
+    joined = overlap[cols].join(rest.set_index("timestamp")[cols], rsuffix="_rest", how="inner")
+    changed = int((~np.isclose(joined[cols].to_numpy(float), joined[[c + "_rest" for c in cols]].to_numpy(float),
+                               rtol=1e-9, equal_nan=True)).any(axis=1).sum()) if len(joined) else 0
+    out = pd.concat([base[~base["timestamp"].isin(rest["timestamp"])], rest], ignore_index=True)
+    out = out.sort_values("timestamp", kind="stable").reset_index(drop=True)
+    return out, {"symbol": ticker, "fetched": int(len(rest)), "replaced": int(len(overlap)),
+                 "added": int((~rest["timestamp"].isin(base["timestamp"])).sum()), "changed": changed}
 
 
 def _resolve_symbolized_path(template: str | Path, *, symbol: str) -> Path:

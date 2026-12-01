@@ -143,6 +143,8 @@ class IntradayStructureEngine:
         self._bar_counts: dict[str, int] = defaultdict(int)
         self._unsaved_transitions = False
         self._next_transition_persist = 0.0
+        # ET session the orphan sweep last ran for; see _close_orphaned_prior_session_setups.
+        self._orphan_sweep_session = None
         self._detectors = {
             SetupType.V_REVERSAL: VReversalDetector(),
             SetupType.BREAKOUT: BreakoutContinuationDetector(),
@@ -300,6 +302,35 @@ class IntradayStructureEngine:
             elif setup.state == SetupState.WATCHING:
                 self.setups[setup.setup_id] = self._new_setup(candidate, setup.setup_type, now=bar.timestamp)
 
+    def _close_orphaned_prior_session_setups(self, bar: Bar) -> None:
+        """Close pre-entry setups from earlier sessions that no candidate owns, once a session.
+
+        ``_reset_prior_session_setups`` runs per candidate, so it never reaches a setup
+        whose candidate is gone: capacity eviction drops only WATCHING shells, and the TTL
+        sweep closes only setups of candidates it expires. Those orphans never closed and
+        kept the carried-setups integrity check red: on 2026-11-30, 16 from July/August
+        (11 tickers, none registered), the oldest SETUP_DETECTED since 07-23.
+
+        Earlier sessions only, so a candidate re-registered later in the same session
+        picks its live setup back up. Positions (RUNNING and later) are never touched.
+        """
+        session = bar.timestamp.astimezone(ET).date()
+        if self._orphan_sweep_session == session:
+            return
+        self._orphan_sweep_session = session
+        for setup in list(self.setups.values()):
+            if setup.state not in PRE_ENTRY_STATES or (setup.ticker, setup.direction) in self.candidates:
+                continue
+            began = setup.state_entered_at or setup.created_at
+            if began is None or began.astimezone(ET).date() >= session:
+                continue
+            setup.metadata["exit_reason"] = "carried over from a prior session"
+            self._transition(
+                setup, SetupState.CLOSED, bar, "carried over from a prior session",
+                ("session_reset", "no_candidate"), phase="CLOSED",
+                observed=self._last_observed(setup.ticker),
+            )
+
     def _pre_entry_age(self, setup: SetupRecord) -> int:
         """Bars since the setup left WATCHING. Setups from before this clock fall back to bars_alive."""
         detected = setup.metadata.get("detected_bar_count")
@@ -347,6 +378,7 @@ class IntradayStructureEngine:
             return []
         self._expire_candidates(bar)
         emitted_before = len(self.transitions)
+        self._close_orphaned_prior_session_setups(bar)
         for candidate in active_candidates:
             if (candidate.ticker, candidate.direction) not in self.candidates:
                 continue

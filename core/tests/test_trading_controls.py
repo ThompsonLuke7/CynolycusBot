@@ -9,9 +9,11 @@ import pytest
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.trading_controls import (
     TradingControls,
+    entry_block_reason,
     load_controls,
     order_refusal,
     write_controls,
+    write_module_control,
 )
 
 FROZEN = TradingControls(entries_frozen=True, reason="test freeze", source="test")
@@ -249,3 +251,68 @@ def test_client_without_a_controls_file_is_unchanged(client, monkeypatch) -> Non
     monkeypatch.setattr("core.API.Alpaca_API.options.options_api.urllib.request.urlopen", transport)
     assert client.submit_order(symbol="AMD", qty=1, side="buy") == {"id": "entry-1"}
     assert sent == ["POST"]
+
+
+# --------------------------------------------------------------------------
+# per-module freeze (2026-11-27: 30m exits-only while its model is retrained)
+# --------------------------------------------------------------------------
+
+M30 = "multi_ticker_swing_30m"
+BUY = {"symbol": "AMD261204C00200000", "qty": 1, "side": "buy", "position_intent": "buy_to_open"}
+SELL = {"symbol": "AMD261204C00200000", "qty": 1, "side": "sell", "position_intent": "sell_to_close"}
+
+
+def _module_frozen(tmp_path):
+    return write_module_control(module=M30, entries="frozen", reason="leak retrain",
+                                set_at_utc="2026-11-27T07:00:00Z", path=tmp_path / "c.json")
+
+
+def test_module_freeze_refuses_only_that_owners_entries(tmp_path) -> None:
+    ctl = load_controls(_module_frozen(tmp_path))
+    assert not ctl.entries_frozen and ctl.module_freeze_reason(M30) == "leak retrain"
+    kw = dict(get_position=_no_position, get_account=_account(), controls=ctl)
+    assert order_refusal(BUY, owner=M30, **kw)["code"] == "module_entries_frozen"
+    assert order_refusal(SELL, owner=M30, **kw) is None
+    assert order_refusal(BUY, owner="spy_day_trader", **kw) is None
+    assert order_refusal(BUY, owner=None, **kw) is None
+
+
+def test_account_writes_keep_module_freezes_and_reopen_works(tmp_path) -> None:
+    path = _module_frozen(tmp_path)
+    write_controls(entries="open", reason="", set_at_utc="2026-11-27T08:00:00Z", path=path)
+    assert load_controls(path).module_freeze_reason(M30) == "leak retrain"
+    write_module_control(module=M30, entries="open", reason="retrained", set_at_utc="x", path=path)
+    assert load_controls(path).frozen_modules == ()
+
+
+def test_entry_block_reason_covers_account_and_module(tmp_path) -> None:
+    ctl = load_controls(_module_frozen(tmp_path))
+    assert "leak retrain" in entry_block_reason(M30, ctl)
+    assert entry_block_reason("spy_day_trader", ctl) is None
+    assert entry_block_reason("spy_day_trader", FROZEN).startswith("account entries frozen")
+
+
+def test_a_malformed_modules_block_freezes_everything(tmp_path) -> None:
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps({"entries": "open", "modules": {M30: {"entries": "maybe"}}}))
+    assert load_controls(path).entries_frozen
+    with pytest.raises(Exception):
+        write_controls(entries="open", reason="", set_at_utc="x", path=path)
+    write_controls(entries="frozen", reason="repair", set_at_utc="x", path=path)
+    assert load_controls(path).entries_frozen
+
+
+def test_owned_client_is_refused_while_its_module_is_frozen(client, tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CYNOLYCUS_TRADING_CONTROLS", str(_module_frozen(tmp_path)))
+    client.owner = M30
+    sent = []
+
+    def transport(request, timeout=None):
+        sent.append(request.get_method())
+        return _Response({"id": "should-not-exist"})
+
+    monkeypatch.setattr("core.API.Alpaca_API.options.options_api.urllib.request.urlopen", transport)
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        client.submit_order(symbol="AMD261204C00200000", qty=1, side="buy", position_intent="buy_to_open")
+    assert caught.value.code == 403 and "module_entries_frozen" in str(caught.value.reason)
+    assert sent == []

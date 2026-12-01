@@ -1,0 +1,75 @@
+[16:47:14] daily data + Family A groups (as in 03)
+[16:49:37] 1099 sector-months, 2865 names; loading 1H -> 4H
+[17:00:42] H1 on the 4H clock
+[17:00:45] lead time + false alarms vs the daily clock
+{
+  "h1_4h": {
+    "n_rows": 36154,
+    "breakdown_mean": 4.848580562999093e-06,
+    "ci": [
+      -0.004210909903412407,
+      0.0043187664360877
+    ],
+    "mde": 0.006192655490735941,
+    "placebo_pct": 34.1,
+    "by_block": {
+      "pre_2022": 0.00045204217678839674,
+      "2022_bear": 0.005019707912765622,
+      "2023_recovery": -0.008079290399601795,
+      "2024_trend": -0.0012185092916292685,
+      "2025_chop": 0.007266020543561914,
+      "2026_rotation": -0.0024391314495773864
+    },
+    "neg_blocks": 3,
+    "by_state": {
+      "BREAKDOWN": {
+        "count": 11010,
+        "mean": 4.848580562998753e-06
+      },
+      "NORMAL": {
+        "count": 12948,
+        "mean": -0.0021712393261250347
+      },
+      "STRONG": {
+        "count": 6192,
+        "mean": -0.0016889334885137484
+      },
+      "WEAKENING": {
+        "count": 6004,
+        "mean": -0.002774628069225004
+      }
+    },
+    "pass_rule": false
+  },
+  "lead": {
+    "daily_onsets": 500,
+    "with_4h_flag_in_prior_20": 432,
+    "median_lead_sessions": 11.0,
+    "lead_distribution": {
+      "count": 432.0,
+      "mean": 11.12,
+      "std": 7.07,
+      "min": 0.0,
+      "25%": 4.0,
+      "50%": 11.0,
+      "75%": 19.0,
+      "max": 20.0
+    }
+  },
+  "false_alarm": {
+    "daily_onsets_scored": 500,
+    "daily_rate": 0.472,
+    "4h_onsets_scored": 577,
+    "4h_rate": 0.43500866551126516
+  },
+  "daily_h1_A_20": {
+    "breakdown_mean": -0.001050631813008555,
+    "ci": [
+      -0.005294545538078461,
+      0.003402614353440666
+    ],
+    "placebo_pct": 40.5,
+    "pass_rule": false
+  },
+  "prefer_4h": false
+}

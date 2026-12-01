@@ -279,6 +279,13 @@ def publish_dealer_states(
         result["status"] = "NO_STATES"
         return result
 
+    from core.nervous_system.config.runtime import state_store_enabled
+
+    if not state_store_enabled():
+        logger.info("dealer states not published (nervous system off)")
+        result["status"] = "DISABLED"
+        return result
+
     try:
         from core.nervous_system.config.runtime import NervousSystemSettings
         from core.nervous_system.persistence.database import (

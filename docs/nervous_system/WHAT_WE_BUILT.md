@@ -3,9 +3,30 @@
 A walkthrough of roughly four weeks of work across 27 tasks. Written to be read
 start to finish by someone who wasn't in the room.
 
-**Status: built, not deployed.** Meta Ranker routes through it; the other five
-strategies do not. Nothing has run in production. Whether it improves trading
-results is unknown and is not the claim being made here.
+**Status (2026-11-30): parked.** Meta ran through it in paper from 2026-08-08
+to 2026-11-30. The user then moved Meta back to the shared direct path that the
+other modules use, and set `CYNOLYCUS_NERVOUS_SYSTEM_MODE=off`. Why:
+- Five Postgres outages (Docker Desktop does not restart on its own) held
+  Meta's orders, exits included. That contradicts §26 of the design, which
+  blocks entries but still lets exits through.
+- Fills, outcomes and refusals were never recorded (nothing calls
+  `append_execution_event` or `append_outcome_revision`), so its value could
+  not be measured.
+- Every entry received the same multiplier, so the policy never told trades
+  apart.
+
+Meta kept the two effects it had: $1,875 entries and the $5M 20-day
+dollar-volume floor, now set in its own runner. The code, the tests and the
+database volume are kept.
+
+Before resuming:
+- Fix the client order ID mismatch. The adapter sends `idempotency_key[:48]`
+  while the gateway journals and recovers by `cyno-<env>-<hash>`.
+- Let exits through when Postgres is down.
+- Wire fills and outcomes.
+
+Original status: built, not deployed. Nothing has run in production. Whether it
+improves trading results is unknown and is not the claim being made here.
 
 ---
 

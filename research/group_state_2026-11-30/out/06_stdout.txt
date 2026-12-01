@@ -1,0 +1,50 @@
+[00:13:16] data (as in 03)
+[00:17:21] H4 with the coverage-fixed stock components
+{
+  "note": "H4 rerun, stock_components coverage fix 2026-12-01; otherwise identical to 03",
+  "H4": {
+    "n_rows": 1555301,
+    "n_stock_bd_in_sector_bd": 285762,
+    "n_stock_ok_in_sector_bd": 99299,
+    "diff": 0.005840671295448964,
+    "ci": [
+      0.0008312207823705641,
+      0.010350125412199448
+    ],
+    "mde": 0.006787100060431923,
+    "placebo_pct": 0.0,
+    "placebo_mean": -0.0006225932323512639,
+    "by_block": {
+      "pre_2022": 0.004442160477972861,
+      "2022_bear": 0.014169217014035226,
+      "2023_recovery": 0.003658895685967181,
+      "2024_trend": 0.007182160960381425,
+      "2025_chop": 0.005273672791429205,
+      "2026_rotation": 0.019559123076390135
+    },
+    "neg_blocks": 0,
+    "mean_stock_bd_in_sector_bd": 0.0014500544949508456,
+    "mean_stock_ok_in_sector_bd": -0.004390616800498119,
+    "h4b_stock_bd_sector_ok_mean": -0.004207325170636466,
+    "h4b_n": 202637,
+    "pass_rule": false
+  },
+  "H4_before_fix": {
+    "n_rows": 1555301,
+    "diff": 0.005840671295448964,
+    "ci": [
+      0.0010005811423046765,
+      0.01053896634973075
+    ],
+    "placebo_pct": 0.0,
+    "by_block": {
+      "pre_2022": 0.004442160477972861,
+      "2022_bear": 0.014169217014035226,
+      "2023_recovery": 0.003658895685967181,
+      "2024_trend": 0.007182160960381425,
+      "2025_chop": 0.005273672791429205,
+      "2026_rotation": 0.019559123076390135
+    },
+    "neg_blocks": 0
+  }
+}

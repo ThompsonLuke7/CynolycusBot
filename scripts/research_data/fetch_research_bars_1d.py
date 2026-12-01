@@ -54,9 +54,10 @@ def _us_trading_day_hours(now: datetime | None = None) -> bool:
     return ny.weekday() < 5 and 8 <= ny.hour < 17
 
 
-def throttle_http(per_minute: int, market_per_minute: int | None = None) -> None:
+def throttle_http(per_minute: int, market_per_minute: int | None = None, busy=None) -> None:
     """Space every HTTP request in this process >= 60/per_minute s apart, shared by all threads
-    (``market_per_minute`` instead on weekdays 08:00-17:00 ET, so the live stack keeps headroom).
+    (``market_per_minute`` instead on weekdays 08:00-17:00 ET, or whenever ``busy()`` is true, so the
+    live stack and the data pipelines keep headroom).
 
     Alpaca allows 200 data requests a minute per account, and a 1Hour history comes back
     ~2,000 bars a page (~20 requests per symbol). Unthrottled workers trip 429s; the SDK
@@ -69,7 +70,8 @@ def throttle_http(per_minute: int, market_per_minute: int | None = None) -> None
     original = requests.Session.request
 
     def request(self, *args, **kwargs):
-        rpm = market_per_minute if market_per_minute and _us_trading_day_hours() else per_minute
+        slow = _us_trading_day_hours() or (busy is not None and busy())
+        rpm = market_per_minute if market_per_minute and slow else per_minute
         with lock:
             wait = last[0] + 60.0 / rpm - time.monotonic()
             if wait > 0:

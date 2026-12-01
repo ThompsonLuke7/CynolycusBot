@@ -7,7 +7,10 @@ an equal-weight long-only target portfolio.
 
 SAFETY (read before running live):
   * DRY-RUN by default. Orders are only submitted with --submit.
-  * PAPER account only. --live is rejected: the governed path has no live route.
+  * PAPER account only. --live is rejected.
+  * Orders go straight to the broker through the shared 4H execution helpers, like
+    HTF/Momentum/Dealer. Meta ran through the nervous-system gateway (Postgres)
+    2026-08-08..2026-11-30; that route is parked, see docs/nervous_system/WHAT_WE_BUILT.md.
   * Scoped holdings: this runner ONLY ever sells symbols it previously bought (tracked in
     live_state.json). It never touches positions opened by other strategies sharing the account.
   * Staleness guard: refuses to trade if the matrix's latest bar is older than
@@ -41,7 +44,6 @@ import pandas as pd
 
 from core.live_state import module_state_lock, load_state, save_state
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
-from core.nervous_system.contracts.enums import InstrumentFamily
 from core.decision_state_archive import (
     archive_decision_state,
     file_asof,
@@ -55,16 +57,8 @@ from core.live_signal_audit import (
     build_option_order_audit,
     build_signal_audit,
 )
-from core.nervous_system.contracts.enums import PolicyMode
-from signals.meta_context.meta_ranker.gateway_execution import (
-    GovernedPathUnavailable,
-    build_router,
-)
-from signals.meta_context.meta_ranker.nervous_system_adapter import MetaIntentConfig
 from signals.meta_context.meta_ranker.score import score_frame
-from signals.meta_context.meta_ranker.ticker_state_publication import (
-    publish_ticker_states,
-)
+from signals.meta_context.meta_ranker.ticker_state_publication import dollar_volume_20d
 from core.live_4h_exec import (
     ExecPolicy,
     build_mixed_plan,
@@ -72,12 +66,11 @@ from core.live_4h_exec import (
     defer_exits_if_opg_unavailable,
     drop_failed_entry,
     exit_action as _shared_exit_action,
-    managed_key_for_symbol,
     mark_entry_unconfirmed,
-    plan_row_routes,
     record_exit_realized_pnl,
     track_exit_submission,
     shares_for_notional,
+    submit_option_exit_with_ladder,
     submit_pending_exit_orders,
     submit_pending_open_entries,
 )
@@ -261,9 +254,12 @@ def meta_feature_names(models_dir: Path | None = None) -> list[str] | None:
 
 
 def meta_cross_section_gates(result: MetaRankingResult, config: MetaRankingConfig,
-                             entry_ok: Mapping[str, bool]) -> tuple[dict[str, pd.Series], pd.Series]:
+                             entry_ok: Mapping[str, bool],
+                             liquidity_ok: Mapping[str, bool] | None = None,
+                             ) -> tuple[dict[str, pd.Series], pd.Series]:
     """Per-name gate outcomes and rank, mirroring rank_meta_candidates_with_diagnostics
-    exactly (same filters, same stable sort), plus the new-entry quality gate."""
+    exactly (same filters, same stable sort), plus the new-entry quality gate and,
+    when given, the new-entry dollar-volume floor."""
     scored = result.scored
     combo = pd.to_numeric(scored["s_combo"], errors="coerce")
     finite = combo.map(math.isfinite).astype(bool)
@@ -284,15 +280,28 @@ def meta_cross_section_gates(result: MetaRankingResult, config: MetaRankingConfi
         "top_k": rank <= config.top_k,
         "quality_floor": scored["ticker"].map(lambda t: bool(entry_ok.get(t, False))),
     }
+    if liquidity_ok is not None:
+        gates["min_dollar_volume"] = scored["ticker"].map(lambda t: bool(liquidity_ok.get(t, False)))
     return gates, rank
 
 
 def archive_meta_decision(args, *, result: MetaRankingResult, config: MetaRankingConfig,
-                          entry_ok: Mapping[str, bool], run_id: str, inference_start) -> None:
+                          entry_ok: Mapping[str, bool], run_id: str, inference_start,
+                          liquidity_ok: Mapping[str, bool] | None = None) -> None:
     """Write every scored name on the decision bar to the decision-state archive.
-    Never raises: a failed archive must not stop the pass."""
+    Never raises: a failed archive must not stop the pass.
+
+    ``entry_ok`` is the quality gate; ``liquidity_ok`` the dollar-volume floor.
+    A name is selected only when it passes both."""
     try:
-        gates, rank = meta_cross_section_gates(result, config, entry_ok)
+        gates, rank = meta_cross_section_gates(result, config, entry_ok, liquidity_ok)
+        liquid = liquidity_ok if liquidity_ok is not None else {t: True for t in entry_ok}
+
+        def _action(t: str, quality: bool) -> str:
+            if not quality:
+                return "quality_gated"
+            return "entry" if liquid.get(t, False) else "liquidity_gated"
+
         cand = result.scored.copy()
         cand["meta_rank"] = rank
         features = meta_feature_names()
@@ -306,9 +315,9 @@ def archive_meta_decision(args, *, result: MetaRankingResult, config: MetaRankin
             rank_col="meta_rank",
             feature_cols=features,
             gates=gates,
-            selected=[t for t, ok in entry_ok.items() if ok],
+            selected=[t for t, ok in entry_ok.items() if ok and liquid.get(t, False)],
             side="long",
-            action={t: ("entry" if ok else "quality_gated") for t, ok in entry_ok.items()},
+            action={t: _action(t, ok) for t, ok in entry_ok.items()},
             extra_cols=extras,
             model_paths=[HERE / "models"],
             model_version=model_version(),
@@ -319,6 +328,7 @@ def archive_meta_decision(args, *, result: MetaRankingResult, config: MetaRankin
                 "mode": getattr(args, "mode", None),
                 "config_version": runner_config_version(args),
                 "quality_floor": getattr(args, "quality_floor", None),
+                "min_dollar_volume": getattr(args, "min_dollar_volume", None),
             },
             inference_start=inference_start,
             inference_end=utc_now(),
@@ -327,13 +337,13 @@ def archive_meta_decision(args, *, result: MetaRankingResult, config: MetaRankin
         logger.exception("meta_ranker: decision-state archive failed (pass continues)")
 
 
-# --- governed-intent lineage -------------------------------------------------
+# --- decision lineage --------------------------------------------------------
 # The decision-relevant runner settings. A change to any of them is a change to
-# the policy that produced the decision, so it must change the recorded
-# config_version and therefore the intent identity.
+# the policy that produced the decision, so it must change the config_version
+# the decision-state archive records.
 RUNNER_CONFIG_FIELDS = (
     "mode", "top_k", "liquidity_floor", "combo_floor", "quality_floor",
-    "target_notional", "take_profit", "scale_frac", "horizon_bars",
+    "min_dollar_volume", "target_notional", "take_profit", "scale_frac", "horizon_bars",
     "grace_bars", "stop_loss", "trail_stop", "roll_trading_days",
 )
 
@@ -366,66 +376,6 @@ def model_version() -> str:
         (p.name, p.stat().st_size) for p in models_dir.rglob("*") if p.is_file()
     )
     return "meta-combo@" + _short_hash(entries)
-
-
-def feature_version(matrix_path: str | Path) -> str:
-    return "meta-matrix@" + Path(matrix_path).name
-
-
-# The scoring context carried onto a governed intent. Matches what
-# nervous_system_adapter persists, so an entry and an exit describe the same
-# three things. s_combo is already the combo rank-percentile; the ordinal rank
-# stays in the signal audit trail where it has always lived.
-INTENT_SCORE_FIELDS = ("s_combo", "s_upside", "s_quality")
-
-
-def scores_by_ticker(result: MetaRankingResult) -> dict[str, dict[str, float]]:
-    """Per-ticker scoring context for every scored name on the decision bar.
-
-    This reads the full scored frame rather than the eligible top-K, so a held
-    name that just dropped out of the ranking can still have its exit
-    explained instead of recorded blind.
-    """
-
-    out: dict[str, dict[str, float]] = {}
-    frame = result.scored
-    if frame is None or frame.empty:
-        return out
-    for _idx, row in frame.iterrows():
-        ticker = str(row["ticker"]).upper()
-        entry: dict[str, float] = {}
-        for name in INTENT_SCORE_FIELDS:
-            if name not in frame.columns:
-                continue
-            try:
-                numeric = float(row.get(name))
-            except (TypeError, ValueError):
-                continue
-            if math.isfinite(numeric):
-                entry[name] = numeric
-        if "s_combo" in entry:
-            out[ticker] = entry
-    return out
-
-
-def intent_config(args, *, held_tickers: frozenset[str] = frozenset()) -> MetaIntentConfig:
-    """Versioned metadata for every intent this pass produces."""
-
-    families = (
-        (InstrumentFamily.SINGLE_OPTION, InstrumentFamily.EQUITY)
-        if args.mode == "options"
-        else (InstrumentFamily.EQUITY,)
-    )
-    return MetaIntentConfig(
-        quality_floor=args.quality_floor,
-        held_tickers=held_tickers,
-        requested_notional=Decimal(str(args.target_notional)),
-        model_version=model_version(),
-        feature_version=feature_version(args.matrix),
-        config_version=runner_config_version(args),
-        instrument_preferences=families,
-        expected_holding_period=f"{args.horizon_bars}x4h",
-    )
 
 
 def _load_blacklist() -> set[str]:
@@ -497,7 +447,9 @@ def validate_latest_full_bar(df: pd.DataFrame) -> pd.Timestamp:
     return bar
 
 
-def _signal_audits(top: pd.DataFrame, *, bar: pd.Timestamp, entry_ok: dict[str, bool]) -> dict[str, dict]:
+def _signal_audits(top: pd.DataFrame, *, bar: pd.Timestamp, entry_ok: dict[str, bool],
+                   dollar_volume: Mapping[str, float | None] | None = None,
+                   liquidity_ok: Mapping[str, bool] | None = None) -> dict[str, dict]:
     out: dict[str, dict] = {}
     total = max(1, len(top))
     for rank, (_idx, row) in enumerate(top.iterrows(), start=1):
@@ -518,6 +470,8 @@ def _signal_audits(top: pd.DataFrame, *, bar: pd.Timestamp, entry_ok: dict[str, 
                 "news_catalyst_score": row.get("news_catalyst_score"),
                 "dollar_vol_pctile_252": row.get("dollar_vol_pctile_252"),
                 "quality_entry_ok": bool(entry_ok.get(ticker, False)),
+                **({} if dollar_volume is None else {"dollar_volume_20d": dollar_volume.get(ticker)}),
+                **({} if liquidity_ok is None else {"liquidity_entry_ok": bool(liquidity_ok.get(ticker, False))}),
             },
         )
     return out
@@ -557,10 +511,17 @@ def main() -> int:
                          "gating top-5 cross-in entries on s_quality>=0.4 lifts mean forward-close "
                          "from ~8.9%% to ~13.4%% and blocks pyramiding into blow-off tops (e.g. CAR). "
                          "Set to a very negative number to disable.")
+    ap.add_argument("--min-dollar-volume", type=float, default=5_000_000.0,
+                    help="Min 20-day average dollar volume (daily close*volume) for a NEW entry. "
+                         "The nervous-system liquidity rule enforced this on Meta 2026-08..11; kept "
+                         "when Meta left that path (user, 2026-11-30). Exits are never gated. 0 disables.")
     # --- sizing ---
-    ap.add_argument("--target-notional", type=float, default=5000.0,
+    ap.add_argument("--target-notional", type=float, default=1875.0,
                     help="Dollar size per new entry; shares/contracts are computed from the "
-                         "current price/premium so exposure is comparable across tickers.")
+                         "current price/premium so exposure is comparable across tickers. 1,875 is "
+                         "what every Meta entry was sized to under the nervous-system policy "
+                         "(5,000 x 0.5 regime x 0.75 data quality), kept by user decision 2026-11-30. "
+                         "Queued entries are capped to this at the pre-open flush.")
     # --- exit policy (hold-based; rebalance-only churns — see backtest_exits.py) ---
     ap.add_argument("--take-profit", type=float, default=0.30, help="Scale out scale_frac at this gain, then ride the rest.")
     ap.add_argument("--scale-frac", type=float, default=0.16, help="Fraction to sell at take-profit.")
@@ -588,9 +549,8 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.live:
-        # The governed Meta path is paper-only. Accepting this flag would
-        # route real money around every environment check the nervous system
-        # performs, so it fails loudly rather than being silently ignored.
+        # Meta is paper-only. Real money needs its own explicitly approved
+        # path, so the flag fails loudly rather than being silently ignored.
         print(
             "ERROR: --live is not accepted by the Meta Ranker runner; "
             "live trading is not enabled in this MVP.",
@@ -633,11 +593,6 @@ def main() -> int:
         blacklist=frozenset(blacklist),
     )
     ranking_result = rank_meta_candidates_with_diagnostics(df, bar=bar, config=ranking_config)
-    # Carried to the governed path: an intent cannot be built without the
-    # scores that justify it, and an entry cannot be sized without an exact
-    # decision-bar price. Passed explicitly rather than stashed on `args`.
-    meta_scores = scores_by_ticker(ranking_result)
-    reference_prices: dict[str, float] = {}
     top = ranking_result.ranked
     n0 = ranking_result.scored_count
     eligible_count = ranking_result.eligible_count
@@ -646,14 +601,26 @@ def main() -> int:
     # not a quality dip). A combo top-K name is bought only if its s_quality clears
     # the floor — this is the backtested "cross-in + quality" entry rule.
     quality_by_ticker = top.set_index("ticker")["s_quality"].to_dict()
-    entry_ok = {t: float(quality_by_ticker.get(t, float("-inf"))) >= args.quality_floor for t in targets}
-    signal_audits = _signal_audits(top, bar=bar, entry_ok=entry_ok)
+    quality_ok = {t: float(quality_by_ticker.get(t, float("-inf"))) >= args.quality_floor for t in targets}
+    # Dollar-volume floor, NEW entries only: the same metric and threshold the
+    # nervous-system liquidity rule applied (mean daily close*volume over the
+    # last 20 cached bars; an unreadable metric fails closed, as it did there).
+    dollar_volume = {t: dollar_volume_20d(t) for t in targets}
+    liquidity_ok = {
+        t: args.min_dollar_volume <= 0
+        or (dollar_volume[t] is not None and dollar_volume[t] >= args.min_dollar_volume)
+        for t in targets
+    }
+    entry_ok = {t: quality_ok[t] and liquidity_ok[t] for t in targets}
+    signal_audits = _signal_audits(top, bar=bar, entry_ok=quality_ok,
+                                   dollar_volume=dollar_volume, liquidity_ok=liquidity_ok)
     # Archive the whole scored bar before anything touches a broker, and carry
     # the run id on every signal audit so order records join back to it.
     decision_run_id = new_run_id()
     stamp_run_id(signal_audits, decision_run_id)
-    archive_meta_decision(args, result=ranking_result, config=ranking_config, entry_ok=entry_ok,
-                          run_id=decision_run_id, inference_start=inference_start)
+    archive_meta_decision(args, result=ranking_result, config=ranking_config, entry_ok=quality_ok,
+                          liquidity_ok=liquidity_ok, run_id=decision_run_id,
+                          inference_start=inference_start)
     print(f"\neligible {eligible_count}/{n0} after filters "
           f"(combo>={args.combo_floor}, liq>={args.liquidity_floor}, blacklist={len(blacklist)})")
     print(f"combo top-{args.top_k}: {targets}")
@@ -674,13 +641,17 @@ def main() -> int:
                 "combo_floor": args.combo_floor,
                 "liquidity_floor": args.liquidity_floor,
                 "quality_floor": args.quality_floor,
+                "min_dollar_volume": args.min_dollar_volume,
                 "blacklist_count": len(blacklist),
             },
         },
     )
-    gated_out = [t for t in targets if not entry_ok[t]]
+    gated_out = [t for t in targets if not quality_ok[t]]
     if gated_out:
         print(f"quality-gated OUT of new entries (s_quality<{args.quality_floor}): {gated_out}")
+    illiquid = [t for t in targets if not liquidity_ok[t]]
+    if illiquid:
+        print(f"liquidity-gated OUT of new entries (20d $vol<{args.min_dollar_volume:,.0f}): {illiquid}")
 
     with module_state_lock("meta_ranker") as acquired:
         if not acquired:
@@ -702,53 +673,26 @@ def main() -> int:
               f"(sell {int(args.scale_frac*100)}%)  horizon {args.horizon_bars}b  grace {args.grace_bars}b")
         print(f"managed held: {sorted(managed)}")
 
-        # Publish this bar's TICKER states BEFORE anything can submit. `policy.rule.
-        # snapshot` requires one per name and `policy.rule.liquidity` reads its
-        # dollar_volume_20d metric, so without this every governed submission is
-        # refused for want of state — which is what happened on 2026-08-20/21.
-        #
-        # Held names are published alongside today's targets on purpose: the
-        # liquidity and snapshot rules gate EXITS too (broker_vetoes carries
-        # applies_to_risk_reducing=True), so publishing only the top-K would leave
-        # every exit vetoed while entries went through.
-        if args.submit:
-            publishable = sorted(set(targets) | {str(t).upper() for t in managed})
-            pub = publish_ticker_states(
-                ranking_result.scored,
-                tickers=publishable,
-                decision_bar=bar.to_pydatetime() if hasattr(bar, "to_pydatetime") else bar,
-                matrix_path=Path(args.matrix),
-            )
-            print(f"ticker states: {pub['status']} published={pub['published']}/{len(publishable)}")
-            skipped_states = pub.get("skipped") or {}
-            if skipped_states:
-                # Named, not counted: a name with no state will be refused by the
-                # governed path, and "which names" is the first question that asks.
-                preview = sorted(skipped_states)[:10]
-                print(f"  no ticker state for {len(skipped_states)}: {preview}"
-                      f"{' ...' if len(skipped_states) > len(preview) else ''}")
-
         # Pre-open flush: submit after-close-queued entries still in TODAY's top-K
         # (re-rank against the freshly-scored `targets`), then exit — no position mgmt.
         if getattr(args, "flush_pending_open", False):
             if args.submit:
-                # One governed submitter for both flushes: the pre-open pass must
-                # not reach the broker any more directly than the 4H pass does.
-                # The scored frame goes with it — a queued entry still has to
-                # explain itself, and this pass has already re-scored every name.
-                submitter = governed_submitter(args, bar=bar, scores_by_ticker=meta_scores)
                 # Exits first: a queued exit is an already-made decision on a position
                 # we still hold, and flushing it before entries frees the buying power
                 # the queued entries are about to use.
                 ex = submit_pending_exit_orders(client, AUDIT_MODULE,
                                                 equity_tif_fn=equity_order_tif, pos_lookup=pos_info,
-                                                managed=managed, submit_fn=submitter)
+                                                managed=managed)
                 if ex["count"] or ex["skipped"]:
                     print(f"pending-exit flush: submitted {ex['count']} / skipped {len(ex['skipped'])}")
+                # Only names still in today's top-K AND above the dollar-volume
+                # floor flush (the floor is re-checked on today's data, as the
+                # policy did). Sizes are capped to today's target notional: the
+                # queue may hold entries planned at an older, larger size.
                 res = submit_pending_open_entries(
-                    client, AUDIT_MODULE, targets,
+                    client, AUDIT_MODULE, [t for t in targets if liquidity_ok[t]],
                     equity_tif_fn=equity_order_tif, pos_lookup=pos_info,
-                    submit_fn=submitter,
+                    max_notional=args.target_notional,
                 )
                 managed.update(res["submitted"])
                 state["managed"] = managed
@@ -760,8 +704,7 @@ def main() -> int:
 
         if args.mode == "options":
             return _run_options(args, client, targets, state, managed, pos_info, bar, entry_ok,
-                                signal_audits, meta_scores=meta_scores,
-                                reference_prices=reference_prices)
+                                signal_audits)
 
         # --- hold-based reconciliation (only ever SELL symbols we manage) ---
         plan: list[tuple[str, str, int, str]] = []  # (symbol, side, qty, reason)
@@ -820,7 +763,6 @@ def main() -> int:
             except Exception as exc:  # noqa: BLE001 - isolate one bad data lookup from the plan
                 logger.warning("equity entry %s dropped: exact selected-bar price unavailable (%s)", t, exc)
                 continue
-            reference_prices[t] = entry_price
             qty = shares_for_notional(entry_price, args.target_notional)
             plan.append((t, "buy", qty, "entry"))
             order_audits[t] = build_equity_order_audit(
@@ -850,15 +792,13 @@ def main() -> int:
             args, client, plan, state, new_managed, bar, targets,
             is_option=False, signal_audits=signal_audits, order_audits=order_audits,
             exit_context=exit_context, dropped=dropped, module="meta_ranker", pos_lookup=pos_info,
-            meta_scores=meta_scores, reference_prices=reference_prices,
         )
 
 
 def _run_options(args, client, targets, state, managed, pos_info, bar, entry_ok=None,
-                 signal_audits=None, meta_scores=None, reference_prices=None):
+                 signal_audits=None):
     """Options path: shared 4H route + hold-based exit engine (mixed option/share)."""
     signal_audits = signal_audits or {}
-    reference_prices = {} if reference_prices is None else reference_prices
     policy = ExecPolicy(take_profit=args.take_profit, scale_frac=args.scale_frac,
                         horizon_bars=args.horizon_bars, grace_bars=args.grace_bars,
                         stop_loss=args.stop_loss, trail_stop=args.trail_stop,
@@ -866,9 +806,7 @@ def _run_options(args, client, targets, state, managed, pos_info, bar, entry_ok=
                         roll_trading_days=args.roll_trading_days)
     def _safe_entry_ref_price(ticker: str) -> float | None:
         try:
-            price = _ref_price(ticker, decision_bar=bar)
-            reference_prices[ticker] = price
-            return price
+            return _ref_price(ticker, decision_bar=bar)
         except Exception as exc:  # noqa: BLE001 - isolate one bad data lookup from managed exits
             logger.warning("options entry %s dropped: exact selected-bar price unavailable (%s)", ticker, exc)
             return None
@@ -877,7 +815,7 @@ def _run_options(args, client, targets, state, managed, pos_info, bar, entry_ok=
         client, targets=targets, managed=managed, pos_info=pos_info, bar=bar,
         signal_audits=signal_audits, policy=policy, route_fn=route_option_or_shares,
         ref_price_fn=_safe_entry_ref_price,
-        entry_ok=entry_ok, gate_reason="quality_gated",
+        entry_ok=entry_ok, gate_reason="quality_or_liquidity_gated",
         module="meta_ranker",
     )
     _execute(
@@ -885,7 +823,6 @@ def _run_options(args, client, targets, state, managed, pos_info, bar, entry_ok=
         is_option=True, limits=res.limits, signal_audits=signal_audits,
         order_audits=res.order_audits, contract_selection=res.contract_selection,
         exit_context=res.exit_context, dropped=res.dropped, module="meta_ranker", pos_lookup=pos_info,
-        meta_scores=meta_scores, reference_prices=reference_prices,
     )
 
 
@@ -893,7 +830,6 @@ def _execute(
     args, client, plan, state, new_managed, bar, targets, *, is_option: bool,
     limits=None, signal_audits=None, order_audits=None, contract_selection=None,
     exit_context=None, dropped=None, module="meta_ranker", pos_lookup=None,
-    meta_scores=None, reference_prices=None,
 ):
     """Submit a market/limit order plan (paper/live) and persist managed state. Dry-run by default.
 
@@ -953,50 +889,61 @@ def _execute(
         if skipped:
             print(f"\nreadiness gate: skipped {len(skipped)} entry orders ({reason})")
         if plan:
-            print("\nsubmitting through the governed path...")
-            try:
-                _submit_via_gateway(
-                    args, plan, state, new_managed, bar, is_option=is_option,
-                    limits=limits, exit_context=exit_context, module=module,
-                    pos_lookup=pos_lookup, client=client,
-                    contract_selection=contract_selection,
-                    meta_scores=meta_scores or {},
-                    reference_prices=reference_prices or {},
-                )
-            except GovernedPathUnavailable as exc:
-                # An unreachable governed path means "cannot submit now", never
-                # "lose the plan". On 2026-08-20 at 14:20 ET a refused Postgres
-                # connection propagated out of the gateway as SystemExit and
-                # took the process down mid-_execute, so the audit append, the
-                # managed-state save and the deferral files below all never
-                # ran: a 9-order plan vanished without leaving a single record
-                # that it had ever existed. Queue it instead, and let the
-                # pre-open flush retry against a governed path that is up.
-                #
-                # No direct-broker fallback: that is precisely the bypass the
-                # cutover to the governed path removed.
-                logger.error(
-                    "%s: governed path unavailable (%s) — queueing %d order(s) "
-                    "for the next flush instead of submitting",
-                    module, type(exc).__name__, len(plan),
-                )
-                print(f"\n  GOVERNED PATH UNAVAILABLE: queueing {len(plan)} order(s) "
-                      f"for the next flush — nothing was submitted")
-                before = list(plan)
-                plan = defer_entries_if_market_closed(
-                    module, bar, plan, new_managed, limits,
-                    force=True, reason="governed path unavailable",
-                )
-                # Exits too, forced: during market hours the calendar check
-                # would keep them in a plan that is never submitted, and the
-                # position is already dropped from managed. MSTR's 14:20 ET
-                # horizon exit on 2026-09-10 was lost that way.
-                plan = defer_exits_if_opg_unavailable(
-                    module, bar, plan, limits,
-                    new_managed=new_managed, exit_context=exit_context,
-                    force=True, reason="governed path unavailable",
-                )
-                _mark(before, plan, "queued_governed_path_unavailable")
+            # Direct to the broker, the same loop HTF runs (its runner.py
+            # _execute). Every order goes through AlpacaOptionsClient, so the
+            # trading_controls entry gate still applies; there is no database in
+            # this path, so a Postgres outage can no longer hold an exit.
+            print("\nsubmitting...")
+            exit_context = exit_context or {}
+            for item in plan:
+                sym, side, qty = item[0], item[1], item[2]
+                # Per-order route: explicit 5th element (mixed options run) else the
+                # run-wide default from is_option (pure equity/options mode).
+                route = item[4] if len(item) > 4 else ("option" if is_option else "equity")
+                lim = limits.get(sym)
+                selling = str(side).strip().lower() == "sell"
+                try:
+                    if route == "option" and selling and not lim:
+                        # Exits must actually get out. A bare market sell is
+                        # rejected when the contract has no quote.
+                        resp = submit_option_exit_with_ladder(client, symbol=sym, qty=qty)
+                    elif route == "option":
+                        resp = client.submit_option_order(symbol=sym, qty=qty, side=side,
+                                                          order_type="limit" if lim else "market",
+                                                          time_in_force="day", limit_price=lim)
+                    else:
+                        resp = client.submit_order(symbol=sym, qty=qty, side=side,
+                                                   order_type="market", time_in_force=equity_order_tif())
+                    print(f"  OK {side} {qty} {sym}  id={resp.get('id', '?')}")
+                    planned_disposition[str(sym)] = "submitted"
+                    if not selling:
+                        # Accepted != filled. See core.live_4h_exec.mark_entry_unconfirmed.
+                        mark_entry_unconfirmed(new_managed, sym, resp, client=client, module=module)
+                    else:
+                        # The plan row carries its own route, so a share sale in an
+                        # options-mode plan is booked as shares (the EQPT x100
+                        # multiplier bug of 2026-09-24 cannot recur here).
+                        track_exit_submission(client, module=module, item=item, resp=resp,
+                                              new_managed=new_managed, exit_context=exit_context,
+                                              pos_lookup=pos_lookup, bar=bar)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"  FAIL {side} {qty} {sym}: {exc}")
+                    planned_disposition[str(sym)] = f"submit_failed:{type(exc).__name__}"
+                    if sym in exit_context:
+                        tkr, st = exit_context[sym]
+                        new_managed.setdefault(tkr, st)
+                        logger.warning(
+                            "_execute: exit submit failed for %s (%s) — restoring to managed state", tkr, sym,
+                        )
+                    elif not selling:
+                        drop_failed_entry(new_managed, sym)
+                finally:
+                    # Save after every order, not just at the end of the plan, so a
+                    # sibling module's broker reconcile never finds a fresh
+                    # position missing from this module's on-disk state (the
+                    # 2026-07-23 IOT incident).
+                    state["managed"] = new_managed
+                    _save_state(state)
         state["managed"] = new_managed
         _append_order_plan_audit(args, bar, targets, plan, signal_audits, order_audits,
                                  contract_selection, dropped,
@@ -1018,329 +965,6 @@ def _execute(
     else:
         _append_order_plan_audit(args, bar, targets, plan, signal_audits, order_audits, contract_selection, dropped)
         print("\n(dry-run: no orders submitted, state unchanged. Add --submit to execute.)")
-
-
-def gateway_verdict(row) -> tuple[str, str | None, str]:
-    """Classify one routed row as ACCEPTED / NO_EXPOSURE / UNCERTAIN.
-
-    `row.submitted` alone is not enough. The gateway can refuse before the
-    broker is reached, and it can also come back not knowing whether the broker
-    took the order. Those two need opposite handling and used to be collapsed
-    into one silent success:
-
-    * ACCEPTED   - the broker holds it. Use `broker_order_id`.
-    * NO_EXPOSURE - refused or rejected; nothing exists at the broker, so the
-      caller must restore a would-be exit and drop a would-be entry.
-    * UNCERTAIN  - DUPLICATE / AMBIGUOUS / RECONCILIATION_REQUIRED. Exposure may
-      exist. The claim must be KEPT (releasing it orphans a real position) and
-      no fill may be booked against it.
-
-    Returns (verdict, broker_order_id, detail).
-    """
-
-    from core.nervous_system.execution.gateway import ExecutionOutcome
-
-    result = getattr(row.outcome, "execution_result", None)
-    outcome = getattr(result, "outcome", None)
-    reason = getattr(result, "reason_code", None)
-    text = getattr(result, "detail", None)
-    parts = [str(p) for p in (getattr(outcome, "value", outcome), reason, text) if p]
-    detail = ": ".join(parts) if parts else "not submitted"
-
-    if row.refusal is not None:
-        detail = row.refusal.value
-        if getattr(row, "policy_vetoes", ()):
-            detail = f"{detail} ({', '.join(row.policy_vetoes)})"
-        return "NO_EXPOSURE", None, detail
-    if outcome is ExecutionOutcome.SUBMITTED:
-        return "ACCEPTED", getattr(result, "broker_order_id", None), detail
-    if outcome in {ExecutionOutcome.REFUSED, ExecutionOutcome.REJECTED}:
-        return "NO_EXPOSURE", None, detail
-    if outcome is None:
-        # The gateway was never reached (policy stop, dry run, no instrument).
-        return "NO_EXPOSURE", None, detail
-    return "UNCERTAIN", getattr(result, "broker_order_id", None), detail
-
-
-def governed_submitter(args, *, bar, module: str = AUDIT_MODULE,
-                       scores_by_ticker: Mapping[str, Mapping[str, float]] | None = None):
-    """A submit_fn for the shared 4H engine that routes through the gateway.
-
-    The shared engine is used by several modules; injecting a submitter lets
-    Meta be governed without changing anyone else's execution path. If the
-    governed path cannot be built this raises, so the caller records a skip
-    rather than silently falling back to a direct broker call.
-
-    ``scores_by_ticker`` is the decision bar's scored frame. Entries need it:
-    the adapter refuses to open a position it cannot explain, so a submitter
-    built without scores turns every queued entry into a skip. The pre-open
-    flush only submits names that are still in today's top-K, so today's scores
-    are the evidence the decision is actually being re-made on.
-
-    Entries also need a decision-bar reference price. ``_route_one`` sizes an
-    ENTRY as ``shares_for_notional(price, policy_budget)`` and refuses
-    ``NO_REFERENCE_PRICE`` when it has none, so a submitter built with an empty
-    price map rejects *every* queued entry unconditionally — the same shape of
-    bug as the empty quote map above, one layer over. That is what refused all
-    four of meta_ranker's queued 2026-08-24 entries on the 2026-08-25 flush
-    (MRNA/PLUG/ASST/BBCP, ``submitted=0 skipped=10``) while HTF and Momentum
-    flushed the same market minutes later. See
-    research/daily_live_reports/2026-08-25.md.
-
-    The price is read lazily per ticker through the same strict
-    ``_ref_price(ticker, decision_bar=bar)`` the 4H pass uses, at the same bar,
-    so the flush sizes off the exact completed-bar close the decision was made
-    on rather than an unscoped last print.
-    """
-
-    router = build_router(intent_config=intent_config(args))
-    decision_bar = bar.to_pydatetime() if hasattr(bar, "to_pydatetime") else bar
-    scores = dict(scores_by_ticker or {})
-    quote_client: list = []  # lazily built; the flush may never need a quote
-    reference_prices: dict[str, float] = {}
-
-    def _entry_reference_price(ticker: str | None) -> dict[str, float]:
-        """The exact decision-bar close for one entry, or an empty map.
-
-        Returning a map rather than a float keeps the "never guess" contract at
-        the call site: a name with no readable bar contributes nothing, and
-        ``_route_one`` then refuses it as NO_REFERENCE_PRICE, which is the
-        correct outcome for a name we cannot price.
-        """
-
-        name = str(ticker or "").upper()
-        if not name:
-            return {}
-        if name not in reference_prices:
-            try:
-                reference_prices[name] = _ref_price(name, decision_bar=bar)
-            except Exception as exc:  # noqa: BLE001 - one bad lookup is a skip
-                logger.warning(
-                    "pending-open %s: no exact selected-bar price (%s); the "
-                    "governed path will refuse it rather than guess a size",
-                    name, exc,
-                )
-                return {}
-        return {name: reference_prices[name]}
-
-    def _entry_quote(symbol: str, ticker: str | None) -> tuple[Any, str]:
-        """Observe the market for one option we are about to BUY.
-
-        An opening option order is refused without a quote
-        (``NO_OPTION_QUOTE_FOR_ENTRY``) because opening risk we cannot price is
-        never acceptable. This submitter used to pass an empty quote map, so the
-        refusal was unconditional: *every* option entry in the pre-open flush was
-        rejected regardless of the market. On 2026-08-19 that silently discarded
-        four queued Meta entries (P, CRDO, DUOT, SMTC) which had nothing wrong
-        with them. Exits are untouched — they are allowed to go unquoted.
-        """
-        from signals.meta_context.meta_ranker.nervous_system_adapter import underlying_for
-        from signals.meta_context.meta_ranker.options_exec import (
-            _latest_quote,
-            _option_quote,
-        )
-
-        if not quote_client:
-            from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
-
-            quote_client.append(AlpacaOptionsClient())
-        observed, why = _latest_quote(quote_client[0], symbol)
-        if observed is None:
-            return None, why
-        bid, ask, quote_at = observed
-        try:
-            return _option_quote(
-                symbol,
-                underlying=str(ticker or "").upper() or underlying_for(symbol),
-                bid=bid,
-                ask=ask,
-                quote_at=quote_at,
-                delta=None,
-                open_interest=None,
-                volume=None,
-            ), "ok"
-        except Exception as exc:  # noqa: BLE001 - an undescribable contract is a skip
-            return None, f"invalid_quote({exc.__class__.__name__})"
-
-    def _submit(*, symbol, side, qty, route, limit=None,
-                reason: str | None = None, full_exit: bool = False,
-                ticker: str | None = None):
-        # `full_exit` is how the engine tells a close from a trim; the adapter
-        # reads it off exit_context membership, so an unnamed sell would be
-        # recorded as an ADJUSTMENT even when it closed the position.
-        quotes_by_symbol: dict = {}
-        quote_failures: dict = {}
-        opening = str(side).lower() == "buy"
-        if str(route) == "option" and opening:
-            quote, why = _entry_quote(symbol, ticker)
-            if quote is not None:
-                quotes_by_symbol[symbol] = quote
-            else:
-                quote_failures[symbol] = why
-        # Only an opening EQUITY order is sized from a reference price. A
-        # reduction carries its own exact quantity, and an option entry is
-        # sized in contracts off the quoted ask (see _route_one), so neither
-        # may be made conditional on an underlying bar lookup.
-        prices = (
-            _entry_reference_price(ticker or symbol)
-            if opening and str(route) != "option"
-            else {}
-        )
-        rows = router.route(
-            [(symbol, side, qty, reason or "pending_open", route)],
-            exit_context={symbol: (None, None)} if full_exit else {},
-            # Queued records carry their ticker, so an OCC symbol is mapped
-            # rather than having its root inferred.
-            ticker_by_symbol={symbol: str(ticker).upper()} if ticker else {},
-            scores_by_ticker=scores,
-            decision_bar=decision_bar,
-            reference_prices=prices,
-            position_keys={symbol: f"paper:{symbol}"},
-            policy_mode=PolicyMode.ENFORCE,
-            submit=True,
-            quotes_by_symbol=quotes_by_symbol,
-            quote_failures=quote_failures,
-        )
-        row = rows[0]
-        verdict, broker_id, detail = gateway_verdict(row)
-        if verdict != "ACCEPTED":
-            # Raising is what marks the queued entry as not-sent, so it stays in
-            # the pending file and is retried. UNCERTAIN raises too: the flush
-            # only ever opens positions, and re-queuing one it may already hold
-            # is caught next pass by the `already_held` / `already_working`
-            # guards, whereas reporting a phantom fill is not caught at all.
-            raise RuntimeError(
-                f"governed path did not submit {side} {qty} {symbol} "
-                f"[{verdict}]: {detail}"
-            )
-        return {"id": broker_id or "?"}
-
-    return _submit
-
-
-def _submit_via_gateway(
-    args, plan, state, new_managed, bar, *, is_option: bool, limits, exit_context,
-    module: str, pos_lookup, client, contract_selection=None,
-    meta_scores=None, reference_prices=None,
-) -> None:
-    """Submit one plan through DecisionCoordinator -> ExecutionGateway.
-
-    The runner no longer talks to a broker. If the governed path cannot be
-    built the submission stops: falling back to a direct broker call would
-    reintroduce exactly the bypass this cutover removes.
-
-    All of the existing per-order bookkeeping is preserved -- realized-PnL
-    recording on sells, restoring a failed exit's pre-exit state so a position
-    the broker never closed stays tracked, dropping a failed entry, and saving
-    state after every order rather than at the end of the plan.
-    """
-
-    exit_context = exit_context or {}
-    contract_selection = contract_selection or {}
-    router = build_router(intent_config=intent_config(args))
-
-    quotes_by_symbol = {}
-    for selection in contract_selection.values():
-        occ, quote = selection.get("occ"), selection.get("quote")
-        if occ and quote is not None:
-            quotes_by_symbol[occ] = quote
-
-    # `_run_options` submits ONE plan holding option and share rows, so
-    # `is_option` only labels rows that carry no route of their own. Booking a
-    # share sale under it recorded EQPT/ACHR/CAVA/LITE/WDAY at the x100 contract
-    # multiplier (2026-09-24..10-02).
-    row_routes = plan_row_routes(plan)
-
-    def _record(row) -> None:
-        symbol = row.symbol
-        verdict, broker_id, detail = gateway_verdict(row)
-        if verdict == "UNCERTAIN":
-            # The broker may or may not hold this order, so the one thing we
-            # must not do is release the claim: an unmanaged real position is
-            # how a sibling module ends up adopting and liquidating it. Keep the
-            # position exactly as it was, book no fill, and say so loudly.
-            print(f"  UNCERTAIN {row.side} {row.quantity} {symbol}: {detail}"
-                  f" — claim KEPT, no fill recorded, reconcile before acting")
-            logger.error(
-                "%s: gateway could not confirm %s %s %s (%s) — the broker may "
-                "hold this order; state left unchanged for reconciliation",
-                module, row.side, row.quantity, symbol, detail,
-            )
-            if symbol in exit_context:
-                ticker, previous = exit_context[symbol]
-                new_managed[ticker] = previous
-        elif verdict != "ACCEPTED":
-            print(f"  REFUSED {row.side} {row.quantity} {symbol}: {detail}")
-            # Logged at error, not swallowed: a gateway that refuses everything
-            # produced no error line at all for a full session on 2026-09-02
-            # because this branch was never reached — `submitted` was hardcoded
-            # True upstream, so every refusal took the success path below.
-            logger.error(
-                "%s: governed path refused %s %s %s: %s",
-                module, row.side, row.quantity, symbol, detail,
-            )
-            if symbol in exit_context:
-                ticker, previous = exit_context[symbol]
-                new_managed[ticker] = previous
-                logger.warning(
-                    "_execute: exit refused for %s (%s) — restoring to managed state",
-                    ticker, symbol,
-                )
-            else:
-                drop_failed_entry(new_managed, symbol)
-        else:
-            broker_id = broker_id or "?"
-            print(f"  OK {row.side} {row.quantity} {symbol}  id={broker_id}")
-            if str(row.side).strip().lower() == "buy":
-                # The gateway confirms the broker ACCEPTED the order, not that it
-                # filled. See core.live_4h_exec.mark_entry_unconfirmed: an
-                # accepted-but-unfilled entry otherwise persists as a position
-                # the account does not hold.
-                mark_entry_unconfirmed(new_managed, symbol, {"id": broker_id},
-                                       client=client, module=module)
-            if str(row.side).strip().lower() == "sell":
-                entry_state = exit_context.get(symbol, (None, None))[1]
-                if entry_state is None and new_managed:
-                    # A trim never enters exit_context (full exits only), so the
-                    # ledger row lost its entry lineage — every entry_bar=null
-                    # row in the 2026-08 study was a partial take-profit.
-                    _tk = managed_key_for_symbol(new_managed, symbol)
-                    if _tk is not None and isinstance(new_managed.get(_tk), dict):
-                        entry_state = new_managed[_tk]
-                item = (symbol, row.side, row.quantity,
-                        row.intent.reason_codes[0] if row.intent.reason_codes else "exit",
-                        row_routes.get(symbol, "option" if is_option else "equity"))
-                track_exit_submission(
-                    client, module=module, item=item, resp={"id": broker_id},
-                    new_managed=new_managed, exit_context=exit_context,
-                    pos_lookup=pos_lookup, bar=bar,
-                )
-        # Saved after every order, not at the end of the plan: a sibling
-        # module's broker reconcile must never find a fresh position missing
-        # from this module's on-disk state (the 2026-07-23 IOT incident).
-        state["managed"] = new_managed
-        _save_state(state)
-
-    router.route(
-        plan,
-        exit_context=exit_context,
-        ticker_by_symbol={
-            selection["occ"]: ticker
-            for ticker, selection in contract_selection.items()
-            if selection.get("occ")
-        },
-        scores_by_ticker=meta_scores or {},
-        decision_bar=bar.to_pydatetime() if hasattr(bar, "to_pydatetime") else bar,
-        reference_prices=reference_prices or {},
-        position_keys={
-            symbol: f"paper:{symbol}" for symbol, *_ in ((p[0],) for p in plan)
-        },
-        policy_mode=PolicyMode.ENFORCE,
-        submit=True,
-        quotes_by_symbol=quotes_by_symbol,
-        quote_failures={},
-        on_row=_record,
-    )
 
 
 def _append_order_plan_audit(args, bar, targets, plan, signal_audits, order_audits,

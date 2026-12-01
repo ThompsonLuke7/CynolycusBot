@@ -237,6 +237,16 @@ def _publish_readiness_state() -> str:
     from datetime import datetime as _dt, timezone as _tz
 
     try:
+        from core.nervous_system.config.runtime import state_store_enabled
+
+        if not state_store_enabled():
+            logger.info("Readiness state: not published (nervous system off)")
+            return "DISABLED"
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Readiness state: NOT published (%s: %s)", type(exc).__name__, exc)
+        return "FAILED"
+
+    try:
         from core.live_readiness import DEFAULT_MAX_AGE_HOURS, readiness_status
         from core.nervous_system.config.runtime import NervousSystemSettings
         from core.nervous_system.context.readiness_adapter import adapt_readiness_status
@@ -619,12 +629,13 @@ def _run_broker_equity_snapshot(*, env_file: str, account_label: str) -> None:
         "Broker equity snapshot (%s): positions=%d publication=%s -> %s",
         account_label, result["position_count"], status, result["path"],
     )
-    if status != "PUBLISHED":
-        # The policy engine reads this state; without it every Meta order is
-        # vetoed BROKER_PORTFOLIO_STATE_MISSING, exits included.
+    if status not in ("PUBLISHED", "DISABLED"):
+        # Only the nervous-system policy engine reads this state, and since
+        # 2026-11-30 no module trades through it (Meta is back on the direct
+        # path). The local snapshot file above is unaffected.
         logger.error(
             "Broker equity snapshot (%s): portfolio state NOT published (%s/%s) — "
-            "the Meta governed path will veto exits until this succeeds",
+            "the nervous-system state store is enabled but unreachable",
             account_label,
             result.get("publication_error", "unknown"),
             result.get("publication_exception_type", "-"),
@@ -689,6 +700,29 @@ def _run_premarket_plan() -> None:
     env = {**os.environ, "PYTHONPATH": str(repo_root)}
     result = subprocess.run(argv, cwd=str(repo_root), env=env)
     logger.info("Pre-open plan: finished (exit=%s)", result.returncode)
+
+
+def _run_intraday_market_state() -> None:
+    """Append the newest 30-minute intraday market state (SPY/QQQ range state).
+
+    Read-only: fetches 5-minute SIP bars and appends rows to
+    Data/shared/market_regime/intraday/<date>.jsonl, which
+    signals.market_regime.client serves to any module. It submits nothing and no
+    module acts on it yet. Subprocess-isolated; a timeout or failure only skips
+    one clock, and the next run back-fills any clock it missed that session.
+    """
+    import os
+    import subprocess
+    import sys
+
+    repo_root = Path(__file__).resolve().parents[1]
+    argv = [sys.executable, "-m", "signals.market_regime.intraday_state", "publish"]
+    env = {**os.environ, "PYTHONPATH": str(repo_root)}
+    try:
+        result = subprocess.run(argv, cwd=str(repo_root), env=env, timeout=300)
+        logger.info("Intraday market state: finished (exit=%s)", result.returncode)
+    except subprocess.TimeoutExpired:
+        logger.error("Intraday market state: timed out after 300 s")
 
 
 def _build_symbol_union(env_file: str) -> list[str]:
@@ -1712,6 +1746,11 @@ def run_combined(
     # ------------------------------------------------------------------
     # 5a1a0. Publish a portfolio state at boot.
     #
+    #        Since 2026-11-30 no module trades through the policy engine (Meta
+    #        is back on the direct path) and CYNOLYCUS_NERVOUS_SYSTEM_MODE=off
+    #        skips the publication; the local snapshot file is still written.
+    #        The history below is why it exists if the governed path returns.
+    #
     #        The policy engine resolves portfolio state from the nervous-system
     #        store, and the only writer is the broker snapshot at 16:05/20:05 ET.
     #        A server that starts outside those slots therefore runs with
@@ -1808,6 +1847,17 @@ def run_combined(
         os.environ.get("PREMARKET_PLAN_TIMES", "09:00"),
         _run_premarket_plan,
         label="Pre-open plan", tag="READ-ONLY",
+    )
+
+    # Intraday market state: 16 min after each 30-minute clock (SIP bars arrive
+    # ~15 min late), 10:16..15:46 ET. Read-only; set the env var to "" to disable.
+    intraday_state_schedulers = _schedule_loop(
+        os.environ.get(
+            "INTRADAY_MARKET_STATE_TIMES",
+            "10:16,10:46,11:16,11:46,12:16,12:46,13:16,13:46,14:16,14:46,15:16,15:46",
+        ),
+        _run_intraday_market_state,
+        label="Intraday market state", tag="READ-ONLY", trading_days_only=True,
     )
 
     # ------------------------------------------------------------------

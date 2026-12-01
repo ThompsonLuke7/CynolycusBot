@@ -415,6 +415,47 @@ def contracts_for_notional(premium: float | None, target_notional: float) -> int
     return max(1, round(target_notional / (premium * 100.0)))
 
 
+def _positive_price(value: Any) -> float | None:
+    try:
+        price = float(value)
+    except (TypeError, ValueError):
+        return None
+    return price if math.isfinite(price) and price > 0 else None
+
+
+def capped_pending_entry(rec: dict, max_notional: float) -> dict | None:
+    """A queued entry resized to at most ``max_notional`` dollars, or None.
+
+    Sized at the price the entry was PLANNED at (the record's reference price
+    for shares, its limit/premium for options), with the same rounding the plan
+    used, so a flushed entry is the size the module would plan today. A record
+    already at or under the cap comes back unchanged. None means the record
+    carries no usable price; the caller skips it rather than guess a size.
+
+    Exists because Meta's queue held entries sized at $5,000 when it left the
+    governed path, whose policy had re-sized every entry to $1,875 at submit
+    time (2026-11-30).
+    """
+    managed = rec.get("managed") if isinstance(rec.get("managed"), dict) else {}
+    audit = managed.get("order_audit") if isinstance(managed.get("order_audit"), dict) else {}
+    if str(rec.get("route", "option")) == "option":
+        unit = _positive_price(rec.get("limit")) or _positive_price(audit.get("premium"))
+        size_fn, size_key = contracts_for_notional, "contracts"
+    else:
+        unit = _positive_price(audit.get("reference_price")) or _positive_price(managed.get("u_entry"))
+        size_fn, size_key = shares_for_notional, "shares"
+    if unit is None:
+        return None
+    qty = int(rec.get("qty") or 0)
+    capped = min(qty, size_fn(unit, max_notional))
+    if capped == qty:
+        return rec
+    out = {**rec, "qty": capped}
+    if managed:
+        out["managed"] = {**managed, size_key: capped}
+    return out
+
+
 def _fmt_num(value, places: int = 2, missing: str = "n/a") -> str:
     """Format a number for a log line, tolerating None and non-numerics.
 
@@ -2861,7 +2902,7 @@ def pending_entry_bar_is_stale(bar, *, now=None) -> bool:
 
 def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
                                 pos_lookup=None, ledger_root: str | None = None,
-                                submit_fn=None) -> dict:
+                                submit_fn=None, max_notional: float | None = None) -> dict:
     """Pre-open flush: submit queued after-close entries that are STILL in the current
     top-K (re-rank) and not already held, as normal day orders. Clears the queue.
     Returns {"submitted": {ticker: managed_dict}, "skipped": [...], "count": n}; never
@@ -2872,6 +2913,10 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
     returns the broker response. Callers that do not pass one keep the existing
     direct behaviour unchanged, so modules still on the legacy path are not
     affected by another module's cutover.
+
+    ``max_notional``, when given, caps each queued entry at that many dollars at
+    its planned price (see ``capped_pending_entry``), so an entry queued under a
+    larger size setting is not sent at the old size. None leaves sizes as queued.
     """
     import json
     out = pending_open_path(module, ledger_root)
@@ -2943,6 +2988,21 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
         if str(sym) in readiness_skipped:
             skipped.append({**rec, "skip": f"readiness:{readiness_reason}"})
             continue
+        if max_notional is not None:
+            resized = capped_pending_entry(rec, max_notional)
+            if resized is None:
+                logger.warning(
+                    "%s pending-open: %s %s x%s has no planned price to cap at $%.0f — not sent",
+                    module, rec.get("side"), sym, rec.get("qty"), max_notional,
+                )
+                skipped.append({**rec, "skip": "max_notional_unpriced"})
+                continue
+            if resized["qty"] != rec.get("qty"):
+                logger.info(
+                    "%s pending-open: %s resized x%s -> x%s to the $%.0f entry size",
+                    module, sym, rec.get("qty"), resized["qty"], max_notional,
+                )
+            rec = resized
         try:
             lim = rec.get("limit")
             if submit_fn is not None:

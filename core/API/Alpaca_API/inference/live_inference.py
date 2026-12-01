@@ -972,6 +972,18 @@ class LiveGAXGBPredictor:
             return np.zeros(len(x_aligned), dtype=bool)
         return x_aligned.loc[:, cols].isna().any(axis=1).to_numpy(dtype=bool, copy=False)
 
+    def _used_feature_mask(self) -> np.ndarray:
+        """Features (over ``self._feature_list``) at least one loaded model selects."""
+        used = np.zeros(len(self._feature_list), dtype=bool)
+        for loaded in (self._pivot_long, self._pivot_short, self._tb_long, self._tb_short):
+            if loaded is not None and len(loaded[0]) == len(used):
+                used |= np.asarray(loaded[0], dtype=bool)
+        return used
+
+    def last_input_row(self) -> pd.Series | None:
+        """The GA models' input row on the latest ``predict_frame`` call (None before one)."""
+        return getattr(self, "_last_input_row", None)
+
     def _load_model(self, side: str, *, label_dir: str | None = None) -> tuple[np.ndarray, xgb.Booster]:
         candidates = []
         base_side = self._model_root / side.lower()
@@ -1033,6 +1045,10 @@ class LiveGAXGBPredictor:
         x_mat = x_aligned.to_numpy(dtype=np.float32)
         if x_mat.ndim != 2:
             x_mat = np.atleast_2d(x_mat)
+        # The last row's inputs, for the decision-state archive (the stacked p_* outputs
+        # differed from the nightly rebuild on every 2026-11-25 row and could not be
+        # attributed without them). Only the features some loaded model uses.
+        self._last_input_row = pd.Series(x_mat[-1], index=x_aligned.columns)[self._used_feature_mask()]
         tb_guard_rows = self._guard_rows_for_features(x_aligned, self._tb_guard_features)
 
         out: dict[str, np.ndarray] = {}

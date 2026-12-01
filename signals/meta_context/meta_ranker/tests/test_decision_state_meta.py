@@ -57,3 +57,30 @@ def test_archive_meta_decision_writes_the_scored_bar(monkeypatch, tmp_path):
     if len(targets) > 1:
         assert df.loc[df["ticker"] == targets[1], "action"].iloc[0] == "quality_gated"
     assert (df["bar_ts"] == DECISION_BAR).all()
+
+
+def test_a_name_below_the_dollar_volume_floor_is_archived_as_liquidity_gated(monkeypatch, tmp_path):
+    """2026-11-30: the $5M 20-day dollar-volume floor moved from the nervous-system
+    policy into Meta's own entry gate. A quality-passing name under it is not
+    selected, and the archive says which gate stopped it."""
+    config = MetaRankingConfig(top_k=5, liquidity_floor=0.6, combo_floor=0.45,
+                               blacklist=frozenset({"BLACK"}), booster_loader=fixture_booster_loader)
+    result = rank_meta_candidates_with_diagnostics(meta_rows(), bar=DECISION_BAR, config=config)
+    targets = result.ranked["ticker"].tolist()
+    assert len(targets) >= 2
+    quality_ok = {t: True for t in targets}
+    liquidity_ok = {t: i != 1 for i, t in enumerate(targets)}
+    monkeypatch.setattr(lr, "meta_feature_names", lambda models_dir=None: ["required_feature", "up", "qual"])
+    args = SimpleNamespace(matrix=str(tmp_path / "m.parquet"), flush_pending_open=False, submit=False,
+                           mode="equity", quality_floor=0.4, min_dollar_volume=5_000_000.0)
+
+    archive_meta_decision(args, result=result, config=config, entry_ok=quality_ok,
+                          liquidity_ok=liquidity_ok, run_id="q" * 32,
+                          inference_start=pd.Timestamp.now(tz="UTC"))
+
+    df = load_decision_state(module="meta_ranker").set_index("ticker")
+    assert df.loc[targets[1], "action"] == "liquidity_gated"
+    assert bool(df.loc[targets[1], "selected"]) is False
+    assert bool(df.loc[targets[1], "g__min_dollar_volume"]) is False
+    assert df.loc[targets[0], "action"] == "entry"
+    assert bool(df.loc[targets[0], "selected"]) is True

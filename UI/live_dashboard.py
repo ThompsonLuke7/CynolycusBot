@@ -3485,7 +3485,53 @@ class LiveSession:
                     self._store.add_trade_event(event_payload)
                     self._audit("trade_events", event_payload)
 
+            context_synced_buckets: set[str] = set()
+
+            def _sync_context_bars_for(bar15: dict) -> None:
+                """REST-sync the context bars (VIXY, QQQ, IWM, TLT, UUP) up to this decision's
+                bucket before inference reads the runtime files (lr.sync_context_bars_from_rest).
+                Once per bucket; never raises, so a fetch failure leaves the stream bars."""
+                nonlocal vix_runtime_cache_df
+                if cfg.no_prefill_fetch:
+                    return
+                bar_ts = pd.to_datetime(bar15.get("timestamp"), utc=True, errors="coerce")
+                if pd.isna(bar_ts):
+                    return
+                key = bar_ts.isoformat()
+                if key in context_synced_buckets:
+                    return
+                context_synced_buckets.add(key)
+                interval = max(1, int(cfg.interval or 10))
+                bar_end = bar_ts + pd.Timedelta(minutes=interval)
+                session_kw = dict(tz_name=cfg.tz or "America/New_York",
+                                  session_open=cfg.session_open, session_close=cfg.session_close)
+                targets = ([live_vix_symbol] if live_vix_enabled else []) + list(live_context_symbols)
+                notes = []
+                for sym in targets:
+                    is_vix = sym == live_vix_symbol
+                    current = vix_runtime_cache_df if is_vix else context_runtime_cache_by_symbol.get(sym)
+                    try:
+                        synced, info = lr.sync_context_bars_from_rest(
+                            current, ticker=sym, feed=feed, interval_minutes=interval, now=bar_end)
+                        if not (info["added"] or info["changed"]):
+                            continue
+                        if is_vix:
+                            vix_runtime_cache_df = lr._prepare_runtime_vix_frame(df=synced, **session_kw)
+                            lr._persist_runtime_vix_cache(df=vix_runtime_cache_df, cache_path=vix_runtime_cache_path)
+                        else:
+                            prepared = lr._prepare_runtime_context_frame(df=synced, symbol=sym, **session_kw)
+                            context_runtime_cache_by_symbol[sym] = prepared
+                            lr._persist_runtime_context_cache(
+                                df=prepared, cache_path=lr._default_runtime_context_cache_path(sym))
+                        notes.append(f"{sym} +{info['added']}/~{info['changed']}")
+                    except Exception as exc:  # noqa: BLE001 - stream bars stay as they are
+                        notes.append(f"{sym} failed ({type(exc).__name__}: {exc})")
+                if notes:
+                    self._emit("log", {"symbol": "SYSTEM",
+                                       "message": f"[live] context REST sync to {_ts_iso(bar_end)}: " + ", ".join(notes)})
+
             def _on_15m(symbol: str, bar15: dict, buffer: Any) -> None:
+                _sync_context_bars_for(bar15)
                 if order_policies is not None and symbol in order_policies:
                     policy = order_policies[symbol]
                     _timed_phase("policy.on_15m_bar", symbol,

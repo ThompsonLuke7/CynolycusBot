@@ -97,6 +97,25 @@ freezing the evaluator, and the "not now" list.
 
 ---
 
+## Module fix register (2026-11-27)
+
+Every experiment must say which module it serves, and use that module's own target, label,
+side and holding period (user, 2026-11-26). This register replaces the scattered "still open"
+lists. **Live** = takes effect at the next combined-server restart.
+
+| Module | Done 11-26/27 | Needs the user | Next, no user decision needed |
+|---|---|---|---|
+| **30m swing** | Research gap feature made causal. **Exits-only:** `trading_controls.json` modules block, enforced by the order gate on owner `multi_ticker_swing_30m` and by `_enter_trade` (live). Nightly immutable news snapshot in `refresh_daily_context`. | Colab run of the leak-free retrain. | Rebuild matrix + export from the repaired raw bars with the causal gap feature, and drop news features by default (1–1.6% gain, availability gap). Do it on a weekend: the build is ~10 GB. Then a regime replay of its own long/short decisions. |
+| **SPY day trader** | Context bars (VIXY, QQQ, IWM, TLT, UUP) REST-synced before each decision (live); 11-25 14:40 rehearsal gives VIXY 25.63 = reference. GA model inputs archived as `x__ga__*` (live). `day_id` ignored in parity. | — | A week of post-restart parity; then attribute any remaining `p_*` gap from `x__ga__*`; then a regime replay (its regime thresholds are built but disabled). |
+| **Momentum** | No live defect found; residual parity is reference revision (late prints, earnings). | 16:00-slot bar definition (after-hours bucket); 09:30–10:00 missing from the 4H cache. Both change training bars, so both need a retrain. | Parity rule for revised references, so it can go green honestly. Use the PIT sector history at the next retrain (its `sector_id` is constant). |
+| **HTF swing** | — | Colab run once the all-rows rebuild exists. | Rebuild its validation on all rows, judged on its own pivot-swing trade (Stage 3 judged it on L2_20). |
+| **Meta** | — | Start Docker Desktop (Postgres down); calm-day sizing 1.0 vs 0.5 (E7-M/E14 do not support it); account limits (gross 2.30×, cushion 9.7% on 11-27, entries vetoed for buying power). | Persist vetoes, and record fills/outcomes in the spine (both tables empty). This needs the DB up to test. |
+| **Intraday structure** | — | — | Forward test of opening bear-day shorts (pre-registered 11-23) keeps running. |
+| **Dealer** | — | — (stays on: user 10-07) | — |
+| **All** | PIT sector history: `research/sector_history_2026-11-27/`. | Restart the combined server (down at 02:25 ET 11-27; half-day session). | Triage the 8 `core/tests` failures in the 4H exec paths; all also fail on clean HEAD. Re-entry ×2 are data-dependent: their "other" name is ENHA, and its 10-29 split now trips the corporate-action guard. The unconfirmed-entry test is stale against the intentional "unknown order keeps its reservation" rule (`_order_is_working`); no live managed state has a `pending_fill` without an order id. Trim ×4 are stale too: trim state is now projected only from broker-confirmed fills (`reconcile_pending_exit`), not at plan time; unconfirmed-exit ×1 belongs to the same lifecycle. Next: rewrite the 6 stale tests to the fill-confirmed rules and give the 2 ENHA tests a synthetic name. |
+
+---
+
 ## Phase 0: unblock (do first)
 
 ### 0.1 Run Stage 2. These are Baselines A and B.
@@ -179,6 +198,41 @@ Start this first. Every day that goes unarchived is lost for good.
   - momentum passes on every slot except the 16:25 4H decision. Its 14:00 bar lacks the
     16:00-17:00 bucket that research includes, which is a bar-definition decision for the user;
   - the "done" bar needs a week of post-fix archive (restart, then 5 sessions).
+- **Parity triage 2026-11-26** (`parity_20261126T034922Z.json`; 11-25 is the first full
+  post-restart session). Meta and HTF PASS.
+  - **Momentum** (09:30/14:00 slots): no live defect. The remaining mismatches are reference
+    revisions:
+    - late prints change one afternoon bar on about 1% of names, which shifts the xsec ranks of
+      10–25% of names by at most 0.06;
+    - the 11-25 earnings refresh revised dates (`days_to_earnings` passes from 11-25 on);
+    - `liquidity_stress_z` differs by 2e-4.
+    The 16:00 slot is the known after-hours bucket (user's call).
+  - **30m:**
+    - **(a) Research look-ahead, FIXED (research side).** `distance_to_gap_above/below` picked gaps
+      against the session's final close. 18% of intraday research rows had a negative distance,
+      and on 100% of them the day then closed in the revealed direction (rest-of-day −1.39% /
+      +1.44%). These are the #3 gain features of both live rankers (`oof_ranker_20260618`: long
+      6.6%, short 7.9%), so the live 30m model was trained on leaked data, and its validation is
+      inflated. `signals/location_features._nearest_gap_levels_per_bar` is now causal: live
+      output is unchanged (375/375 truncated-frame checks), the last bar of each session is
+      unchanged (23,127/23,127), and there are no negatives left (289,670 bars). The model still
+      needs a leak-free retrain. The 11-23 note blaming "2 features" on `RAW_30M_DIR` was this leak.
+    - **(b) News is an availability gap, not a live bug.** `news_catalyst_signal.parquet` daily
+      rows are rewritten as late articles arrive. The live row for D (built the night before)
+      counts fewer articles than any later rebuild, and the training export has those late
+      articles. Fix: immutable nightly snapshots for future training.
+    - **(c)** USO's context bar was missing at one decision (stream lag, as for SPY). Volume and
+      OBV differ at about 2e-5 relative (rounding).
+  - **SPY:**
+    - **(a)** `day_id` is a session counter, not a model input; it is now excluded as an
+      identifier (`IDENTIFIERS` in `parity_check.py`).
+    - **(b) Live defect.** Context bars (VIXY, UUP, IWM, QQQ, TLT) are built from the trade
+      stream (`LiveBarProcessor`) and lag. On 25/38 decisions VIXY equalled the previous bar's
+      value. Fix: a REST sync of the context bars before each decision, like the 30m
+      `bar_sync`. It changes live inputs, so it needs a go-ahead.
+    - **(c)** The stacked `p_pivot_*` / `p_*_trend` outputs differ 4–90% on every row, mostly
+      downstream of (b). The archive does not store the GA models' own input vector, so the
+      rest cannot be attributed; archive it.
 
 **2026-11-23 parity findings (fixed in code; effective at the server restart):**
 - **30m swing** (`189c5a8d`): 169/190 features failed against a fresh-pull research reference.
@@ -298,6 +352,22 @@ Start this first. Every day that goes unarchived is lost for good.
 
 **Kill:** if no cutoff beats the placebo net of costs, selectivity on this score
 is exhausted. Go to Phase 2 features rather than more gates.
+
+**Status 2026-11-26.** 1.1 has been run only for the momentum pick (`29_stage3_selectivity.md`),
+and only as pooled, long-only top-k books. Three gaps remain open:
+- [ ] **Short side.** The L2_20 label is SPY-excess and symmetric, but bottom-k short books and the
+      long-short spread were never measured. The post-mortem book was long, at a beta of about 2.65.
+- [ ] **Conditional cells.** Results were reported only by year and fold; the year swing (+0.03 in
+      2024–25, negative in 2021–23) shows the pooled IC averages a regime-dependent signal.
+      Pre-register at most four axes, BH-FDR across cells, and a two-half stability rule.
+- [ ] **Sector is missing.** The momentum `sector_id` is constant: candidate metadata gives
+      "Unknown" for all 1,125 names. `rs_sector_*` falls back to XLK for 1,029 of them. The
+      correlation-based `Data/shared/market_regime/sector_assignments.parquet` (2,903 names) only
+      holds 2026-09..11, so a point-in-time history is needed (also for 2F).
+- [ ] The other modules' OOFs (HTF, Meta, 30m) have not been run through 1.1.
+
+Oct–Nov 2026 (the bearish tape) lies in the sealed test window, so it can be described but not
+selected on. The validation bear blocks are 2020, 2022_bear and April 2025.
 
 ### 1.2 Abstention / setup-quality layer
 

@@ -67,3 +67,14 @@ def test_missing_decision_context_with_activity_warns(tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "CONTEXT_DIR", tmp_path / "decision_context")
     (tmp_path / "transitions.jsonl").write_text(json.dumps({"timestamp": "2026-11-23T15:00:00+00:00"}) + "\n")
     assert audit.check_decision_context(DAY).status == "WARN"
+
+
+def test_state_store_is_skipped_while_the_nervous_system_is_off(monkeypatch):
+    """2026-11-30: nothing reads the Postgres state store, so its absence is not a FAIL."""
+    import core.nervous_system.config.runtime as runtime
+    from scripts import integrity_audit
+
+    monkeypatch.setattr(runtime, "state_store_enabled", lambda environ=None: False)
+    check = integrity_audit.check_state_store()
+
+    assert check.status == "SKIP"

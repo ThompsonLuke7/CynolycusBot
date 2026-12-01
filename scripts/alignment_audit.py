@@ -334,7 +334,8 @@ def check_parity(now: datetime | None = None, *, max_age_hours: float = 36.0) ->
     for mod, r in sorted(rep.get("modules", {}).items()):
         st = r.get("status")
         if st == "FAIL":
-            slots = [f"{s}" for s, v in (r.get("by_slot") or {}).items() if v.get("status") == "FAIL"]
+            # parity_check writes by_slot as [{"slot", "rows", "failing": n_features | None}].
+            slots = [str(x["slot"]) for x in (r.get("by_slot") or []) if x.get("failing")]
             failing.append(f"{mod} ({len(r.get('failing_features', []))} feats"
                            + (f"; slots {', '.join(slots)}" if slots else "") + ")")
         elif st != "PASS":

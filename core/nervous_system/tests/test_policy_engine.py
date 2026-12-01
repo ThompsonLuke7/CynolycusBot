@@ -380,6 +380,17 @@ def build_intent(
     )
 
 
+RULE_TEST_MARKET_MULTIPLIERS = {
+    MarketRegime.STRONG_RISK_ON: Decimal("1.0"),
+    MarketRegime.RISK_ON: Decimal("1.0"),
+    MarketRegime.NEUTRAL: Decimal("1.0"),
+    MarketRegime.DETERIORATING: Decimal("0.8"),
+    MarketRegime.RISK_OFF: Decimal("0.5"),
+    MarketRegime.CRISIS: Decimal("0.25"),
+    MarketRegime.UNKNOWN: Decimal("0.5"),
+}
+
+
 def build_config(**overrides: Any) -> PolicyConfig:
     base = replace(
         MVP_POLICY_CONFIG,
@@ -392,6 +403,10 @@ def build_config(**overrides: Any) -> PolicyConfig:
         # explicitly.
         max_daily_loss=Decimal("2000.00"),
         max_gross_notional=Decimal("150000.00"),
+        # The shipped market-regime table is flat (0.5 in every state since
+        # 2026-11-27). The rule tests exercise the modifier mechanics, so they
+        # keep the graded table those rules were written against.
+        market_regime_multipliers=RULE_TEST_MARKET_MULTIPLIERS,
     )
     return replace(base, **overrides) if overrides else base
 
@@ -1316,6 +1331,14 @@ def test_unreduced_approval_keeps_the_full_request() -> None:
 
     assert decision.action is PolicyAction.APPROVE
     assert decision.final_risk_budget == decision.base_risk_budget
+
+
+def test_shipped_market_regime_multiplier_is_flat() -> None:
+    """User decision 2026-11-27: Meta's size does not change with the regime state."""
+    table = MVP_POLICY_CONFIG.market_regime_multipliers
+    assert set(table) == set(MarketRegime)
+    assert set(table.values()) == {Decimal("0.5")}
+    assert MVP_POLICY_CONFIG.config_version == "nervous-system-policy-config@2"
 
 
 def test_config_rejects_risk_increasing_multipliers() -> None:

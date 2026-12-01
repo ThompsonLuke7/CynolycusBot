@@ -20,6 +20,12 @@ research on daily or 5-minute index data. None is a module backtest, and none ch
 | E10 less history (2026-11-25 evening) | run | **all history beats rolling 10/5/3-year windows everywhere, including the 2020s** |
 | E11 adaptive horizon | run | first-passage targets are *less* predictable (direction); daily re-deciding books already adapt |
 | E12 VIX | run | regime calls hit 60–72% vs 42% base; VIX spikes not predictable (curl adds nothing); fading spikes ≈ carry with −63% tails |
+| E13 intraday state replay (2026-11-26) | run, 2026 out of sample | **built and wired (read-only)**: buckets rank realised rest-of-day range monotonically; beats time-of-day and a 10:00 state; over-forecasts level ~17% in 2026 |
+| E14 overextension (2026-11-26) | run | **"cut when overextended" not supported** (forward returns higher, not lower); **adding index exposure when washed out is worse than random**; momentum entries best at both extremes (CIs include 0) |
+| E15 volatility sizing for momentum (2026-11-27) | run (validation only) | **not supported**: a 15% vol target on momentum entries is worse than random (8th pct); high-vol periods were the best entries even per unit of risk; per-name equal-risk weighting neutral |
+| E16 level breaks, SPY/QQQ 5-min (2026-11-27) | run, primary 2016-2025, 2026 holdout | **levels do not run**: breaks of prior high/low/close and 5-day high/low continue 2-7 pts LESS than breaks of nearby arbitrary prices; unfilled gap zones add nothing; no regime/vol cell differs |
+| E17 edge without volatility (2026-11-27) | run (validation only) | momentum's ranking quality (rank IC) does not depend on market-vol level; it is ~9x higher in RISK_OFF than RISK_ON (0.038 vs 0.004, CI −0.003..+0.071): suggestive, not certified |
+| E18 momentum short side (2026-11-29) | run (validation only) | **shorting the bottom of the ranking loses in every state** (−0.2 to −0.7%/trade net): the bottom names are low-vol defensives and markets rebound after sell-off states; risk-matched short-side selection is real (+2.9% [+1.8, +4.1]) but not yet a tradable book |
 | E6, other modules' E7 | not run | E6 is Colab; E7 for HTF/Meta/30m/SPY/intraday lacks clean validation inputs (see E7-M) |
 
 ## E0 addendum: FRED (run 2026-11-24 21:25 ET, `panel_20261124T2125.parquet`)
@@ -650,6 +656,220 @@ all history. Each window's gain over all history, in millinats (positive = less 
   0.72, against 0.52–0.56 for every supervised target.
 
 
+## E13: the intraday market state, replayed on 2026 (`e13_intraday_state_replay.py`, 2026-11-26)
+
+- **What was built:** `signals/market_regime/intraday_state.py` (E5's spec: 30-minute clock 10:00..15:30 ET,
+  range/volatility only, FOMC flags) and `signals/market_regime/client.py` (read-only, file-backed, any module).
+  - Features are E5's session features. On the 30-minute clocks they match E5's saved rows exactly
+    (max abs difference 0 on 32,340 rows per symbol).
+  - **E5 caveat found on the way:** E5's bar-count filter kept 15 half days. SIP has post-close prints
+    after a 13:00 close, so "rest of day" on those days included after-hours trading. The production code
+    excludes half days via the calendar. 15 of ~2,700 sessions; E5's conclusions are unaffected.
+  - Model: one pooled OLS for the log rest-of-day range, fit 2016-02..2024-12 and frozen
+    (`models/intraday_range_v1.json`).
+    - Bar-only inputs. E5's long-history vote and Yahoo VIX have no live source; on 2025 validation,
+      5-day RV plus the prior session's range replace them within 0.5-1.8% of MSE.
+    - 2025 validation: MSE 53-58% below a time-of-day average, correlation 0.82.
+  - Buckets on forecast / typical-at-this-clock: < 0.75 QUIET, < 1.33 NORMAL, < 2.0 ACTIVE, else VOLATILE.
+    - The edges were fixed before the replay.
+    - The typical table was pooled across symbols in the first run, a bug fixed after it (now per
+      symbol). The coefficients are unchanged.
+- **2026 replay** (fresh SIP bars; identical to the research cache on the 20.7k-bar overlap; available_at =
+  clock + 16 min):
+
+| | SPY | QQQ |
+|---|---|---|
+| MSE reduction vs time-of-day, all 2026 / since 10-01 | 42% / 54% | 19% / 43% |
+| MSE reduction vs the 10:00 state carried all day, all 2026 / since 10-01 | 17% / 26% | 25% / 29% |
+| Correlation forecast vs realised (log), all 2026 | 0.79 | 0.78 |
+| Realised range ratio (median) in QUIET / NORMAL / ACTIVE / VOLATILE | 0.58 / 0.81 / 1.34 / 2.23 | 0.59 / 0.77 / 1.25 / 1.80 |
+| State mix since 10-01 (Q / N / A / V) | 17 / 47 / 20 / 17% | 6 / 36 / 27 / 32% |
+
+- **Pre-registered checks pass:** realised ranges rise monotonically across the buckets, and the 30-minute
+  state beats both baselines overall.
+- **Level bias:** the model over-forecasts 2026 rest-of-day ranges by ~17% (mean log residual -0.19;
+  2025 -0.09; 2016-2024 within +/-0.09).
+  - QQQ loses to the time-of-day baseline in 4 calm months (Feb, Apr, May, Aug).
+  - Read the state as a rank, not a level.
+  - Next variant: a causal trailing-residual intercept correction, tested on 2025 first.
+- **What it would have said** (`out/e13_spy_recent_state.png`, `out/e13_recent_sessions.csv`):
+  - QUIET through early October;
+  - first ACTIVE readings on 10-17 and 10-28;
+  - VOLATILE on 11-05 (SPY 10:00 ratio 2.56, 14:30 ratio 5.71; realised 3.7 / 2.9);
+  - mostly ACTIVE 11-06..11-18;
+  - VOLATILE from midday 11-19 onward.
+  - It lags the biggest afternoons: on 11-19 at 14:30 it forecast 3.1x, and the realised was 6.0x.
+- **Live:** `combined_server` runs `intraday_state publish` at :16/:46 past each hour, 10:16..15:46 ET, on
+  trading days (read-only; from the next server restart). No module acts on it yet.
+
+## E14: cut when overextended, add when washed out? (`e14_overextension.py`, 2026-11-26)
+
+- **Setup:** extension = index / SMA50 - 1, as an expanding-history percentile (causal).
+  OVEREXTENDED >= 90th percentile, WASHED_OUT <= 10th. 20-session forward outcomes.
+  Books follow E2's conventions. Momentum uses E7-M's validation bars.
+
+| | Nasdaq-100 1987-2026 | S&P 500 1930-2026 | Momentum entries (validation 2019-03..2026-04) |
+|---|---|---|---|
+| Fwd 20d return: washed out / middle / overextended | +0.7% / +1.3% / +2.1% | +0.8% / +0.5% / +1.4% | +5.3% / +0.6% / +3.8% |
+| Overextended − middle (95% CI) | +0.8% [−0.8, +2.4] | +0.9% [−0.1, +1.8] | +3.3% [−4.4, +9.3] |
+| Washed out − middle (95% CI) | −0.6% [−2.7, +1.6] | +0.3% [−0.9, +1.3] | +4.7% [−2.8, +11.4] |
+| P(20d drawdown ≤ −5%): washed out / middle / overextended | 78% / 36% / 57% | 64% / 24% / 26% | – |
+| Book: cut to 0.5 when overextended, Sharpe − B&H [CI], placebo pct | +0.004 [−0.04, +0.05], 67th | +0.016 [−0.01, +0.04], 85th | – |
+| Book: 1.5x when washed out | **−0.083 [−0.14, −0.02], 0.1th** | **−0.053 [−0.10, 0.00], 1.4th** | – |
+
+- **"Cut when overextended": not supported.**
+  - Overextended markets went on to earn *more*, not less, on both indexes and for momentum entries.
+  - Cutting there changed nothing beyond chance.
+  - RSI ≥ 70 says the same (Nasdaq −0.05% [−0.9, +0.8]).
+  - Overextended days are 91-94% RISK_ON by the vote, so this is E1's finding again: the RISK_ON state
+    earns the least on average, but its *most stretched* days are not where returns are lost.
+- **"Add when washed out": two opposite answers by book.**
+  - **Index exposure: no.** Washouts double the drawdown odds, and the 1.5x book was worse than 99.9% of
+    shuffled placements on Nasdaq. Adding into 2000-02 and 2008 compounded the losses: MDD −90% vs −83%.
+    Washouts did rebound in the 2010s and 2020s (+3.3% vs +1.3%), but the 2000s (−2.0%) dominate the book.
+  - **Momentum entries: the point estimate says yes** (+5.3% vs +0.6%; E7-M's RISK_OFF +5.2% agrees),
+    but the CI includes 0. The MDE is about ±7 points, so this is "not measurable here", not "no".
+    It is already in the E8 forward shadow (size-up ×1.5 in RISK_OFF/CRISIS).
+- **Momentum entries do best at both extremes** (U-shape), and selection skill is highest there too.
+- **Next testable variant:** the same U-shape on another module's book. Meta's is the one that matters:
+  it is the only module the regime sizes. That needs Meta out-of-fold scores, which are not built.
+
+## E15: volatility-scaled sizing for momentum entries (`e15_vol_sizing_momentum.py`, 2026-11-27)
+
+- **Setup:** E7-M's validation bars (2019-03..2026-04, sealed test untouched), long only, 20-session net returns.
+  Two books: top 10, plus the deployed top 3.
+  - R = return per unit of exposure.
+  - S = mean / SD of the sized book return per bar. Comparable between rules only, because trades overlap.
+  - T = mean of the worst 10% of bars per unit of exposure.
+
+| Rule (top 10 book) | R | S − constant [95% CI] | Control percentile | Worst-10% per unit (T) |
+|---|---|---|---|---|
+| V0 constant | 1.27% | – | – | −20.1% |
+| V1 15% market vol target, cap 1 (avg size 0.76) | 0.82% | −0.030 [−0.077, +0.015] | 8th | −19.3% |
+| V2 1 / market vol (timing only) | 0.79% | −0.034 [−0.089, +0.023] | 17th | −19.7% |
+| V3 equal risk per name (1 / ATR%) | 0.93% | −0.009 [−0.048, +0.027] | 17th | −18.0% |
+| V4 V1 + V3 | 0.59% | −0.037 [−0.090, +0.023] | 8th | −17.0% |
+
+- **Top 3 book:** same picture.
+  - V1 −0.014 (25th percentile).
+  - V3 +0.002 [−0.022, +0.028]: 92nd percentile, but the CI includes 0, so neutral.
+- **By market-vol tercile (top 10), mean / SD:** low vol 0.079, mid 0.046, **high vol 0.148**.
+  The highest-volatility third of bars were the best entries even per unit of risk.
+- **Verdict: no volatility rule is supported for momentum entries.**
+  - Cutting size when the market is volatile removed the best entries, the same failure as cutting by
+    regime state (E7-M), and improved the left tail only slightly (−19.3% vs −20.1%).
+  - Equal risk per name trims the tail a little more (−18.0%) at no clear cost or gain.
+  - MDE: the CIs span about ±0.05 in S on a base of 0.10. A gain smaller than about half the base S
+    would not register here.
+- **The same state, opposite responses:**
+  - index exposure: volatility target (E2);
+  - momentum entries: constant size.
+- **Next variant:** Meta's own replay (needs out-of-fold scores), and the intraday modules' stops scaled by
+  the intraday range state (needs their engines). Momentum size-up in RISK_OFF stays in the E8 forward
+  shadow.
+
+## E16: do SPY/QQQ run to the next level after a break? (`e16_level_breaks.py`, 2026-11-27)
+
+- **Setup:**
+  - Data: 5-minute SIP bars, 2016-02..2025-12 primary (2,424 sessions, 8,819 true breaks); 2026 as a
+    holdout, nothing selected on it.
+  - Event: the first 5-minute close through a level between 10:00 and 15:00 ET.
+  - Outcome CONT: price moves 0.25 x daily ATR further in the break direction before it moves 0.25 x ATR
+    back, within 60 minutes.
+  - Control: the same rule at arbitrary prices 0.5 ATR away from each level.
+- **Result: no level type runs.** Every true level continued as often as, or less often than, its
+  arbitrary-price control:
+  - prior high up 16.5% vs 20.6%; prior low down 29.2% vs 31.3%;
+  - prior close down 24.4% vs 31.3% (−6.8 pts [−9.7, −3.9]); prior close up 19.7% vs 23.6%;
+  - 5-day high up 14.0% vs 17.9%; 5-day low down 35.9% vs 34.5%.
+  - 60-minute moves after a break average −3 to +2 bp, below the 2 bp cost.
+  - Levels lean the other way: they hold more than random prices do. This matches the call-wall
+    rejection in research/gamma_levels.
+- **Gap zones ("gap to 720"):**
+  - A true break with an unfilled gap zone within 0.5 ATR beyond the level continued 22.4% vs 22.0%
+    without one (+0.4 pts [−2.9, +4.0]).
+  - Price reached the gap zone within 60 minutes 48% of the time, about what any 0.5-ATR move does.
+  - Against arbitrary-price breaks: −4.0 pts [−7.5, −0.5].
+- **Regime and volatility:**
+  - High session volatility raises continuation for every break, true and arbitrary alike: down breaks
+    39% vs 17% in low vol. The moves are bigger.
+  - But no regime or volatility cell gives levels an edge over arbitrary prices: BEAR-day down breaks
+    −4.1 pts [−9.6, +1.4].
+- **Why it looks like it works:**
+  - On a volatile, trending day, any break travels: 39% of down breaks in high vol go 0.25 ATR first.
+  - The level is not what makes it travel. The breaks that ran are remembered; the ones that reversed
+    are not.
+- **Holdout 2026** (683 true breaks): the same null, with wide CIs.
+- **Next variant:** levels built from option positioning (call/put walls before arrival), the one level
+  family that has shown an effect. That needs the dealer snapshots, 2026-06 onward only.
+
+## E17: momentum's edge with volatility taken out (`e17_edge_without_vol.py`, 2026-11-27)
+
+- **Measures:**
+  - Rank IC per 4H bar: the correlation between the score order and the 20-day return order. Scale-free,
+    so bigger moves cannot inflate it.
+  - Selection in units of that bar's cross-sectional dispersion.
+  - Dispersion itself.
+- **Data:** validation bars 2019-03..2026-04.
+
+| | Low-vol third | Mid | High-vol third | RISK_ON | NEUTRAL | DETERIORATING | RISK_OFF | CRISIS (18 bars) |
+|---|---|---|---|---|---|---|---|---|
+| Rank IC | 0.010 | 0.000 | 0.009 | 0.004 | −0.002 | −0.010 | **0.038** | 0.067 |
+| Share of bars with IC > 0 | 61% | 51% | 57% | 56% | 50% | 52% | **68%** | 78% |
+| Dispersion of 20d returns | 15.7% | 15.3% | 15.6% | 15.9% | 14.5% | 15.9% | 15.9% | 15.0% |
+
+- **High-vol minus low-vol IC:** −0.001 [−0.035, +0.033]. The market's volatility *level* does not change
+  how well momentum orders names. In this universe dispersion does not move with it either.
+- **RISK_OFF+CRISIS minus RISK_ON IC:** +0.035 [−0.003, +0.071]. Selection: +0.16 dispersion units
+  [−0.05, +0.33].
+  - The ordering skill concentrates in sell-off *states*: trend broken, weak breadth, credit stress.
+  - Not certified at 95%, but consistent with E7-M's and E14's point estimates.
+- **The overall IC is 0.006, a very weak edge.** Most of it sits in RISK_OFF bars (12% of the sample).
+- **Answer to "what differs between volatile and calm states":**
+  - For index direction, nothing: no state predicts it (E1, E5, E16; regime_switch 01-04).
+  - For momentum, the vol level changes the size of moves, not the skill. The sell-off state is where
+    the ranking separates winners from losers.
+- **Next variant:** the same IC-by-state split for HTF and the 30m swing once their leak-free OOF scores
+  exist, and the short side of momentum (bottom of the ranking) by state on validation (checklist 1.1b).
+
+## E18: momentum's short side by state (`e18_momentum_short_side.py`, 2026-11-29)
+
+- **Setup:**
+  - Validation bars 2019-03..2026-04; the sealed test, which includes Oct-Nov 2026, is never loaded.
+  - SHORT10: short the 10 lowest-scored names for 20 sessions, net of cost and a 3%/yr borrow.
+  - Split into a *market* part (minus the average name) and a *stock-picking* part (average name minus
+    the bottom 10).
+  - The tilt control residualises the score on ATR%, beta, liquidity and price inside each bar.
+
+| State (bars) | SHORT10 net | Stock-picking (raw) | Stock-picking (risk-matched) | Market part | Long top-10 / short bottom-10 |
+|---|---|---|---|---|---|
+| All (3,542) | −0.33% [−0.90, +0.33] | +1.03% [−0.19, +2.19] | **+2.89% [+1.76, +4.11]** | −0.87% | +0.47% [−0.48, +1.38] |
+| RISK_ON (2,040) | −0.34% | +0.26% | +2.48% [+0.88, +4.16] | −0.11% | −0.01% |
+| NEUTRAL (812) | −0.26% | +1.59% [+0.13, +3.28] | +3.47% | −1.36% | +0.56% |
+| DETERIORATING (250) | −0.19% | +2.72% [0.00, +5.93] | +3.73% | −2.41% | +0.77% |
+| RISK_OFF (422) | −0.72% [−1.88, +0.47] | +2.59% [−0.44, +5.59] | +3.01% [+0.18, +6.06] | −2.81% | +2.26% [−0.52, +5.13] |
+
+- **Shorting the bottom of the ranking loses in every state.** Net of a 3% borrow it makes −0.19% to −0.72%
+  per trade. At 0% borrow it is still ≤ +0.05%.
+- **Why:**
+  1. The bottom names are the quiet ones: beta rank 0.11-0.16 and ATR rank 0.07-0.09. The momentum score
+     is largely a volatility ranking (see [[project-4h-label-vol-forecaster]]), so its bottom is
+     low-vol defensives, which fall *less* than the market.
+  2. After sell-off states the average name *rose*: +2.8% over the next 20 sessions after RISK_OFF.
+     A short there fights the rebound (E1: forward returns are higher in RISK_OFF).
+- **Timing does not rescue it.** Shorting only when the vote is ≥ 4 or ≥ 5 is worse than always-short
+  (−0.39% / −0.51% vs −0.33%) and sits at the 56th-58th percentile of a shifted-regime control.
+- **There is real short-side ranking information once risk is matched.** Against names of similar
+  volatility and beta, the bottom 10 lag by +2.9% over 20 sessions, CI excluding 0, in every state.
+  - The risk-matched short book itself is +1.42% [−0.43, +3.24]: not significant, and −0.46% in RISK_OFF
+    because of the rebound.
+- **The user's Oct-Nov AI example was not a bottom-of-momentum effect.**
+  research/ai_correction_groups_2026-11-27 found the losers were explained by pre-period betas (SMH/QQQ
+  exposure). Rank correlation with momentum was +0.06.
+- **Next variant:** a market-hedged, risk-matched short (residualised bottom-k, short against an index
+  hedge), and the long/short pair in RISK_OFF (+2.26%, CI includes 0), both on validation.
+  Neither is supported yet.
+
 ## What this means for the regime architecture (updated 2026-11-25)
 
 - **The regime describes risk, not direction.** That holds over 40 years (E1), intraday (E5) and
@@ -711,6 +931,12 @@ PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e
 OMP_NUM_THREADS=1 PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e10_less_history.py     # ~1 min
 OMP_NUM_THREADS=1 PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e11_adaptive_horizon.py  # ~1 min
 OMP_NUM_THREADS=1 PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e12_vix.py               # ~2 min; fetches VIXY/SVXY/SVIX once per day
+PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e13_intraday_state_replay.py         # ~30 s; fetches 5m SIP once
+PYTHONPATH=.:research/regime_experiments_2026-11-24 .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e14_overextension.py  # ~1 min, needs stage3_results/
+PYTHONPATH=.:research/regime_experiments_2026-11-24 .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e15_vol_sizing_momentum.py  # ~40 s, needs stage3_results/
+PYTHONPATH=. .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e16_level_breaks.py                 # ~15 s
+PYTHONPATH=.:research/regime_experiments_2026-11-24 .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e17_edge_without_vol.py  # ~25 s, needs stage3_results/
+PYTHONPATH=.:research/regime_experiments_2026-11-24 .venv/bin/python -W ignore research/regime_experiments_2026-11-24/e18_momentum_short_side.py  # ~70 s, needs stage3_results/
 ```
 Every script reads the newest `Data/research/regime_40y/panel_*.parquet` (these results:
 `panel_20261124T2125`). Outputs go to `out/`. Seeds are fixed: 20261124 for E1–E5, 20261125 for

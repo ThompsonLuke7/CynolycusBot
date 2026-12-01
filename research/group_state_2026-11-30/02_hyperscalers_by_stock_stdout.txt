@@ -1,0 +1,12 @@
+hyperscalers subgroup members (v4 mega_cap_platforms & AI themes): ['AMZN', 'AVGO', 'GOOGL', 'META', 'MSFT', 'NVDA', 'ORCL']
+        ret_10_06_to_11_20  max_dd_from_2026_high  last_vs_2026_high state_10_16  flags_10_16  breakdown_days_10_07_on  sessions
+ticker                                                                                                                          
+NVDA                -0.475                 -0.475             -0.379   BREAKDOWN          3.0                       32        38
+ORCL                -0.301                 -0.592             -0.554   BREAKDOWN          4.0                       34        38
+META                -0.241                 -0.279             -0.192      NORMAL          1.0                       22        38
+GOOGL               -0.237                 -0.341             -0.299   BREAKDOWN          4.0                       29        38
+AVGO                -0.190                 -0.395             -0.323   BREAKDOWN          4.0                       25        38
+MSFT                -0.085                 -0.085             -0.114      STRONG          0.0                        0        38
+AMZN                -0.037                 -0.154             -0.095   BREAKDOWN          4.0                        4        38
+
+group (equal-weight of 7): {'state': 'BREAKDOWN', 'n_flags': 3.0, 'rel_slope20': -0.023188471990337245, 'breadth20': 0.14285714285714285, 'lower_high_share': 0.5714285714285714}

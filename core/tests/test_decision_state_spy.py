@@ -48,3 +48,31 @@ def test_missing_feature_row_still_archives_the_decision():
     )
     df = load_decision_state(module="spy_day_trader")
     assert len(df) == 1 and df.iloc[0]["side"] == "flat"
+
+
+def test_ga_model_inputs_are_archived_as_extras():
+    """The stacked p_* inputs (GA pivot/tb models) ride along as x__ga__* columns."""
+    import numpy as np
+
+    from core.API.Alpaca_API.inference.live_inference import LiveGAXGBPredictor
+
+    pred = LiveGAXGBPredictor.__new__(LiveGAXGBPredictor)
+    pred._feature_list = ["a", "b", "c"]
+    pred._pivot_long = (np.array([True, False, False]), None)
+    pred._pivot_short = (np.array([False, False, True]), None)
+    pred._tb_long = pred._tb_short = None
+    pred._include_pivot = pred._include_tb = False          # predict_frame stores inputs only
+    pred._tb_guard_features = ()
+    pred.predict_frame(pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0], "c": [5.0, 6.0]}))
+    assert pred.last_input_row().to_dict() == {"a": 2.0, "c": 6.0}
+
+    agent = _Agent()
+    agent._ga_predictor = pred
+    bar_ts = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=1)
+    archive_spy_decision(
+        inference=LiveInferenceEngine(agent=agent), symbol="SPY", bar15={"timestamp": bar_ts}, run_id="u" * 32,
+        score=None, raw_action=0.0, raw_pos=0, exec_pos=0, gate_status="flat", probs={}, thresholds={},
+        interval_minutes=10, inference_start=datetime.now(timezone.utc),
+    )
+    row = load_decision_state(module="spy_day_trader").iloc[0]
+    assert row["x__ga__a"] == 2.0 and row["x__ga__c"] == 6.0 and "x__ga__b" not in row.index

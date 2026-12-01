@@ -1,0 +1,42 @@
+{
+  "version": "context-block@1",
+  "built_at_utc": "2026-12-01T05:13:13+00:00",
+  "git_head": "ed58966b31de5a7e861f4c9f1c51ba4048d74517",
+  "start": "2019-06-01",
+  "end": "2026-09-24",
+  "inputs": {
+    "bars": "Data/research/bars_1d_sip_adj_pit",
+    "sectors": "Data/research/sector_history_pit/sector_assignments_pit.parquet",
+    "regime": "Data/shared/market_regime/daily_regime.parquet"
+  },
+  "rows": {
+    "stock": 8908370,
+    "market": 1839
+  },
+  "dropped_duplicate_symbol_session_rows": 0,
+  "available_at_rule": "session 20:00 ET (market: later of that and the regime stamp)",
+  "max_stale_days": 5,
+  "null_rate": {
+    "ctx_stk_rel_vs_sma50": 0.0335,
+    "ctx_stk_rel_slope20": 0.0249,
+    "ctx_stk_rel_ret_60": 0.0395,
+    "ctx_stk_above_sma20": 0.0348,
+    "ctx_stk_capture_asym20": 0.0374,
+    "ctx_stk_lower_high": 0.0582,
+    "ctx_stk_n_flags": 0.0721,
+    "ctx_stk_vs_sec_slope20": 0.0313,
+    "ctx_stk_vs_sec_vs_sma50": 0.0587,
+    "ctx_sec_rel_vs_sma50": 0.1052,
+    "ctx_sec_rel_slope20": 0.1052,
+    "ctx_sec_breadth20": 0.1052,
+    "ctx_sec_capture_asym20": 0.118,
+    "ctx_sec_lower_high_share": 0.1052,
+    "ctx_sec_n_flags": 0.118,
+    "ctx_sector_code": 0.0248,
+    "ctx_sector_margin": 0.0248,
+    "ctx_mkt_breadth20": 0.0,
+    "ctx_mkt_sectors_weak": 0.0696,
+    "ctx_mkt_sectors_breakdown": 0.0696,
+    "ctx_mkt_regime_votes": 0.3208
+  }
+}

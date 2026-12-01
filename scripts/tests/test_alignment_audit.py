@@ -87,3 +87,27 @@ def test_profile_unchanged_rate_uses_consecutive_sessions_only():
     sparse = tr[sess.isin(all_sessions[::5])]
     prof = profile_frame(sparse, ["ret"], ts="timestamp", ticker="ticker", sessions=all_sessions)
     assert prof["ret"]["unchanged"] is None
+
+
+def test_parity_reads_by_slot_as_written_by_parity_check(tmp_path, monkeypatch):
+    """parity_check writes by_slot as a list of {slot, rows, failing}; a FAIL module used to
+    crash the audit (AttributeError: 'list' object has no attribute 'items')."""
+    import json
+    from datetime import datetime, timezone
+
+    import scripts.alignment_audit as aa
+
+    now = datetime(2026, 11, 30, 14, tzinfo=timezone.utc)
+    (tmp_path / "parity_2026-11-30.json").write_text(json.dumps({
+        "checked_at": "2026-11-30T03:00:00+00:00",
+        "modules": {
+            "momentum": {"status": "FAIL", "failing_features": ["a", "b"],
+                         "by_slot": [{"slot": "2026-11-25 10", "rows": 40, "failing": 0},
+                                     {"slot": "2026-11-25 16", "rows": 40, "failing": 2},
+                                     {"slot": "2026-11-25 12", "rows": 0, "failing": None}]},
+            "meta_ranker": {"status": "PASS", "by_slot": []},
+        }}))
+    monkeypatch.setattr(aa, "PARITY_DIR", tmp_path)
+    check = aa.check_parity(now)
+    assert check.status == "FAIL"
+    assert "momentum (2 feats; slots 2026-11-25 16)" in check.detail

@@ -6,9 +6,14 @@ requirement can only be met by operating the system over time — a shadow soak,
 a controlled paper-submit subset — this file says so rather than simulating it
 and calling the simulation evidence.
 
-The direct-submit boundary is scoped to Meta. Other strategies still submit
+The direct-submit boundary was scoped to Meta. Other strategies still submit
 directly and are inventoried here as post-MVP migrations. Claiming a
 repository-wide cutover would be false.
+
+2026-11-30: Meta itself left the governed path (user decision; Postgres parked
+for later), so its runner joins the inventory below. The remaining Meta files
+still never submit. The gateway/policy properties are kept tested so the path
+can be resumed.
 """
 
 from __future__ import annotations
@@ -64,11 +69,12 @@ LEGACY_DIRECT_SUBMIT = {
     # so the count moved onto the shared path rather than disappearing. Only the
     # entry submits directly now.
     "strategies/intraday_structure/execution.py": 1,
+    # Meta's runner, back on HTF's direct loop since 2026-11-30 (user decision).
+    "signals/meta_context/meta_ranker/live_runner.py": 2,
 }
 
-# Meta's own surface, which must be zero.
+# Meta files that never submit (the runner left this list on 2026-11-30).
 META_OWNED = (
-    "signals/meta_context/meta_ranker/live_runner.py",
     "signals/meta_context/meta_ranker/options_exec.py",
     "signals/meta_context/meta_ranker/gateway_execution.py",
     "signals/meta_context/meta_ranker/nervous_system_adapter.py",
@@ -93,7 +99,7 @@ def _submit_calls(path: Path) -> int:
 
 @pytest.mark.parametrize("relative", META_OWNED)
 def test_meta_owns_no_direct_broker_submission(relative: str) -> None:
-    """The MVP claim, and the whole point of the cutover."""
+    """The Meta helpers, gateway, adapter and dashboard never submit."""
 
     assert _submit_calls(REPO / relative) == 0
 

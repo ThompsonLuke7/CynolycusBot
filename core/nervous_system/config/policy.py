@@ -365,16 +365,16 @@ _MVP_STRUCTURE_RISK: Mapping[InstrumentFamily, StructureRisk] = MappingProxyType
     }
 )
 
+# Flat by decision (user, 2026-11-27): one multiplier in every regime state.
+# The governed path sizes Meta entries, which buy relative strength. For the
+# closest tested book (momentum entries, Stage 3 validation) cutting size by
+# regime state or by market volatility removed the best entries and did worse
+# than random (research/regime_experiments_2026-11-24 E7-M, E15). Meta's own
+# replay has not been run. 0.5 is what Meta traded at before the 11-23 vote
+# (the flat UNKNOWN value). Exits bypass this modifier.
+_FLAT_MARKET_MULTIPLIER = Decimal("0.5")
 _MVP_MARKET_MULTIPLIERS: Mapping[MarketRegime, Decimal] = MappingProxyType(
-    {
-        MarketRegime.STRONG_RISK_ON: Decimal("1.0"),
-        MarketRegime.RISK_ON: Decimal("1.0"),
-        MarketRegime.NEUTRAL: Decimal("1.0"),
-        MarketRegime.DETERIORATING: Decimal("0.8"),
-        MarketRegime.RISK_OFF: Decimal("0.5"),
-        MarketRegime.CRISIS: Decimal("0.25"),
-        MarketRegime.UNKNOWN: Decimal("0.5"),
-    }
+    {regime: _FLAT_MARKET_MULTIPLIER for regime in MarketRegime}
 )
 
 _MVP_THEME_MULTIPLIERS: Mapping[ThemeRegime, Decimal] = MappingProxyType(
@@ -416,7 +416,7 @@ _MVP_DATA_QUALITY_MULTIPLIERS: Mapping[DataQualitySeverity, Decimal] = MappingPr
 
 MVP_POLICY_CONFIG = PolicyConfig(
     policy_version="nervous-system-policy@1",
-    config_version="nervous-system-policy-config@1",
+    config_version="nervous-system-policy-config@2",  # @2: flat market-regime multiplier
     mode=PolicyMode.SHADOW,
     environment=RuntimeEnvironment.DEVELOPMENT,
     account_alias="paper",

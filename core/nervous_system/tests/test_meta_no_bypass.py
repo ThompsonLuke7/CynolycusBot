@@ -1,5 +1,10 @@
 """No-bypass enforcement for the Meta Ranker path (Task 23).
 
+Since 2026-11-30 Meta submits directly again (user decision: Postgres parked),
+so "no direct submit" is no longer the rule for live_runner; the inventory
+below pins its two direct calls instead. What still holds is paper-only: no
+live route, no live toggle, and the loop/dashboard never trade.
+
 These are static scans on purpose. A runtime test only proves the paths it
 happens to execute; an AST scan proves the capability is absent from the
 source, which is the actual guarantee wanted here: Meta code must not be able
@@ -126,7 +131,7 @@ def submit_calls(tree: ast.Module) -> list[tuple[str, int]]:
 
 
 def test_the_meta_loop_constructs_no_broker_client() -> None:
-    """The governed loop orchestrates subprocesses; it never trades directly."""
+    """The Meta loop orchestrates subprocesses; it never trades directly."""
 
     assert broker_constructions(parse(META_LOOP)) == []
     assert submit_calls(parse(META_LOOP)) == []
@@ -139,16 +144,17 @@ def test_the_meta_dashboard_submits_nothing_directly() -> None:
 
 
 def test_the_remaining_direct_submit_sites_are_known() -> None:
-    """Pin the cutover surface still to be routed through the gateway.
+    """Pin every direct submit site so a new one cannot appear unnoticed.
 
-    This is a deliberate inventory, not an approval: it fails when a new
-    direct submit appears, and must shrink to empty as Task 23 completes.
+    This is a deliberate inventory, not an approval: it fails when a direct
+    submit is added or removed, so the change is made on purpose.
     """
 
     pending = {
-        # live_runner reached zero: every order now goes through
-        # DecisionCoordinator -> ExecutionGateway.
-        REPO / "signals/meta_context/meta_ranker/live_runner.py": 0,
+        # Meta left the gateway on 2026-11-30 (user decision) and runs HTF's
+        # direct loop in _execute: submit_option_order + submit_order. Option
+        # exits without a limit go via submit_option_exit_with_ladder.
+        REPO / "signals/meta_context/meta_ranker/live_runner.py": 2,
         # Shared 4H execution code, still reached directly by the five modules
         # that have not cut over (HTF, Momentum, Swing, Dealer, SPY):
         #   execute_plan                     2  (option, equity)
@@ -156,18 +162,14 @@ def test_the_remaining_direct_submit_sites_are_known() -> None:
         #   submit_option_exit_with_ladder   2  (market, then each ladder rung)
         #   submit_pending_open_entries      2  (option, equity)
         #   submit_pending_exit_orders       1  (equity; options go via the ladder)
-        # Meta reaches none of them: the three functions it calls
-        # (submit_pending_open_entries, submit_pending_exit_orders,
-        # submit_option_exit_with_ladder) each take a `submit_fn` that short-
-        # circuits the direct call, and Meta always passes the governed one.
-        # execute_plan and the entry ladder have no `submit_fn` because Meta
-        # calls neither -- it has its own _execute, and the entry ladder is
-        # Dealer Ranker only. They must grow one before those modules migrate.
+        # Meta reaches the pending flushes and the exit ladder directly too
+        # since 2026-11-30. Their `submit_fn` seams are kept for a future
+        # governed module; nothing passes one today.
         REPO / "core/live_4h_exec.py": 9,
     }
     for path, expected in pending.items():
         actual = len(submit_calls(parse(path)))
         assert actual == expected, (
             f"{path.name} has {actual} direct submit calls, expected {expected}; "
-            "route new ones through DecisionCoordinator -> ExecutionGateway"
+            "update this inventory on purpose if the change is intended"
         )

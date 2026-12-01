@@ -237,11 +237,9 @@ def add_daily_high_low_gap_features(
     gap_fill_rate_20 = gap_fill.shift(1).rolling(20, min_periods=3).mean()
     gap_fill_rate_60 = gap_fill.shift(1).rolling(60, min_periods=5).mean()
 
-    gap_above, gap_below = _nearest_gap_distances(daily, gap_mid)
-    mapped_above = pd.Series(session, index=out.index).map(gap_above)
-    mapped_below = pd.Series(session, index=out.index).map(gap_below)
-    out[f"{p}distance_to_gap_above"] = (mapped_above - close) / close.replace(0, np.nan)
-    out[f"{p}distance_to_gap_below"] = (close - mapped_below) / close.replace(0, np.nan)
+    above_lvl, below_lvl = _nearest_gap_levels_per_bar(session, close.to_numpy(dtype=float), daily.index, gap_mid)
+    out[f"{p}distance_to_gap_above"] = (pd.Series(above_lvl, index=out.index) - close) / close.replace(0, np.nan)
+    out[f"{p}distance_to_gap_below"] = (close - pd.Series(below_lvl, index=out.index)) / close.replace(0, np.nan)
     out[f"{p}gap_fill_rate_20d"] = pd.Series(session, index=out.index).map(gap_fill_rate_20)
     out[f"{p}gap_fill_rate_60d"] = pd.Series(session, index=out.index).map(gap_fill_rate_60)
     out[f"{p}breakout_proximity_daily"] = (1.0 - out[f"{p}distance_to_recent_20d_high"].clip(lower=0) / 0.03).clip(0, 1)
@@ -281,10 +279,50 @@ def _zone_width(close: float, atr: float, zone_width_pct: float) -> float:
     return pct_width
 
 
+def _nearest_gap_levels_per_bar(session: pd.DatetimeIndex, bar_close: np.ndarray, days: pd.Index,
+                                gap_mid: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+    """Per BAR, the nearest gap midpoint at or above / at or below that bar's own close,
+    among the last 100 gaps of sessions before the bar's session.
+
+    Causal fix 2026-11-26: the gaps used to be picked per day against the session's FINAL
+    close (``_nearest_gap_distances``). On an intraday bar that is the future: in research,
+    18% of intraday rows had a negative distance_to_gap_above, and every one of those days
+    closed lower than the bar (mirror for below). Live frames end at the current bar, so live
+    values were already causal and are unchanged; the last bar of each session is unchanged
+    in research too."""
+    mids = pd.to_numeric(gap_mid, errors="coerce").to_numpy(dtype=float)
+    day_pos = pd.Index(days).get_indexer(session)
+    above = np.full(len(bar_close), np.nan)
+    below = np.full(len(bar_close), np.nan)
+    order = np.argsort(day_pos, kind="stable")
+    bounds = np.searchsorted(day_pos[order], np.arange(len(days) + 1), side="left")
+    active: list[float] = []
+    for i in range(len(days)):
+        rows = order[bounds[i]:bounds[i + 1]]
+        if rows.size and active:
+            arr = np.sort(np.asarray(active, dtype=float))
+            c = bar_close[rows]
+            ok = np.isfinite(c)
+            hi = np.searchsorted(arr, c, side="left")
+            lo = np.searchsorted(arr, c, side="right") - 1
+            has_hi = ok & (hi < arr.size)
+            has_lo = ok & (lo >= 0)
+            above[rows[has_hi]] = arr[hi[has_hi]]
+            below[rows[has_lo]] = arr[lo[has_lo]]
+        if np.isfinite(mids[i]):
+            active.append(float(mids[i]))
+            if len(active) > 100:
+                active = active[-100:]
+    return above, below
+
+
 def _nearest_gap_distances(daily: pd.DataFrame, gap_mid: pd.Series) -> tuple[pd.Series, pd.Series]:
     """Per day, the nearest earlier unfilled-gap midpoint above and below the close
     (the last 100 gaps). Array loop; the iterrows/.loc version cost ~170 ms per 500 days,
-    which the live 30m scan pays per ticker (2026-11-24)."""
+    which the live 30m scan pays per ticker (2026-11-24).
+
+    NOT CAUSAL on intraday bars (it uses the session's final close); kept only as the
+    reference for the per-bar version's last-bar equivalence test."""
     closes = pd.to_numeric(daily["close"], errors="coerce").to_numpy(dtype=float)
     mids = pd.to_numeric(gap_mid, errors="coerce").to_numpy(dtype=float)
     above = np.full(len(closes), np.nan)
