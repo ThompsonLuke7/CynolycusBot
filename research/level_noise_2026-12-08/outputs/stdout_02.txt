@@ -1,0 +1,44 @@
+62 days; ivol band = 1.55 x mean 1-min range of the prior 30 bars
+events 409117, unresolved 4.0%
+
+TA + OPT levels, all filters (excess = real hold - fake hold; coarse bars pool every start offset):
+bars band   rule  events/day  hold real  hold fake  excess pp          95% phase range pp
+  1m  atr  close        61.6      0.640      0.652       -1.2 [-4.0, +1.4]               
+  1m  atr  visit        27.4      0.635      0.633        0.2 [-3.2, +3.5]               
+  1m  atr   wick        94.3      0.713      0.723       -1.0 [-3.3, +1.4]               
+  1m  atr wick_H        34.4      0.703      0.697        0.6 [-2.3, +3.4]               
+  1m ivol  close        60.7      0.698      0.718       -2.0 [-4.7, +0.5]               
+  1m ivol  visit        36.0      0.714      0.724       -1.0 [-4.4, +2.2]               
+  1m ivol   wick        90.7      0.762      0.779       -1.7 [-4.1, +0.4]               
+  1m ivol wick_H        47.5      0.781      0.785       -0.5 [-3.0, +2.2]               
+  2m  atr  close        43.3      0.624      0.632       -0.8 [-3.8, +1.8]     -1.1..-0.5
+  2m  atr  visit        22.5      0.617      0.611        0.6 [-2.8, +4.0]     +0.3..+0.8
+  2m  atr   wick        67.2      0.714      0.719       -0.5 [-2.9, +1.7]     -0.6..-0.5
+  2m  atr wick_H        30.0      0.705      0.696        0.9 [-1.8, +3.4]     +0.5..+1.2
+  3m  atr  close        34.8      0.614      0.621       -0.7 [-3.7, +2.5]     -0.9..-0.4
+  3m  atr  visit        19.6      0.605      0.603        0.3 [-3.5, +3.9]     -0.8..+1.4
+  3m  atr   wick        54.9      0.710      0.718       -0.8 [-3.1, +1.6]     -1.0..-0.7
+  3m  atr wick_H        27.5      0.704      0.696        0.8 [-1.9, +3.7]     +0.2..+1.5
+  5m  atr  close        26.0      0.593      0.603       -1.0 [-4.5, +2.5]     -1.7..-0.6
+  5m  atr  visit        16.4      0.580      0.586       -0.6 [-4.7, +3.6]     -1.3..+0.2
+  5m  atr   wick        42.5      0.704      0.711       -0.6 [-3.2, +1.7]     -1.0..-0.1
+  5m  atr wick_H        24.2      0.695      0.689        0.7 [-2.2, +3.5]     -0.4..+1.4
+
+By layer, 1-minute bars, atr band:
+  wick    TA   n_real  2905  hold 0.698 vs 0.738  excess -4.0 pp [-7.0, -0.8]
+  wick    OPT  n_real  2942  hold 0.728 vs 0.693  excess +3.5 pp [+0.1, +7.1]
+  wick    VOL  n_real  2671  hold 0.733 vs 0.718  excess +1.5 pp [-1.9, +5.0]
+  wick_H  TA   n_real   962  hold 0.722 vs 0.712  excess +1.0 pp [-2.0, +4.3]
+  wick_H  OPT  n_real  1171  hold 0.687 vs 0.676  excess +1.1 pp [-2.8, +5.0]
+  wick_H  VOL  n_real   865  hold 0.716 vs 0.703  excess +1.3 pp [-2.2, +4.8]
+  close   TA   n_real  1881  hold 0.624 vs 0.659  excess -3.5 pp [-7.3, +0.4]
+  close   OPT  n_real  1938  hold 0.655 vs 0.639  excess +1.6 pp [-2.2, +5.5]
+  close   VOL  n_real  1740  hold 0.671 vs 0.640  excess +3.1 pp [-0.6, +6.9]
+  visit   TA   n_real   751  hold 0.643 vs 0.632  excess +1.2 pp [-3.0, +4.9]
+  visit   OPT  n_real   947  hold 0.628 vs 0.635  excess -0.7 pp [-5.3, +3.6]
+  visit   VOL  n_real   711  hold 0.664 vs 0.629  excess +3.5 pp [-1.1, +8.0]
+
+Dwell (share of 10:00-15:59 closes within 0.05 ATR of a level fixed at 10:00) vs the mirrored level:
+  OPT  levels   36: real 0.054, mirror 0.029, ratio 1.87, day-mean diff +2.03 pp [-1.96, +6.77], median distance at 10:00 0.58 ATR
+  TA   levels  166: real 0.023, mirror 0.047, ratio 0.48, day-mean diff -1.13 pp [-3.47, +1.16], median distance at 10:00 0.56 ATR
+  VOL  levels   13: real 0.083, mirror 0.096, ratio 0.87, day-mean diff +0.64 pp [-11.39, +11.90], median distance at 10:00 0.21 ATR

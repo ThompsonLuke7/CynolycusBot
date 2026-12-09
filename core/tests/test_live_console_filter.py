@@ -141,3 +141,64 @@ def test_unrecognised_lines_pass_through_unchanged(filt):
 def test_filter_never_raises_on_odd_input(filt):
     for line in ("", "\n", "   ", "\x00binary\xff", "a" * 10_000):
         filt(line)  # must not raise
+
+
+def _broker_timeout(ts: str) -> list[str]:
+    """One logged record with its chained urllib traceback, as the log file holds it."""
+    return [
+        f"2026-12-08 {ts},046 WARNING [UI.live_dashboard] [SPY] idle broker maintenance failed: <urlopen error timed out>",
+        "Traceback (most recent call last):",
+        '  File "/usr/lib/python3.12/urllib/request.py", line 1344, in do_open',
+        "    h.request(req.get_method(), req.selector, req.data, headers,",
+        "    sock.connect(sa)",
+        "TimeoutError: timed out",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        '  File "/home/luket/repos/CynolycusBot/UI/live_dashboard.py", line 4453, in _run',
+        "    with urllib.request.urlopen(req, timeout=self._timeout) as resp:",
+        "         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+        "urllib.error.URLError: <urlopen error timed out>",
+    ]
+
+
+def test_a_collapsed_records_traceback_is_hidden_with_it(filt, clock):
+    first = _broker_timeout("01:43:17")
+    assert [filt(line) for line in first] == first, "the first occurrence keeps its traceback"
+
+    clock.advance(95)
+    assert [filt(line) for line in _broker_timeout("01:44:52")] == [None] * len(first)
+
+    nxt = "2026-12-08 01:45:25,278 INFO [UI.live_dashboard] [live] loop cost over 64s: busy=96%"
+    assert filt(nxt) == nxt
+
+
+def test_output_after_a_hidden_record_is_not_eaten_unless_it_is_its_traceback(filt, clock):
+    record = "2026-12-08 01:43:17,046 WARNING [mod] network is down"
+    assert filt(record) is not None
+    clock.advance(10)
+    assert filt(record) is None
+
+    banner = "[live] Prefilled 50,000 bars for SPY (cap=50,000)."
+    assert filt(banner) == banner, "a print that is not a traceback must still show"
+    assert filt("Traceback (most recent call last):") is not None, (
+        "a traceback that does not directly follow the hidden record is not its traceback"
+    )
+
+
+def test_a_traceback_ends_at_the_first_line_that_is_not_traceback_shaped(filt, clock):
+    record = "2026-12-08 01:43:17,046 WARNING [mod] network is down"
+    filt(record)
+    clock.advance(10)
+    assert filt(record) is None
+    assert filt("Traceback (most recent call last):") is None
+    assert filt("TimeoutError: timed out") is None
+    assert filt("[live] Prefill gap bridge SPY: appended 241 1m bars") is not None
+
+
+def test_a_traceback_after_dropped_chatter_is_shown(filt):
+    # 2026-12-04: a shutdown KeyboardInterrupt traceback followed an httpx line.
+    assert filt(NOISE[0]) is None
+    assert filt("Traceback (most recent call last):") is not None
+    assert filt("KeyboardInterrupt") is not None

@@ -192,9 +192,12 @@ Start this first. Every day that goes unarchived is lost for good.
 - **Still open (updated 2026-11-24):**
   - 30m swing and SPY parity are wired (2026-11-23, see below). Both modules' archives are
     pre-fix until the next combined-server restart, so they report NO_ARCHIVE until then;
-  - entries for SPY/30m/governed are not joined to fills: a **known hole**, by decision. The
-    fix (register ownership in `AlpacaOptionsClient.submit_order` with an owner-tagged
-    `client_order_id`) changes live order submission in six modules and waits for the user;
+  - ~~entries for SPY/30m/governed are not joined to fills~~ **closed 2026-12-01 (user):**
+    - every registered order carries `decision_id`, and every refused submission is kept with
+      the broker's reason in `order_rejections.jsonl`;
+    - `decision_orders()` joins archive -> order -> fill/rejection by id (run_id; setup_id for
+      intraday). Orders before 12-01 stay unlinked;
+    - 4H modules take effect from their next run; SPY, 30m and intraday from the next restart;
   - momentum passes on every slot except the 16:25 4H decision. Its 14:00 bar lacks the
     16:00-17:00 bucket that research includes, which is a bar-definition decision for the user;
   - the "done" bar needs a week of post-fix archive (restart, then 5 sessions).
@@ -275,9 +278,9 @@ Start this first. Every day that goes unarchived is lost for good.
 - [x] Wire it into momentum, HTF, Meta, 30m swing, dealer, SPY and intraday
       structure. Intraday structure already writes `abstention_v2`; map it, do
       not duplicate it.
-- [~] Join to the fill registry and closed-trade ledgers (partial: `order_plan_actions` joins 4H-engine and dealer picks to route, contract, quote and disposition by `decision_run_id`). SPY, 30m and governed
-      entries are still not registered (fill-reconciliation note); close that gap
-      or record it as a known hole.
+- [x] Join to the fill registry (2026-12-01): `decision_orders()` links each archived decision to its
+      orders, broker fills and rejection reasons by `decision_id` for all seven modules;
+      `order_plan_actions` still gives route, contract and quote per pick.
 - [~] Parity test (built; all modules wired 2026-11-23, dealer NOT_CHECKED by design; per-slot breakdown; green needs a week of post-fix live archive): rebuild features with the research builder at archived
       timestamps and compare with the archived vector within a tolerance. Fail
       loudly on mismatch. This is the research/live parity check AGENTS.md
@@ -538,6 +541,11 @@ paste's cumulative stack, but also run each block alone.
 - **Data gate:** there is no live NBBO or OPRA flow (OPRA agreement unsigned;
   SIP delayed 15 minutes), so sweep and call/put flow intensity is not available
   intraday.
+  - **Correction 2026-12-02:** the equity half of this gate is wrong. Schwab
+    `LEVELONE_EQUITIES` is a real-time NBBO on our account (plus a multi-venue
+    book and `/ES` Level-1). Alpaca historical SIP trades carry the sweep (`F`)
+    flag, so equity sweep/flow intensity is testable on history now. Options
+    flow stays gated (OPRA). See `research/order_flow_2026-12-02/README.md`.
 - **Feasible now:** price acceleration, volume bursts and level tests. News
   arrivals can be used for research only, because their observation time is not
   certified.

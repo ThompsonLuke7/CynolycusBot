@@ -1,6 +1,7 @@
 <!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>Decision Replay — Cynolycus</title>__THEME__
+<script src="/static/lightweight-charts.js"></script>
 <style>
 [hidden]{display:none!important}
 .wrap{padding:12px 16px;max-width:1760px;margin:0 auto}
@@ -27,10 +28,9 @@ td.num,th.num{text-align:right}
 .ev.audit{border-color:#6b5a2f;color:var(--yellow)}
 .ev.transitions{border-color:#4b5a6b;color:#a8c4e0}
 .ev.open{border-color:#5a4b8a;color:#bfa8f0}
-canvas{display:block;width:100%;touch-action:none}
-#chart{height:440px;background:var(--bg);cursor:crosshair}
-#strip{height:92px;background:var(--bg);border-top:1px solid var(--line)}
-#pane{height:120px;background:var(--bg);border-top:1px solid var(--line)}
+
+#chart{height:532px;background:var(--bg)}
+.chartmsg{position:absolute;left:70px;top:30px;color:var(--muted);font:12px ui-monospace,monospace}
 .chartwrap{position:relative}
 .tip{position:absolute;pointer-events:none;background:#0e1519;border:1px solid var(--line);border-radius:6px;
   padding:6px 8px;font-size:11px;line-height:1.5;white-space:nowrap;z-index:5}
@@ -110,14 +110,12 @@ __NAV__
   <div class=tools>
    <button id=zOut title="zoom out (-)">−</button><button id=zIn title="zoom in (+)">+</button><button id=zFit title="show all bars (0)">fit</button>
    <label class=muted><input type=checkbox id=follow checked> follow cursor</label>
-   <span class=muted>wheel to zoom · drag to pan · double-click to fit · click a bar to move the cursor</span>
+   <span class=muted>wheel to zoom · drag to pan · drag the price axis to scale · double-click to fit · click a bar to move the cursor</span>
    <span class=sp></span>
    <span class=muted>lower pane</span><select id=paneSel></select>
   </div>
   <div class=ovbar id=ovbar></div>
-  <div class=chartwrap><canvas id=chart></canvas><div id=tip class=tip hidden></div></div>
-  <canvas id=strip></canvas>
-  <canvas id=pane hidden></canvas>
+  <div class=chartwrap><div id=chart></div><div id=tip class=tip hidden></div><div id=chartMsg class=chartmsg hidden></div></div>
   <div class=transport>
    <button id=bStart title="first bar (Home)">|&lt;</button><button id=bPrev title="previous bar (left arrow)">&lt;</button>
    <button id=bPlay class=primary title="play / pause (space)">play</button>
@@ -279,7 +277,7 @@ function buildPaneSelect(){
   if(keep&&$('paneSel').querySelector('option[value="'+keep.replace(/"/g,'')+'"]'))$('paneSel').value=keep;else $('paneSel').value='';
   S.pane=$('paneSel').value;loadPane()}
 $('paneSel').onchange=function(){S.pane=$('paneSel').value;lsSet('cyno-replay-pane:'+S.R.subject.tf,S.pane);loadPane()};
-function loadPane(){S.paneData=null;$('pane').hidden=!S.pane;
+function loadPane(){S.paneData=null;
   if(S.pane.indexOf('arc:')===0){var R=S.R,p=new URLSearchParams({module:R.subject.module,ticker:R.subject.ticker,
       start:R.bars[0].t,end:R.bars[R.bars.length-1].t,name:S.pane.slice(4)});
     getJSON('/api/feature_series?'+p).then(function(x){S.paneData=x;drawAll()})}
@@ -288,7 +286,7 @@ function loadPane(){S.paneData=null;$('pane').hidden=!S.pane;
 // ------------------------------------------------------------------ view (zoom / pan)
 function nBars(){return S.R?S.R.bars.length:0}
 function setView(a,b){var n=nBars();var span=Math.max(Math.min(b-a,n-1),Math.min(9,n-1));a=Math.round(a);b=a+Math.round(span);
-  if(a<0){b-=a;a=0}if(b>n-1){a-=b-(n-1);b=n-1}S.v0=Math.max(0,a);S.v1=Math.max(S.v0,b)}
+  if(a<0){b-=a;a=0}if(b>n-1){a-=b-(n-1);b=n-1}S.v0=Math.max(0,a);S.v1=Math.max(S.v0,b);S.viewDirty=true}
 function fitAll(){setView(0,nBars()-1)}
 function fitPosition(){var R=S.R,n=nBars();var a=R.entry_frame!=null?R.entry_frame:0,b=R.exit_frame!=null?R.exit_frame:n-1;
   var fd=frameOf(R.entry_decision);if(fd!=null)a=Math.min(a,fd);var pad=Math.max(6,Math.round((b-a)*0.35));
@@ -345,125 +343,169 @@ function queueEngine(){if(!engineOn())return;var f=S.cur;if(S.eng.has(f))return;
     getJSON('/api/engine?'+p).then(function(x){S.eng.set(f,x);if(S.cur===f){drawAll();renderFeatures()}})},S.timer?400:120)}
 function engineAt(f){var x=S.eng.get(f);return x&&!x.pending&&!x.error?x:null}
 
-// ------------------------------------------------------------------ chart
-var G=null;
-function sizeCanvas(c){var b=c.getBoundingClientRect(),d=window.devicePixelRatio||1;c.width=Math.max(1,b.width*d);c.height=Math.max(1,b.height*d);
-  var g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,b.width,b.height);return {g:g,w:b.width,h:b.height}}
-function geom(w){var L=60,Rm=66,W=w-L-Rm,n=S.v1-S.v0+1,cw=W/n;
-  return {L:L,Rm:Rm,W:W,cw:cw,x:function(i){return L+(i-S.v0+0.5)*cw},idx:function(px){return Math.floor((px-L)/cw)+S.v0}}}
+// ------------------------------------------------------------------ chart (TradingView Lightweight Charts v5, vendored)
+// One chart, three panes on one time axis (price, decision strip, optional lower pane), so they
+// cannot drift apart. Logical index == frame (bar i of S.R.bars). Price-anchored things (fills,
+// implied levels, order plans, the pick) are series markers; things anchored to the cursor (the
+// cursor line, levels drawn from it to the right edge, the held-position shading, the model's last
+// bar) are drawn by a small primitive on top of the library's own rendering.
+var LC=null,T=[];
+var ETHM=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false});
+var ETMD=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'2-digit',day:'2-digit'});
+function fade(c,a){var m=/^#?([0-9a-f]{6})$/i.exec(c||'');if(!m)return c;var n=parseInt(m[1],16);return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'}
 function seriesOf(k){var s=((S.R.overlays||{}).series||{})[k];return s||null}
-function drawChart(){
-  var R=S.R,bars=R.bars,cv=sizeCanvas($('chart')),g=cv.g,vis=visibleLast(),cur=S.cur;
-  var gm=geom(cv.w),L=gm.L,W=gm.W,cw=gm.cw,x=gm.x,T=14,B=24,H=cv.h-T-B,i;
-  var hiI=Math.min(S.v1,vis),lo=Infinity,hi=-Infinity;
-  for(i=S.v0;i<=hiI;i++){lo=Math.min(lo,bars[i].l);hi=Math.max(hi,bars[i].h)}
-  var active=S.ov.has('_levels')?(R.levels||[]).filter(function(lv){return lv.from_frame!=null&&lv.from_frame<=cur&&cur<=lv.to_frame}):[];
-  active.forEach(function(lv){lo=Math.min(lo,lv.price);hi=Math.max(hi,lv.price)});
-  if(!isFinite(lo)){G=null;g.fillStyle=C.muted;g.font='12px ui-monospace,monospace';g.fillText('future bars hidden in this view — move the cursor or press "fit"',L+10,T+20);return}
-  var pad=(hi-lo)*0.06||Math.abs(hi)*0.01||1;lo-=pad;hi+=pad;
-  var y=function(v){return T+H-(v-lo)/(hi-lo)*H};
-  G={gm:gm,T:T,H:H,y:y,lo:lo,hi:hi};
-  g.font='10px ui-monospace,monospace';g.lineWidth=1;
-  for(var k=0;k<=5;k++){var v=lo+(hi-lo)*k/5,yy=y(v);g.strokeStyle=C.line;g.beginPath();g.moveTo(L,yy);g.lineTo(L+W,yy);g.stroke();g.fillStyle=C.muted;g.fillText(num(v,2),6,yy+3)}
-  g.save();g.beginPath();g.rect(L,T,W,H);g.clip();
-  if(R.entry_frame!=null&&R.entry_frame<=vis){var hx0=x(R.entry_frame)-cw/2,hx1=x(Math.min(R.exit_frame!=null?R.exit_frame:nBars()-1,vis))+cw/2;
-    g.fillStyle=C.hold;g.fillRect(hx0,T,Math.max(0,hx1-hx0),H)}
-  for(i=S.v0;i<=hiI;i++){var b=bars[i],up=b.c>=b.o,px=x(i);g.globalAlpha=i>cur?0.28:1;
-    g.strokeStyle=up?C.green:C.red;g.fillStyle=g.strokeStyle;g.beginPath();g.moveTo(px,y(b.h));g.lineTo(px,y(b.l));g.stroke();
-    var bw=Math.max(1,cw*0.62);g.fillRect(px-bw/2,Math.min(y(b.o),y(b.c)),bw,Math.max(1,Math.abs(y(b.o)-y(b.c))))}
-  g.globalAlpha=1;
-  // overlay series up to the cursor (or every bar when future bars are shown)
-  var meta=(R.overlays||{}).meta||{};
-  Object.keys(meta).forEach(function(kk){if(meta[kk].kind!=='price'||!S.ov.has(kk))return;var s=seriesOf(kk);if(!s)return;
-    var col=OVC[kk]||C.muted,step=STEP_KEYS.test(kk);g.strokeStyle=col;g.lineWidth=step?1:1.4;g.setLineDash(step?[4,3]:[]);g.beginPath();var on=false;
-    for(var j=S.v0;j<=hiI;j++){var vv=s[j];if(vv==null){on=false;continue}var px2=x(j),py=y(vv);
-      if(step){if(on)g.lineTo(px2-cw/2,py);else g.moveTo(px2-cw/2,py);g.lineTo(px2+cw/2,py)}else{if(on)g.lineTo(px2,py);else g.moveTo(px2,py)}on=true}
-    g.stroke();g.setLineDash([]);g.lineWidth=1});
-  // model-implied levels at each archived decision's scored bar
-  if(S.ov.has('_implied'))R.decisions.forEach(function(d){if(!d.implied||d.frame>cur||d.scored_frame==null||d.scored_frame<S.v0||d.scored_frame>S.v1)return;
-    Object.keys(d.implied).forEach(function(kk){if(kk!=='close'&&!S.ov.has(kk))return;var px=x(d.scored_frame),py=y(d.implied[kk]);
-      g.strokeStyle=kk==='close'?C.text:(OVC[kk]||C.text);g.lineWidth=1.6;g.beginPath();g.moveTo(px-4,py-4);g.lineTo(px+4,py+4);g.moveTo(px+4,py-4);g.lineTo(px-4,py+4);g.stroke();g.lineWidth=1})});
-  if(S.sel&&S.sel.scored_frame!=null&&S.sel.scored_frame<=vis&&S.sel.scored_frame>=S.v0&&S.sel.scored_frame<=S.v1){
-    var mx=x(S.sel.scored_frame)+cw/2;g.strokeStyle=C.violet;g.setLineDash([2,3]);g.beginPath();g.moveTo(mx,T);g.lineTo(mx,T+H);g.stroke();g.setLineDash([]);
-    g.fillStyle=C.violet;var ml="model's last bar",mw=g.measureText(ml).width;g.fillText(ml,mx+3+mw>L+W?mx-3-mw:mx+3,T+10)}
-  var ef=frameOf(R.entry_decision);if(ef!=null&&ef<=vis&&ef>=S.v0&&ef<=S.v1){g.fillStyle=C.violet;var ex=x(ef);g.beginPath();g.moveTo(ex,T+22);g.lineTo(ex+5,T+28);g.lineTo(ex,T+34);g.lineTo(ex-5,T+28);g.fill();g.fillText('pick',ex+7,T+31)}
-  R.events.forEach(function(e){if(e.frame==null||e.frame>vis||e.frame<S.v0||e.frame>S.v1)return;var b=bars[e.frame],px=x(e.frame);
-    if(e.kind==='order_plan'){var d=e.detail||{},buy=d.side==='buy';g.fillStyle=C.yellow;var yy=buy?T+H-4:T+4;
-      g.beginPath();g.moveTo(px,yy);g.lineTo(px-4,yy+(buy?-7:7));g.lineTo(px+4,yy+(buy?-7:7));g.fill();return}
-    var col=e.kind==='entry'?C.blue:e.kind==='trim'?C.green:C.red;
-    var py=e.on_chart_scale&&e.price!=null?y(e.price):(e.kind==='entry'?y(b.l)+12:y(b.h)-12);
-    g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.6;g.beginPath();g.arc(px,py,5,0,6.2832);e.kind==='trim'?g.stroke():g.fill();g.lineWidth=1;
-    g.fillText(e.kind==='entry'?'entry':e.kind==='trim'?'trim':String(e.label||'exit').slice(0,22),px+7,py+3)});
-  g.restore();
-  // cursor, then levels that apply at the cursor, drawn from the cursor to the right edge
-  var cx=x(cur);g.strokeStyle=C.text;g.globalAlpha=.55;g.beginPath();g.moveTo(cx,T);g.lineTo(cx,T+H);g.stroke();g.globalAlpha=1;
-  var lines=active.map(function(lv){return {price:lv.price,label:lv.label,col:LEVEL_COL[lv.key]||(String(lv.key).indexOf('target')===0?C.green:C.yellow),dash:[6,4],w:1.3}});
-  var eng=S.ov.has('_engine')?engineAt(cur):null;
+function activeLevels(){var c=S.cur;return S.ov.has('_levels')?(S.R.levels||[]).filter(function(lv){return lv.from_frame!=null&&lv.from_frame<=c&&c<=lv.to_frame}):[]}
+function cursorLines(){
+  var lines=activeLevels().map(function(lv){return {price:lv.price,label:lv.label,col:LEVEL_COL[lv.key]||(String(lv.key).indexOf('target')===0?C.green:C.yellow),dash:[6,4],w:1.3}});
+  var eng=S.ov.has('_engine')?engineAt(S.cur):null;
+  // a cluster that merged several levels is a zone: shade its span, not just its average
   if(eng)eng.levels.forEach(function(l){var dealer=/options_/.test(l.type),zone=l.high!=null&&l.high>l.low;
-    // a cluster that merged several levels is a zone: shade its span, not just its average
-    if(zone){var y1=y(l.high),y2=y(l.low),zx=Math.max(cx,L);g.fillStyle=dealer?OVC._dealer:OVC._engine;g.globalAlpha=.12;g.fillRect(zx,y1,L+W-zx,Math.max(1,y2-y1));g.globalAlpha=1}
-    lines.push({price:l.price,label:l.type.replace(/\+/g,' + ').slice(0,60)+(zone?' ['+num(l.low,2)+'–'+num(l.high,2)+']':'')+' · '+num(l.strength,2),
-      col:dealer?OVC._dealer:OVC._engine,dash:[2,3],w:dealer?1.4:1,faint:!dealer})});
-  drawRightLevels(g,lines,cx,L,W,T,H,y,cv.w);
-  g.fillStyle=C.muted;var span=S.v1-S.v0,ticks=Math.min(6,span+1);
-  for(k=0;k<ticks;k++){var ti=S.v0+Math.round(k*span/Math.max(1,ticks-1));var lab=et(bars[ti].t).replace(' ET','');var tw=g.measureText(lab).width;
-    g.fillText(lab,Math.max(L,Math.min(x(ti)-tw/2,L+W-tw)),cv.h-7)}
-  if(vis<S.v1&&cx<L+W-240){g.fillStyle=C.muted;g.fillText('future bars hidden',L+W-110,T+10)}
-}
-function drawRightLevels(g,lines,cx,L,W,T,H,y,totalW){
-  var x0=Math.max(cx,L),labels=[];
-  lines.forEach(function(ln){var py=y(ln.price);if(py<T||py>T+H)return;g.strokeStyle=ln.col;g.globalAlpha=ln.faint?0.65:1;g.lineWidth=ln.w;g.setLineDash(ln.dash);
-    g.beginPath();g.moveTo(x0,py);g.lineTo(L+W,py);g.stroke();g.setLineDash([]);g.lineWidth=1;g.globalAlpha=1;labels.push({py:py,ln:ln})});
+    lines.push({price:l.price,lo:zone?l.low:null,hi:zone?l.high:null,col:dealer?OVC._dealer:OVC._engine,dash:[2,3],w:dealer?1.4:1,faint:!dealer,
+      label:l.type.replace(/\+/g,' + ').slice(0,60)+(zone?' ['+num(l.low,2)+'–'+num(l.high,2)+']':'')+' · '+num(l.strength,2)})});
+  return lines}
+
+function ReplayLayer(main){this.main=main;this.req=null;this.series=null;this.chart=null}
+ReplayLayer.prototype.attached=function(p){this.chart=p.chart;this.series=p.series;this.req=p.requestUpdate};
+ReplayLayer.prototype.detached=function(){this.req=null};
+ReplayLayer.prototype.update=function(){if(this.req)this.req()};
+ReplayLayer.prototype.updateAllViews=function(){};
+ReplayLayer.prototype.paneViews=function(){var self=this;return [{zOrder:function(){return 'top'},renderer:function(){return {
+  drawBackground:function(t){if(self.main)t.useMediaCoordinateSpace(function(sc){self.back(sc.context,sc.mediaSize)})},
+  draw:function(t){t.useMediaCoordinateSpace(function(sc){self.front(sc.context,sc.mediaSize)})}}}}]};
+ReplayLayer.prototype.priceAxisViews=function(){if(!this.main||!S.R)return [];var ser=this.series;
+  return cursorLines().map(function(ln){return {coordinate:function(){var y=ser.priceToCoordinate(ln.price);return y==null?-100:y},
+    text:function(){return num(ln.price,2)},textColor:function(){return '#0b1014'},backColor:function(){return ln.col},
+    visible:function(){return ser.priceToCoordinate(ln.price)!=null},tickVisible:function(){return false}}})};
+ReplayLayer.prototype.x=function(i){return this.chart.timeScale().logicalToCoordinate(i)};
+ReplayLayer.prototype.back=function(g,sz){var R=S.R;if(!R||R.entry_frame==null)return;var vis=visibleLast();if(R.entry_frame>vis)return;
+  var cw=this.chart.timeScale().options().barSpacing,x0=this.x(R.entry_frame),x1=this.x(Math.min(R.exit_frame!=null?R.exit_frame:nBars()-1,vis));
+  if(x0!=null&&x1!=null){g.fillStyle=C.hold;g.fillRect(x0-cw/2,0,Math.max(0,x1-x0+cw),sz.height)}};
+ReplayLayer.prototype.front=function(g,sz){var R=S.R;if(!R)return;var cx=this.x(S.cur),vis=visibleLast(),ser=this.series;
+  g.font='10px ui-monospace,monospace';
+  if(this.main&&S.sel&&S.sel.scored_frame!=null&&S.sel.scored_frame<=vis){
+    var mx=this.x(S.sel.scored_frame);if(mx!=null){mx+=this.chart.timeScale().options().barSpacing/2;
+      g.strokeStyle=C.violet;g.setLineDash([2,3]);g.beginPath();g.moveTo(mx,0);g.lineTo(mx,sz.height);g.stroke();g.setLineDash([]);
+      g.fillStyle=C.violet;var ml="model's last bar",mw=g.measureText(ml).width;g.fillText(ml,mx+3+mw>sz.width?mx-3-mw:mx+3,10)}}
+  if(cx!=null){g.strokeStyle=C.text;g.globalAlpha=.55;g.beginPath();g.moveTo(cx,0);g.lineTo(cx,sz.height);g.stroke();g.globalAlpha=1}
+  if(!this.main)return;
+  var x0=Math.max(cx==null?0:cx,0),labels=[];
+  cursorLines().forEach(function(ln){var py=ser.priceToCoordinate(ln.price);if(py==null||py<0||py>sz.height)return;
+    if(ln.hi!=null){var y1=ser.priceToCoordinate(ln.hi),y2=ser.priceToCoordinate(ln.lo);
+      if(y1!=null&&y2!=null){g.fillStyle=ln.col;g.globalAlpha=.12;g.fillRect(x0,y1,sz.width-x0,Math.max(1,y2-y1));g.globalAlpha=1}}
+    g.strokeStyle=ln.col;g.globalAlpha=ln.faint?.65:1;g.lineWidth=ln.w;g.setLineDash(ln.dash);g.beginPath();g.moveTo(x0,py);g.lineTo(sz.width,py);g.stroke();
+    g.setLineDash([]);g.lineWidth=1;g.globalAlpha=1;labels.push({py:py,ln:ln})});
   // labels just right of the cursor, nudged apart so they never stack
-  labels.sort(function(a,b){return a.py-b.py});var last=-1e9;g.font='10px ui-monospace,monospace';
+  labels.sort(function(a,b){return a.py-b.py});var last=-1e9;
   labels.forEach(function(it){var ly=Math.max(it.py-3,last+11);last=ly;var tw=g.measureText(it.ln.label).width,lx=x0+6;
-    if(lx+tw>L+W-2)lx=Math.max(L+2,x0-6-tw);g.fillStyle=C.bg;g.globalAlpha=.75;g.fillRect(lx-2,ly-9,tw+4,11);g.globalAlpha=1;
-    g.fillStyle=it.ln.col;g.fillText(it.ln.label,lx,ly);
-  });
-  // price tags on the right axis, nudged apart the same way
-  var lastTag=-1e9;labels.forEach(function(it){var ty=Math.max(it.py,lastTag+14);lastTag=ty;
-    var tag=num(it.ln.price,2),tgw=g.measureText(tag).width+8;g.fillStyle=it.ln.col;g.globalAlpha=it.ln.faint?0.5:0.9;g.fillRect(L+W+2,ty-7,tgw,14);g.globalAlpha=1;
-    if(ty!==it.py){g.strokeStyle=it.ln.col;g.beginPath();g.moveTo(L+W,it.py);g.lineTo(L+W+2,ty);g.stroke()}
-    g.fillStyle='#0b1014';g.fillText(tag,L+W+6,ty+3)})}
+    if(lx+tw>sz.width-2)lx=Math.max(2,x0-6-tw);g.fillStyle=C.bg;g.globalAlpha=.75;g.fillRect(lx-2,ly-9,tw+4,11);g.globalAlpha=1;
+    g.fillStyle=it.ln.col;g.fillText(it.ln.label,lx,ly)});
+  if(vis<S.v1&&cx!=null&&cx<sz.width-240){g.fillStyle=C.muted;g.fillText('future bars hidden',sz.width-110,10)}};
+
+function ensureLC(){
+  if(LC)return LC;var L=window.LightweightCharts;if(!L)return null;
+  var chart=L.createChart($('chart'),{autoSize:true,
+    layout:{background:{type:'solid',color:C.bg},textColor:C.muted,fontFamily:'ui-monospace,monospace',fontSize:10,panes:{separatorColor:C.line,enableResize:false}},
+    grid:{vertLines:{color:fade(C.line,.5)},horzLines:{color:fade(C.line,.5)}},
+    rightPriceScale:{borderColor:C.line,minimumWidth:66},
+    timeScale:{borderColor:C.line,timeVisible:true,secondsVisible:false,
+      tickMarkFormatter:function(t,type){var d=new Date(t*1000);return type<3||(S.R&&S.R.subject.tf==='1d')?ETMD.format(d):ETHM.format(d)}},
+    localization:{timeFormatter:function(t){return et(new Date(t*1000).toISOString())},priceFormatter:function(v){return num(v,2)}},
+    crosshair:{mode:L.CrosshairMode.Normal}});
+  var candles=chart.addSeries(L.CandlestickSeries,{upColor:C.green,downColor:C.red,borderVisible:false,wickUpColor:C.green,wickDownColor:C.red,
+    priceLineVisible:false,lastValueVisible:false,
+    // levels that apply at the cursor stay inside the price range, as before
+    autoscaleInfoProvider:function(orig){var r=orig(),e=LC&&LC.extent;if(r&&e){r.priceRange.minValue=Math.min(r.priceRange.minValue,e.lo);r.priceRange.maxValue=Math.max(r.priceRange.maxValue,e.hi)}return r}});
+  var fixed01=function(){return {priceRange:{minValue:0,maxValue:1}}};
+  var pt=function(radius){return chart.addSeries(L.LineSeries,{lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:radius,priceLineVisible:false,
+    lastValueVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:fixed01},1)};
+  var strip={sel:pt(6),tick:pt(1.6),arch:pt(3.2),audit:pt(4),trans:pt(3)};   // sel first: drawn under the others as a ring
+  LC={L:L,chart:chart,candles:candles,marks:L.createSeriesMarkers(candles,[]),layer:new ReplayLayer(true),stripLayer:new ReplayLayer(false),
+      strip:strip,overlays:{},pane:null,paneLayer:null,paneKey:null,extent:null,guides:[],guideFor:null,forR:null};
+  candles.attachPrimitive(LC.layer);strip.arch.attachPrimitive(LC.stripLayer);
+  chart.panes()[1].setHeight(92);
+  chart.timeScale().subscribeVisibleLogicalRangeChange(function(r){if(!r||!S.R)return;var n=nBars();
+    S.v0=Math.max(0,Math.min(n-1,Math.round(r.from+0.5)));S.v1=Math.max(S.v0,Math.min(n-1,Math.round(r.to-0.5)))});
+  chart.subscribeCrosshairMove(showTip);
+  chart.subscribeClick(function(p){if(!S.R||!p||p.logical==null)return;var i=Math.round(p.logical);if(i<0||i>=nBars())return;
+    stop();var keep=$('follow').checked;$('follow').checked=false;setCursor(i);$('follow').checked=keep});
+  $('chart').addEventListener('dblclick',function(){if(!S.R)return;fitAll();drawAll()});
+  $('chart').addEventListener('mouseleave',function(){$('tip').hidden=true});
+  return LC}
+function syncTimes(){if(LC.forR===S.R&&T.length===nBars())return;
+  // Bar opens as UTC seconds; a duplicate open (never expected) is nudged 1 s so the frame mapping holds.
+  T=S.R.bars.map(function(b){return Math.floor(Date.parse(b.t)/1000)});for(var i=1;i<T.length;i++)if(!(T[i]>T[i-1]))T[i]=T[i-1]+1;
+  LC.forR=S.R;LC.guideFor=null}
+function syncCandles(){var R=S.R,vis=visibleLast(),cur=S.cur,data=new Array(vis+1),gu=fade(C.green,.28),gd=fade(C.red,.28);
+  for(var i=0;i<=vis;i++){var b=R.bars[i],d={time:T[i],open:b.o,high:b.h,low:b.l,close:b.c};
+    if(i>cur){var col=b.c>=b.o?gu:gd;d.color=col;d.wickColor=col;d.borderColor=col}data[i]=d}
+  LC.candles.setData(data);
+  var act=activeLevels().map(function(l){return l.price});LC.extent=act.length?{lo:Math.min.apply(null,act),hi:Math.max.apply(null,act)}:null}
+function syncOverlays(){var R=S.R,meta=(R.overlays||{}).meta||{},vis=visibleLast(),L=LC.L,want={};
+  Object.keys(meta).forEach(function(k){if(meta[k].kind==='price'&&S.ov.has(k)&&seriesOf(k))want[k]=1});
+  Object.keys(LC.overlays).forEach(function(k){if(!want[k]){LC.chart.removeSeries(LC.overlays[k]);delete LC.overlays[k]}});
+  Object.keys(want).forEach(function(k){var ser=LC.overlays[k],step=STEP_KEYS.test(k);
+    if(!ser)ser=LC.overlays[k]=LC.chart.addSeries(L.LineSeries,{color:OVC[k]||C.muted,lineWidth:step?1:2,lineType:step?L.LineType.WithSteps:L.LineType.Simple,
+      lineStyle:step?L.LineStyle.Dashed:L.LineStyle.Solid,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,
+      autoscaleInfoProvider:function(){return null}},0);   // overlays never stretch the price range (as before)
+    var v=seriesOf(k),d=new Array(vis+1);for(var i=0;i<=vis;i++)d[i]=v[i]==null?{time:T[i]}:{time:T[i],value:v[i]};ser.setData(d)})}
+function syncMarks(){var R=S.R,vis=visibleLast(),cur=S.cur,m=[];
+  R.events.forEach(function(e){if(e.frame==null||e.frame>vis)return;var t=T[e.frame];
+    if(e.kind==='order_plan'){var buy=(e.detail||{}).side==='buy';m.push({time:t,position:buy?'belowBar':'aboveBar',shape:buy?'arrowUp':'arrowDown',color:C.yellow,size:0.7});return}
+    var col=e.kind==='entry'?C.blue:e.kind==='trim'?C.green:C.red,text=e.kind==='entry'?'entry':e.kind==='trim'?'trim':String(e.label||'exit').slice(0,22);
+    if(e.on_chart_scale&&e.price!=null)m.push({time:t,position:'atPriceMiddle',price:e.price,shape:'circle',color:col,text:text,size:0.9});
+    else m.push({time:t,position:e.kind==='entry'?'belowBar':'aboveBar',shape:'circle',color:col,text:text,size:0.9})});
+  if(S.ov.has('_implied'))R.decisions.forEach(function(d){if(!d.implied||d.frame>cur||d.scored_frame==null||d.scored_frame>vis)return;
+    Object.keys(d.implied).forEach(function(k){if(k!=='close'&&!S.ov.has(k))return;
+      m.push({time:T[d.scored_frame],position:'atPriceMiddle',price:d.implied[k],shape:'square',color:k==='close'?C.text:(OVC[k]||C.text),size:0.45})})});
+  var ef=frameOf(R.entry_decision);if(ef!=null&&ef<=vis)m.push({time:T[ef],position:'aboveBar',shape:'arrowDown',color:C.violet,text:'pick',size:0.8});
+  m.sort(function(a,b){return a.time-b.time});LC.marks.setMarkers(m)}
+function syncStrip(){var R=S.R,vis=visibleLast(),cur=S.cur,tr=R.subject.module==='intraday_structure',by={sel:{},tick:{},arch:{},audit:{},trans:{}};
+  R.decisions.forEach(function(d){if(d.frame==null||d.frame>vis)return;var v=stripY(d),f=d.frame,col,key;
+    if(v==null){key='tick';v=0.03;col=d.run_skip?C.red:C.muted}
+    else if(d.source==='archive'){key='arch';col=d.selected?C.green:d.eligible?fade(C.green,.55):C.muted}
+    else if(d.source==='audit'){key='audit';col=C.yellow}
+    else{key='trans';col=d.position_setup?C.violet:C.muted}
+    by[key][f]={time:T[f],value:v,color:f>cur?fade(col,.3):col}});
+  if(S.sel&&S.sel.frame!=null&&S.sel.frame<=vis){var sv=stripY(S.sel);if(sv!=null)by.sel[S.sel.frame]={time:T[S.sel.frame],value:sv,color:C.text}}
+  Object.keys(by).forEach(function(k){LC.strip[k].setData(Object.keys(by[k]).map(Number).sort(function(a,b){return a-b}).map(function(f){return by[k][f]}))});
+  if(LC.guideFor!==R){LC.guides.forEach(function(gl){LC.strip.arch.removePriceLine(gl)});
+    LC.guides=tr?[]:[.5,.9].map(function(v){return LC.strip.arch.createPriceLine({price:v,color:C.line,lineWidth:1,lineStyle:LC.L.LineStyle.Dashed,axisLabelVisible:true,title:''})});
+    LC.guideFor=R}}
+function syncPane(){var want=S.pane||'';$('chart').style.height=(want?652:532)+'px';
+  if(LC.paneKey!==want){if(LC.pane){LC.chart.removeSeries(LC.pane);LC.pane=null;LC.paneLayer=null}
+    while(LC.chart.panes().length>2)LC.chart.removePane(2);
+    if(want){var arc0=want.indexOf('arc:')===0;
+      LC.pane=LC.chart.addSeries(LC.L.LineSeries,{color:C.blue,lineWidth:1,lineVisible:!arc0,pointMarkersVisible:arc0,pointMarkersRadius:3,
+        priceLineVisible:false,lastValueVisible:true,crosshairMarkerVisible:!arc0},2);
+      LC.pane.createPriceLine({price:0,color:C.muted,lineWidth:1,lineStyle:LC.L.LineStyle.Dotted,axisLabelVisible:false,title:''});
+      LC.paneLayer=new ReplayLayer(false);LC.pane.attachPrimitive(LC.paneLayer);var ps=LC.chart.panes();if(ps[2])ps[2].setHeight(120)}
+    LC.paneKey=want}
+  if(!want)return;
+  var R=S.R,vis=visibleLast(),k=want.slice(4),isArc=want.indexOf('arc:')===0,label=k,data=[],here=null;
+  if(isArc){if(S.paneData){var byRun={},seen={};R.decisions.forEach(function(d){if(d.source==='archive')byRun[d.run_id]=d});
+      (S.paneData.rows||[]).forEach(function(r){var d=byRun[r.run_id];if(d&&r.value!=null&&d.frame<=vis)seen[d.frame]=r.value});
+      Object.keys(seen).map(Number).sort(function(a,b){return a-b}).forEach(function(f){data.push({time:T[f],value:seen[f]});if(f<=S.cur)here={i:f,v:seen[f]}})}}
+  else{var sv=seriesOf(k)||[],meta=((R.overlays||{}).meta||{})[k];if(meta)label=meta.label;
+    for(var i=0;i<=vis;i++){if(sv[i]==null)data.push({time:T[i]});else{data.push({time:T[i],value:sv[i]});if(i<=S.cur)here={i:i,v:sv[i]}}}}
+  LC.pane.setData(data);
+  LC.pane.applyOptions({title:(isArc&&!S.paneData?'loading '+k+'…':label+(isArc?' (archived, at decisions)':''))
+    +(here?' · at cursor '+num(here.v)+(here.i!==S.cur?' (bar '+(here.i+1)+')':''):'')})}
+function drawAll(){if(!S.R)return;var lc=ensureLC();
+  if(!lc){$('chartMsg').hidden=false;$('chartMsg').textContent='Chart library did not load.';return}
+  syncTimes();syncCandles();syncOverlays();syncMarks();syncStrip();syncPane();
+  if(S.viewDirty){lc.chart.timeScale().setVisibleLogicalRange({from:S.v0-0.5,to:S.v1+0.5});S.viewDirty=false}
+  lc.layer.update();lc.stripLayer.update();if(lc.paneLayer)lc.paneLayer.update()}
 var STATE_Y={WATCHING:.15,SETUP_DETECTED:.3,ARMED:.45,CONFIRMED:.7,RUNNING:.85,TARGET_REACHED:.95,EXHAUSTED:.55,INVALIDATED:.1,CLOSED:.05};
 function stripY(d){if(d.source==='archive')return d.scored&&d.score_pct!=null?d.score_pct:null;
   if(d.source==='audit')return d.in_targets?(d.rank_pct!=null?d.rank_pct:0.97):null;
   if(d.source==='transitions')return STATE_Y[d.to_state]!=null?STATE_Y[d.to_state]:.5;return null}
-function drawStrip(){
-  var R=S.R,cv=sizeCanvas($('strip')),g=cv.g,vis=visibleLast(),gm=geom(cv.w),L=gm.L,W=gm.W,x=gm.x;
-  var T=8,H=cv.h-18,y=function(v){return T+H-v*H},tr=R.subject.module==='intraday_structure';
-  g.font='10px ui-monospace,monospace';g.fillStyle=C.muted;g.fillText(tr?'setup':'score',4,T+H-12);g.fillText(tr?'state':'pct',4,T+H-1);
-  (tr?[]:[.5,.9]).forEach(function(v){g.strokeStyle=C.line;g.setLineDash([3,3]);g.beginPath();g.moveTo(L,y(v));g.lineTo(L+W,y(v));g.stroke();g.setLineDash([]);g.fillText(String(v),30,y(v)+3)});
-  g.save();g.beginPath();g.rect(L,0,W,cv.h);g.clip();
-  R.decisions.forEach(function(d){if(d.frame>vis||d.frame<S.v0||d.frame>S.v1)return;var px=x(d.frame),v=stripY(d);g.globalAlpha=d.frame>S.cur?0.3:1;
-    if(v==null){g.strokeStyle=d.run_skip?C.red:C.muted;g.beginPath();g.moveTo(px,T+H);g.lineTo(px,T+H-5);g.stroke();g.globalAlpha=1;return}
-    var py=y(v),col;
-    if(d.source==='archive'){col=d.selected?C.green:d.eligible?C.green:C.muted;g.fillStyle=col;g.strokeStyle=col;g.beginPath();g.arc(px,py,3.2,0,6.2832);d.eligible&&!d.selected?g.stroke():g.fill()}
-    else if(d.source==='audit'){g.fillStyle=C.yellow;g.beginPath();g.moveTo(px,py-4);g.lineTo(px+4,py);g.lineTo(px,py+4);g.lineTo(px-4,py);g.fill()}
-    else{g.fillStyle=d.position_setup?C.violet:C.muted;g.beginPath();g.arc(px,py,3,0,6.2832);g.fill()}
-    if(S.sel===d){g.strokeStyle=C.text;g.lineWidth=1.4;g.beginPath();g.arc(px,py,6,0,6.2832);g.stroke();g.lineWidth=1}
-    g.globalAlpha=1});
-  g.restore();var cx=x(S.cur);g.strokeStyle=C.text;g.globalAlpha=.55;g.beginPath();g.moveTo(cx,0);g.lineTo(cx,cv.h);g.stroke();g.globalAlpha=1}
-function drawPane(){
-  if(!S.pane){return}var R=S.R,cv=sizeCanvas($('pane')),g=cv.g,vis=visibleLast(),gm=geom(cv.w),L=gm.L,W=gm.W,x=gm.x,T=10,H=cv.h-22;
-  var pts=[],k=S.pane.slice(4),isArc=S.pane.indexOf('arc:')===0,label=k;
-  if(isArc){if(!S.paneData){g.fillStyle=C.muted;g.font='11px ui-monospace,monospace';g.fillText('loading '+k+'…',L+6,T+14);return}
-    var byRun={};R.decisions.forEach(function(d){if(d.source==='archive')byRun[d.run_id]=d});
-    (S.paneData.rows||[]).forEach(function(r){var d=byRun[r.run_id];if(d&&r.value!=null)pts.push({i:d.frame,v:r.value})})}
-  else{var s=seriesOf(k)||[];var meta=((R.overlays||{}).meta||{})[k];if(meta)label=meta.label;
-    for(var i=S.v0;i<=Math.min(S.v1,vis);i++)if(s[i]!=null)pts.push({i:i,v:s[i]})}
-  var inView=pts.filter(function(p){return p.i>=S.v0&&p.i<=S.v1&&p.i<=vis});
-  g.font='10px ui-monospace,monospace';g.fillStyle=C.muted;g.fillText(label+(isArc?' (archived, at each decision)':''),L+4,T+2);
-  if(!inView.length){g.fillText('no values in view',L+4,T+16);return}
-  var lo=Math.min.apply(null,inView.map(function(p){return p.v})),hi=Math.max.apply(null,inView.map(function(p){return p.v}));
-  if(lo===hi){lo-=1;hi+=1}var pad=(hi-lo)*0.1;lo-=pad;hi+=pad;var y=function(v){return T+H-(v-lo)/(hi-lo)*H};
-  [lo+pad,(lo+hi)/2,hi-pad].forEach(function(v){g.strokeStyle=C.line;g.beginPath();g.moveTo(L,y(v));g.lineTo(L+W,y(v));g.stroke();g.fillStyle=C.muted;g.fillText(num(v),6,y(v)+3)});
-  if(lo<0&&hi>0){g.strokeStyle=C.muted;g.setLineDash([2,3]);g.beginPath();g.moveTo(L,y(0));g.lineTo(L+W,y(0));g.stroke();g.setLineDash([])}
-  g.save();g.beginPath();g.rect(L,0,W,cv.h);g.clip();g.strokeStyle=C.blue;g.fillStyle=C.blue;
-  if(isArc){inView.forEach(function(p){g.beginPath();g.arc(x(p.i),y(p.v),3,0,6.2832);g.fill()})}
-  else{g.lineWidth=1.3;g.beginPath();var prev=null;inView.forEach(function(p){if(prev!=null&&p.i===prev+1)g.lineTo(x(p.i),y(p.v));else g.moveTo(x(p.i),y(p.v));prev=p.i});g.stroke();g.lineWidth=1}
-  g.restore();var cx=x(S.cur);g.strokeStyle=C.text;g.globalAlpha=.55;g.beginPath();g.moveTo(cx,0);g.lineTo(cx,cv.h);g.stroke();g.globalAlpha=1;
-  var here=pts.filter(function(p){return p.i<=S.cur});if(here.length){var lp=here[here.length-1];g.fillStyle=C.text;g.fillText('at cursor: '+num(lp.v)+(lp.i!==S.cur?' (bar '+(lp.i+1)+')':''),L+W-170,T+2)}}
+function showTip(p){var tip=$('tip');
+  if(!S.R||!p||p.logical==null||!p.point||(p.paneIndex!==undefined&&p.paneIndex!==0)){tip.hidden=true;return}
+  var i=Math.round(p.logical);if(i<0||i>visibleLast()){tip.hidden=true;return}var b=S.R.bars[i];
+  var evs=S.R.events.filter(function(x){return x.frame===i}).map(function(x){return esc(x.kind)+': '+esc(x.label||'')});
+  var meta=(S.R.overlays||{}).meta||{},ovs=Object.keys(meta).filter(function(k){return meta[k].kind==='price'&&S.ov.has(k)}).map(function(k){var sv=seriesOf(k);return sv&&sv[i]!=null?esc(meta[k].label)+' '+num(sv[i],2):null}).filter(Boolean);
+  tip.innerHTML='<b>'+et(b.t)+'</b> (open)<br>O '+num(b.o,2)+' H '+num(b.h,2)+' L '+num(b.l,2)+' C '+num(b.c,2)+(ovs.length?'<br>'+ovs.join('<br>'):'')+(evs.length?'<br>'+evs.join('<br>'):'');
+  tip.hidden=false;tip.style.left=Math.min(p.point.x+14,$('chart').clientWidth-260)+'px';tip.style.top=(p.point.y+10)+'px'}
 function legend(m){var it=[['entry fill',C.blue],['trim (partial)',C.green],['full exit',C.red],['order planned (top: sell, bottom: buy)',C.yellow],["model's last bar / pick",C.violet]];
   var s=it.map(function(x){return '<span><i style="background:'+x[1]+'"></i>'+x[0]+'</span>'}).join('');
   s+='<span>× = level implied by the model\'s archived features at the bar it scored</span>';
@@ -471,24 +513,8 @@ function legend(m){var it=[['entry fill',C.blue],['trim (partial)',C.green],['fu
     :'<span>strip: score percentile among the run\'s candidates · <i style="background:'+C.green+'"></i>picked · hollow = passed gates · grey = gated · <i style="background:'+C.yellow+'"></i>in top-K (audit, pre-archive) · tick = not in top-K / not scored</span>';
   return s}
 
-// mouse: wheel zoom, drag pan, click to move the cursor, hover tooltip
-['chart','strip','pane'].forEach(function(id){var el=$(id);
-  el.addEventListener('wheel',function(e){if(!S.R)return;e.preventDefault();var r=el.getBoundingClientRect(),gm=geom(r.width);
-    zoom(e.deltaY>0?1.25:0.8,Math.max(S.v0,Math.min(S.v1,gm.idx(e.clientX-r.left))))},{passive:false});
-  el.addEventListener('mousedown',function(e){if(!S.R)return;S.drag={x:e.clientX,v0:S.v0,v1:S.v1,moved:false,el:el}});
-  el.addEventListener('dblclick',function(){if(!S.R)return;fitAll();drawAll()})});
-window.addEventListener('mousemove',function(e){var d=S.drag;if(!d)return;var r=d.el.getBoundingClientRect(),gm=geom(r.width);
-  var di=Math.round((d.x-e.clientX)/gm.cw);if(Math.abs(e.clientX-d.x)>3)d.moved=true;if(d.moved){setView(d.v0+di,d.v1+di);drawAll()}});
-window.addEventListener('mouseup',function(e){var d=S.drag;S.drag=null;if(!d||d.moved||!S.R)return;var r=d.el.getBoundingClientRect(),gm=geom(r.width),i=gm.idx(e.clientX-r.left);
-  if(i>=S.v0&&i<=S.v1){stop();var keep=$('follow').checked;$('follow').checked=false;setCursor(i);$('follow').checked=keep}});
-$('chart').addEventListener('mousemove',function(e){if(!S.R||!G||S.drag)return;var r=$('chart').getBoundingClientRect(),i=G.gm.idx(e.clientX-r.left);
-  if(i<S.v0||i>S.v1||i>visibleLast()){$('tip').hidden=true;return}var b=S.R.bars[i];
-  var evs=S.R.events.filter(function(x){return x.frame===i}).map(function(x){return esc(x.kind)+': '+esc(x.label||'')});
-  var meta=(S.R.overlays||{}).meta||{},ovs=Object.keys(meta).filter(function(k){return meta[k].kind==='price'&&S.ov.has(k)}).map(function(k){var s=seriesOf(k);return s&&s[i]!=null?esc(meta[k].label)+' '+num(s[i],2):null}).filter(Boolean);
-  $('tip').innerHTML='<b>'+et(b.t)+'</b> (open)<br>O '+num(b.o,2)+' H '+num(b.h,2)+' L '+num(b.l,2)+' C '+num(b.c,2)+(ovs.length?'<br>'+ovs.join('<br>'):'')+(evs.length?'<br>'+evs.join('<br>'):'');
-  $('tip').hidden=false;var tx=e.clientX-r.left+14;$('tip').style.left=Math.min(tx,r.width-260)+'px';$('tip').style.top=(e.clientY-r.top+10)+'px'});
-$('chart').addEventListener('mouseleave',function(){$('tip').hidden=true});
-window.addEventListener('resize',function(){drawAll()});
+// mouse: Lightweight Charts pans (drag), zooms (wheel, pinch, price-axis drag) and shows the
+// crosshair; a click moves the cursor to that bar, a double-click fits all bars (see ensureLC).
 
 // ------------------------------------------------------------------ position panel
 function kv(rows){return '<div class=kv>'+rows.filter(Boolean).map(function(r){return '<span class=k>'+r[0]+'</span><span>'+r[1]+'</span>'}).join('')+'</div>'}

@@ -1,0 +1,67 @@
+=== 1. screen at 10:00 (Spearman; tr = rest-of-day trend ratio, mv = rest-of-day net move) ===
+                feature  tr_train  tr_val  tr_test  tr_holds  mv_train  mv_val  mv_test  mv_holds
+                  iv_rv    -0.017   0.063    0.025     False     0.119   0.224    0.227      True
+forecast_rest_range_atr    -0.018  -0.048    0.050     False     0.228   0.213    0.325      True
+           pm_range_atr     0.036   0.001    0.001     False     0.201   0.206    0.160      True
+             s_rv_ratio    -0.018  -0.024   -0.010     False     0.180   0.198    0.239      True
+            s_range_atr    -0.009  -0.038   -0.006     False     0.197   0.190    0.276      True
+          reg_breadth_z    -0.063  -0.030    0.002     False    -0.148  -0.174   -0.147      True
+              vix_vix3m     0.057   0.025    0.061     False     0.142   0.153    0.143      True
+                   vvix     0.070   0.032    0.051     False     0.123   0.124    0.120      True
+              prev_chop     0.048   0.148    0.033      True     0.021   0.116    0.008      True
+              month_end     0.017   0.063    0.048      True     0.022   0.115    0.036      True
+                 monday    -0.025  -0.072    0.006     False    -0.066  -0.092   -0.034      True
+                    vix     0.097   0.012    0.103     False     0.122   0.086    0.167      True
+              vix9d_vix     0.062  -0.001    0.059     False     0.195   0.078    0.144      True
+       megacap_earnings    -0.011   0.035   -0.016     False     0.026   0.074    0.126      True
+               vix_chg1     0.001  -0.061    0.031     False     0.090   0.068    0.079      True
+           abs_wti_ret1     0.009   0.071    0.110      True     0.034   0.060    0.125      True
+           abs_spx_ret1    -0.026  -0.087   -0.013      True     0.017  -0.059    0.001     False
+ reg_liquidity_stress_z    -0.004   0.011    0.019     False    -0.018  -0.056   -0.065      True
+  holds up: trend ratio 4 of 48, net move 17 of 48
+
+=== 2. models ===
+  M0   val  10:00  move rho +0.213
+  M0   val  12:00  move rho +0.247
+  M0   val  14:00  move rho +0.246
+  M0   test 10:00  move rho +0.325
+  M0   test 12:00  move rho +0.261
+  M0   test 14:00  move rho +0.439
+ M1 (features since 2016):
+  logistic chop coefficients (standardised; + = more chop): most negative / most positive
+    {'d_prev_range': -0.18, 'vix': -0.15, 'd_log_rv20': -0.1, 'iv_rv': -0.08, 'abs_gap': -0.08, 'vix9d_vix': -0.07}
+    {'vix_chg1': 0.07, 'abs_spx_ret1': 0.1, 'prev_chop': 0.12, 'd_log_rv5': 0.15, 'prev_day_tr': 0.15, 'spx_range1': 0.2}
+  M1   val  10:00  move rho +0.249  chop-vs-trend AUC 0.526 [0.463, 0.589] (n=318)
+  M1   val  12:00  move rho +0.259  chop-vs-trend AUC 0.536 [0.480, 0.604] (n=349)
+  M1   val  14:00  move rho +0.277  chop-vs-trend AUC 0.525 [0.465, 0.587] (n=344)
+  M1   test 10:00  move rho +0.295  chop-vs-trend AUC 0.508 [0.412, 0.615] (n=122)
+  M1   test 12:00  move rho +0.250  chop-vs-trend AUC 0.475 [0.378, 0.579] (n=122)
+  M1   test 14:00  move rho +0.419  chop-vs-trend AUC 0.509 [0.406, 0.609] (n=124)
+ M2 (+ regime z-scores, fit 2020-07..2023):
+  logistic chop coefficients (standardised; + = more chop): most negative / most positive
+    {'d_prev_range': -0.59, 'd_log_rv20': -0.45, 'vix': -0.3, 'iv_rv': -0.3, 'd_atr_pct': -0.28, 'month_end': -0.16}
+    {'d_log_rv5': 0.14, 'vvix': 0.14, 'abs_ust10y_chg1': 0.15, 'vix_vix3m': 0.29, 'reg_liquidity_stress_z': 0.34, 'spx_range1': 0.84}
+  M2   val  10:00  move rho +0.233  chop-vs-trend AUC 0.493 [0.431, 0.564] (n=317)
+  M2   val  12:00  move rho +0.207  chop-vs-trend AUC 0.488 [0.431, 0.557] (n=351)
+  M2   val  14:00  move rho +0.257  chop-vs-trend AUC 0.496 [0.433, 0.562] (n=350)
+  M2   test 10:00  move rho +0.320  chop-vs-trend AUC 0.515 [0.418, 0.622] (n=118)
+  M2   test 12:00  move rho +0.269  chop-vs-trend AUC 0.607 [0.499, 0.711] (n=121)
+  M2   test 14:00  move rho +0.401  chop-vs-trend AUC 0.512 [0.398, 0.630] (n=120)
+
+=== 3. spread bridge (X3 spreads, all in the 2026 test period) ===
+  primary: cushion ratio: above median $+5.7 [-0.1,+11.6] n=246, below $+12.3 [+1.0,+23.7] n=247; difference -6.6 [-17.1, +4.0]
+  secondary: chop probability: above median $+10.2 [+2.2,+18.2] n=245, below $+7.9 [-4.5,+20.3] n=248; difference +2.3 [-12.5, +17.2]
+
+=== 4. intraday update ===
+  FOMC days  n=  84  09:30-14:00 range 0.53 ATR | after 14:00: range 1.08 ATR, net move 0.57 ATR, trend ratio 0.46
+  other days n=2579  09:30-14:00 range 0.76 ATR | after 14:00: range 0.45 ATR, net move 0.23 ATR, trend ratio 0.46
+  FOMC days with a choppy morning (10:00-14:00 trend ratio < 0.30): 38; after 14:00 their trend ratio 0.51, net move 0.62 ATR (other days after 14:00: 0.23 ATR)
+  X3 spreads by entry hour x day type ($ per spread):
+         count               mean             
+day_type  chop middle trend  chop middle trend
+hour                                          
+10-11       81     61    53  31.2   16.3 -18.0
+11-12       39     42    26  21.0   -0.8   1.4
+12-13       29     29    17  16.3   13.7  13.7
+13-14       22     16     8  10.3   -4.5  25.2
+14-15:30    20     20    30   8.8   -0.1 -18.8

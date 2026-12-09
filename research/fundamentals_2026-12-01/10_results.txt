@@ -1,0 +1,44 @@
+Validation 2017-01..2024-12: 96 month-ends, 38,697 rows with a fair value (50% of universe rows with a market cap); median names/date 398
+cross-sectional R^2 per date: median 0.49
+coefficient signs (share of dates positive): opm_used 79% (median +0.93), rev_g 99% (median +0.66), gmar 100% (median +1.86), beta 56% (median +0.07)
+gap distribution: median -0.02, IQR [-0.46, +0.47]; share of names with target above price 49%
+
+=== T1: IC(gap, forward excess) ===
+gap 1m (T1)                                                    -0.005 [-0.027, +0.016]  t -0.4  MDE 0.032  n 96
+gap 3m                                                         -0.019 [-0.059, +0.023]  t -0.9  MDE 0.058  n 96
+gap 12m                                                        -0.025 [-0.088, +0.044]  t -0.7  MDE 0.097  n 96
+
+=== T2: gap minus plain sales yield ===
+IC(S/P) 1m                                                     -0.011 [-0.053, +0.029]  t -0.5  MDE 0.058  n 96
+IC(gap) - IC(S/P) 1m (T2)                                      +0.006 [-0.016, +0.030]  t +0.5  MDE 0.033  n 96
+IC(S/P) 3m                                                     -0.021 [-0.086, +0.043]  t -0.6  MDE 0.092  n 96
+IC(gap) - IC(S/P) 3m                                           +0.002 [-0.033, +0.038]  t +0.1  MDE 0.052  n 96
+IC(S/P) 12m                                                    -0.031 [-0.163, +0.098]  t -0.4  MDE 0.191  n 96
+IC(gap) - IC(S/P) 12m                                          +0.005 [-0.066, +0.081]  t +0.1  MDE 0.106  n 96
+
+=== T3: within cyclical industries (gap uses normalized margins) ===
+IC(gap) cyclical 1m                                            -0.009 [-0.043, +0.024]  t -0.5  MDE 0.048  n 96
+IC(gap) cyclical 3m (T3)                                       -0.036 [-0.100, +0.023]  t -1.1  MDE 0.088  n 96
+IC(gap) cyclical 12m                                           -0.067 [-0.144, +0.013]  t -1.6  MDE 0.115  n 96
+    reference: IC(gap) other industries 3m                     -0.016 [-0.057, +0.026]  t -0.8  MDE 0.060  n 96
+cheapest-fifth minus dearest-fifth by gap, 12m excess          -0.002 [-0.080, +0.073]  t -0.0  MDE 0.113  n 96
+IC(gap, 1m) by year: 2017:+0.003  2018:-0.013  2019:-0.041  2020:-0.035  2021:+0.050  2022:+0.037  2023:-0.018  2024:-0.022
+
+Illustration (MU, cyclical: normalized margin used):
+      date  raw_d  target_px   gap  opm_ttm  opm_used  xs_12m
+2017-01-31  24.11      18.83 -0.25     0.02      0.08    0.62
+2017-07-31  28.12      41.55  0.39     0.19      0.14    0.77
+2018-01-31  43.72      97.44  0.80     0.37      0.17   -0.07
+2018-07-31  52.79     111.41  0.75     0.47      0.21   -0.18
+2019-01-31  38.22     136.61  1.27     0.50      0.25    0.25
+2019-07-31  44.89     120.91  0.99     0.41      0.28    0.12
+2020-01-31  53.09      35.64 -0.40     0.20      0.25    0.36
+2020-07-31  50.06      47.37 -0.06     0.12      0.24    0.17
+2021-01-29  78.27      80.96  0.03     0.15      0.25   -0.07
+2021-07-30  77.58     124.52  0.47     0.18      0.27   -0.09
+2022-01-31  82.27     126.48  0.43     0.27      0.30   -0.21
+2022-07-29  61.86     136.44  0.79     0.34      0.30    0.09
+2023-01-31  60.30      89.75  0.40     0.25      0.30    0.41
+2023-07-31  71.39      19.13 -1.32    -0.15      0.24    0.45
+2024-01-31  85.75       8.54 -2.31    -0.41      0.09   -0.07
+2024-07-31 109.82      84.82 -0.26    -0.08      0.10   -0.06

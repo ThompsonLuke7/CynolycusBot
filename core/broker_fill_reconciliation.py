@@ -9,14 +9,53 @@ not a best-effort warning.
 from __future__ import annotations
 
 import json
+import logging
 import math
+import re
+import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from core.live_state import append_once, save_state
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_ROOT = "Data/inference"
+
+# The decision an order belongs to: a correlation id, like a request id in a log.
+# It only labels records; nothing reads it to decide anything. A ContextVar so a
+# scope opened on one server thread (SPY's bar handler) never labels another
+# thread's orders (the 30m swing or intraday structure).
+_DECISION: ContextVar[tuple[str | None, str | None]] = ContextVar(
+    "order_decision", default=(None, None))
+
+
+@contextmanager
+def decision_scope(decision_id: str | None, *, module: str | None = None) -> Iterator[None]:
+    """Label every order submitted inside this block with the decision behind it.
+
+    ``decision_id`` is the decision-state ``run_id`` for the 4H modules, SPY and
+    the 30m swing, and the ``setup_id`` for intraday structure. Ownership
+    registrations and rejection records made inside the block carry it, which is
+    what joins an archived decision to its orders, fills and refusals by id rather
+    than by module + symbol + time. ``module`` names the owner for rejections from
+    a client built without ``owner=`` (the 4H runners). ``None`` means unknown;
+    an inner scope never inherits the outer id, because a wrong link is worse
+    than a missing one.
+    """
+    token = _DECISION.set((str(decision_id) if decision_id else None, module or None))
+    try:
+        yield
+    finally:
+        _DECISION.reset(token)
+
+
+def current_decision() -> tuple[str | None, str | None]:
+    """``(decision_id, module)`` of the innermost open ``decision_scope``."""
+    return _DECISION.get()
 
 
 def _n(value: Any) -> float | None:
@@ -47,7 +86,8 @@ def register_order_ownership(*, order_id: str | None, module: str, symbol: str,
                              reason: str | None = None, account_label: str = "paper",
                              root: str | Path | None = None,
                              client_order_id: str | None = None,
-                             ledger: str | None = None) -> bool:
+                             ledger: str | None = None,
+                             decision_id: str | None = None) -> bool:
     """Durably register an accepted order before its module state can be lost.
 
     The order id is the global identity.  Conflicting duplicate registrations
@@ -57,6 +97,9 @@ def register_order_ownership(*, order_id: str | None, module: str, symbol: str,
     ``ledger="none"`` marks an owner without an ``exit_fills.jsonl`` ledger (the
     SPY day trader and 30m swing keep their own books): the certificate attributes
     its fills but does not compare them with a ledger it does not write.
+
+    ``decision_id`` defaults to the open ``decision_scope``; it is omitted from
+    the record when unknown.
     """
     oid = str(order_id or "").strip()
     if not oid or oid == "?":
@@ -71,8 +114,92 @@ def register_order_ownership(*, order_id: str | None, module: str, symbol: str,
         record["client_order_id"] = str(client_order_id)
     if ledger:
         record["ledger"] = str(ledger)
+    did = decision_id if decision_id is not None else current_decision()[0]
+    if did:
+        record["decision_id"] = str(did)
     return append_once(_root(root, account_label) / "order_registry.jsonl", record,
                        identity=f"order:{oid}")
+
+
+_JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def rejection_reason(error: BaseException) -> dict:
+    """What the broker (or our own entry gate) said when it refused an order.
+
+    ``AlpacaOptionsClient._request`` folds Alpaca's response body into the
+    raised ``HTTPError`` ("Forbidden: {"code": 40310000, "message": ...}"), and
+    the trading-controls gate raises the same shape with its own code. Returns
+    ``outcome`` ("rejected" for a 4xx, where nothing exists at the broker;
+    "error" for a 5xx, a timeout or anything else, where the order may still
+    have landed), ``http_status``, ``code``, ``message`` and ``detail`` (the
+    body's other fields, e.g. Alpaca's ``cost_basis`` and ``options_buying_power``
+    on a buying-power refusal).
+    """
+    status = getattr(error, "code", None)
+    status = status if isinstance(status, int) else None
+    text = str(getattr(error, "reason", None) or getattr(error, "msg", None) or error or "")
+    code: Any = None
+    detail: dict | None = None
+    message = text
+    match = _JSON_OBJECT.search(text)
+    if match:
+        try:
+            body = json.loads(match.group(0))
+        except (TypeError, ValueError):
+            body = None
+        if isinstance(body, dict):
+            code = body.get("code")
+            message = str(body.get("message") or text)
+            detail = {str(k): v for k, v in body.items() if k not in ("code", "message")} or None
+    if status is None and not match:
+        message = f"{type(error).__name__}: {text}" if text else type(error).__name__
+    return {
+        "outcome": "rejected" if status is not None and 400 <= status < 500 else "error",
+        "http_status": status,
+        "code": None if code is None else str(code),
+        "message": message.strip()[:300],
+        "detail": detail,
+    }
+
+
+def rejection_summary(error: BaseException) -> str:
+    """One short line for a disposition: ``403 insufficient options buying power``."""
+    why = rejection_reason(error)
+    if why["http_status"] is None:
+        return why["message"][:160].strip()  # already "<ErrorType>: <text>"
+    return f"{why['http_status']} {why['message']}"[:160].strip()
+
+
+def register_order_rejection(*, symbol: str, side: str, qty: Any, route: str, error: BaseException,
+                             module: str | None = None, reason: str | None = None,
+                             decision_id: str | None = None, account_label: str = "paper",
+                             root: str | Path | None = None) -> dict | None:
+    """Append one refused or failed order submission, with the broker's reason.
+
+    Nothing reached the broker's book for a ``rejected`` row, so there is no
+    order id; each row gets its own ``rejection_id``. Module and decision come
+    from the arguments, else the open ``decision_scope``. Never raises: it is
+    called while the original error is being handled, and must not replace it.
+    """
+    try:
+        scope_id, scope_module = current_decision()
+        record = {
+            "recorded_at": _now(), "rejection_id": uuid.uuid4().hex,
+            "module": str(module or scope_module or "unknown"),
+            "symbol": str(symbol), "side": str(side).lower(), "qty": _n(qty),
+            "route": str(route), "reason": reason, "error_type": type(error).__name__,
+            **rejection_reason(error),
+        }
+        did = decision_id if decision_id is not None else scope_id
+        if did:
+            record["decision_id"] = str(did)
+        append_once(_root(root, account_label) / "order_rejections.jsonl", record,
+                    identity=f"rejection:{record['rejection_id']}")
+        return record
+    except Exception as exc:  # noqa: BLE001 - bookkeeping must not mask the order error
+        logger.warning("order rejection for %s %s %s not recorded: %s", side, qty, symbol, exc)
+        return None
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -199,6 +326,8 @@ def order_fills(*, account_label: str = "paper", root: str | Path | None = None)
     last fill time and the number of fills. ``status`` is ``filled`` / ``partial`` /
     ``unfilled`` (no fill in the journal, which only reaches the last reconciliation).
     Fills of unregistered orders are the certificate's ``unattributed_fills``.
+    ``decision_id`` is the decision that placed the order (None for orders
+    registered before 2026-12-01 or outside any ``decision_scope``).
     """
     base = _root(root, account_label)
     by_order: dict[str, list[dict]] = {}
@@ -217,7 +346,8 @@ def order_fills(*, account_label: str = "paper", root: str | Path | None = None)
         times = sorted(str(f.get("transaction_time")) for f in fills if f.get("transaction_time"))
         ordered = _n(reg.get("qty")) or 0.0
         out.append({
-            "order_id": oid, "module": reg.get("module"), "symbol": reg.get("symbol"),
+            "order_id": oid, "decision_id": reg.get("decision_id"),
+            "module": reg.get("module"), "symbol": reg.get("symbol"),
             "side": reg.get("side"), "route": reg.get("route"), "reason": reg.get("reason"),
             "registered_at": reg.get("recorded_at"), "ordered_qty": ordered,
             "filled_qty": qty, "avg_fill_price": (notional / qty) if qty else None,
@@ -226,6 +356,11 @@ def order_fills(*, account_label: str = "paper", root: str | Path | None = None)
             "status": "unfilled" if not qty else ("filled" if qty >= ordered - 1e-9 else "partial"),
         })
     return out
+
+
+def order_rejections(*, account_label: str = "paper", root: str | Path | None = None) -> list[dict]:
+    """Every recorded refused or failed submission, oldest first. Pure read."""
+    return _read_jsonl(_root(root, account_label) / "order_rejections.jsonl")
 
 
 def require_clean_certificate(*, account_label: str = "paper", root: str | Path | None = None) -> dict:
@@ -266,9 +401,17 @@ def main(argv: list[str] | None = None) -> int:
     rows = [r for r in order_fills(account_label=args.account)
             if not args.since or str(r["registered_at"] or "") >= args.since]
     counts = Counter((r["module"], r["side"], r["status"]) for r in rows)
-    print(f"{len(rows)} registered orders" + (f" since {args.since}" if args.since else ""))
+    linked = sum(1 for r in rows if r.get("decision_id"))
+    print(f"{len(rows)} registered orders" + (f" since {args.since}" if args.since else "")
+          + f", {linked} linked to a decision")
     for (module, side, status), n in sorted(counts.items(), key=lambda kv: (str(kv[0][0]), kv[0][1], kv[0][2])):
         print(f"  {module:<24} {side:<4} {status:<8} {n}")
+    refused = [r for r in order_rejections(account_label=args.account)
+               if not args.since or str(r.get("recorded_at") or "") >= args.since]
+    print(f"{len(refused)} rejected/failed submissions" + (f" since {args.since}" if args.since else ""))
+    by_reason = Counter((r.get("module"), r.get("outcome"), r.get("http_status"), r.get("message")) for r in refused)
+    for (module, outcome, status, message), n in by_reason.most_common(15):
+        print(f"  {str(module):<24} {str(outcome):<8} {str(status or '-'):<4} x{n}  {message}")
     return 0 if args.no_refresh or cert["status"] == "PASS" else 1
 
 

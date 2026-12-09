@@ -9,6 +9,7 @@ torch
 tqdm
 vmdpy
 alpaca-py
+databento
 matplotlib
 yfinance
 gymnasium
@@ -16,6 +17,8 @@ regex
 TA-Lib
 numba
 praw
+# Read-only Telegram channel history for callout studies (scripts/telegram).
+telethon==1.46.0
 lightgbm
 # Theme pipeline clustering. Pinned because both call scikit-learn's
 # check_array(ensure_all_finite=), added in 1.6 — unpinned, they drifted onto

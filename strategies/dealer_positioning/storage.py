@@ -23,6 +23,7 @@ class DealerPositioningWriter:
         levels: GammaLevels,
         open_trades: Iterable[SimTrade],
         closed_trades: Iterable[SimTrade],
+        archive_extra: dict | None = None,
     ) -> None:
         out_dir = symbol_output_dir(self._config, symbol)
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -37,6 +38,12 @@ class DealerPositioningWriter:
             archive.mkdir(parents=True, exist_ok=True)
             safe_ts = levels.timestamp.replace(":", "").replace("+", "_").replace("-", "")
             ladder.to_csv(archive / f"gamma_ladder_{safe_ts}.csv", index=False)
+            # The levels as computed at this poll (walls, magnets, per-expiry structure) plus any extras such
+            # as the repriced zero-gamma flip, so replays need not rebuild them from the ladder.
+            (archive / f"gamma_levels_{safe_ts}.json").write_text(
+                json.dumps({**levels.to_dict(), **(archive_extra or {})}, sort_keys=True, default=str),
+                encoding="utf-8",
+            )
 
     def write_trades(
         self,

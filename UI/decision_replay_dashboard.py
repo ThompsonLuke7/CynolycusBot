@@ -49,7 +49,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from UI import decision_replay as dr
-from UI.ui_chrome import NAV_HTML, THEME_LINK, serve_theme_css
+from UI.ui_chrome import CHART_LIB_URL, NAV_HTML, THEME_LINK, serve_chart_lib, serve_theme_css
 
 logger = logging.getLogger(__name__)
 DEFAULT_PORT = 8779
@@ -133,6 +133,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(render_page(), ctype="text/html; charset=utf-8")
             elif path == "/static/cynolycus_theme.css":
                 serve_theme_css(self)
+            elif path == CHART_LIB_URL:
+                serve_chart_lib(self)
             elif path == "/api/state":
                 self._json(dr.state())
             elif path == "/api/positions":

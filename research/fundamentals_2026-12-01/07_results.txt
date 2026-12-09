@@ -1,0 +1,20 @@
+panel panel_monthly_v2.parquet: decisions 2016-01-29..2026-03-31
+
+=== Q: quality signals on the screen's held-out test decisions 2025-01..2025-08 ===
+rows 6,973, 8 month-ends
+  qmj        1m  validation IC +0.038 (1m) | test mean -0.032  SE 0.060  MDE 0.168  months with expected sign 2/8  [25-01:+0.17  25-02:+0.25  25-03:-0.01  25-04:-0.06  25-05:-0.25  25-06:-0.17  25-07:-0.06  25-08:-0.12]
+  qmj        3m  validation IC +0.038 (1m) | test mean -0.072  SE 0.063  MDE 0.177  months with expected sign 2/8  [25-01:+0.29  25-02:+0.11  25-03:-0.14  25-04:-0.20  25-05:-0.21  25-06:-0.15  25-07:-0.17  25-08:-0.11]
+  roe        1m  validation IC +0.032 (1m) | test mean -0.005  SE 0.032  MDE 0.091  months with expected sign 4/8  [25-01:+0.06  25-02:+0.11  25-03:+0.05  25-04:+0.07  25-05:-0.15  25-06:-0.03  25-07:-0.04  25-08:-0.11]
+  roe        3m  validation IC +0.032 (1m) | test mean -0.008  SE 0.037  MDE 0.104  months with expected sign 2/8  [25-01:+0.17  25-02:+0.14  25-03:-0.01  25-04:-0.02  25-05:-0.07  25-06:-0.05  25-07:-0.12  25-08:-0.10]
+  fcf_margin 1m  validation IC +0.033 (1m) | test mean -0.040  SE 0.035  MDE 0.098  months with expected sign 2/8  [25-01:+0.11  25-02:+0.08  25-03:-0.01  25-04:-0.02  25-05:-0.10  25-06:-0.16  25-07:-0.12  25-08:-0.12]
+  fcf_margin 3m  validation IC +0.033 (1m) | test mean -0.084  SE 0.037  MDE 0.104  months with expected sign 2/8  [25-01:+0.12  25-02:+0.02  25-03:-0.06  25-04:-0.12  25-05:-0.15  25-06:-0.17  25-07:-0.16  25-08:-0.15]
+  QMJ top third minus bottom third, 1m excess per month: -1.84% [25-01:+4.5%  25-02:+5.1%  25-03:-0.4%  25-04:-3.5%  25-05:-6.7%  25-06:-4.3%  25-07:-3.2%  25-08:-6.3%]
+
+=== C: cyclical E/P on fresh decisions after 2025-08 ===
+cyclical names per date (median) 121
+  1m IC(E/P) cyclical       mean +0.001  SE 0.096  MDE 0.268  months with expected sign 2/7  [25-09:-0.22  25-10:+0.30  25-11:+0.08  25-12:+0.04  26-01:+0.04  26-02:+0.21  26-03:-0.44]
+  1m IC(E/P) other          mean +0.048  SE 0.038  MDE 0.107  months with expected sign 0/7  [25-09:-0.06  25-10:+0.18  25-11:+0.15  25-12:+0.05  26-01:-0.03  26-02:+0.12  26-03:-0.06]
+  1m cyclical - other       mean -0.048  SE 0.066  MDE 0.186  months with expected sign 4/7  [25-09:-0.16  25-10:+0.11  25-11:-0.07  25-12:-0.01  26-01:+0.07  26-02:+0.09  26-03:-0.38]
+  3m IC(E/P) cyclical       mean +0.061  SE 0.073  MDE 0.203  months with expected sign 1/5  [25-09:+0.06  25-10:+0.22  25-11:+0.11  25-12:+0.13  26-01:-0.21]
+  3m IC(E/P) other          mean +0.125  SE 0.032  MDE 0.091  months with expected sign 0/5  [25-09:+0.15  25-10:+0.23  25-11:+0.11  25-12:+0.10  26-01:+0.04]
+  3m cyclical - other       mean -0.063  SE 0.050  MDE 0.139  months with expected sign 3/5  [25-09:-0.09  25-10:-0.01  25-11:+0.00  25-12:+0.03  26-01:-0.24]

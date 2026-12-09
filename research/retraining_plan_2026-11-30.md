@@ -40,9 +40,17 @@ the year-two checklist's module fix register; the SPY findings come from
      - Built by `scripts/research_data/build_session_bars.py` (clocks in `core.session_bars.CLOCKS`). The
        decision clock (1h/2h/4h/1d) is pre-registered in
        `research/timeframe_2026-11-30/02_decision_clock_preregistration.md`.
-   - SPY label: keep the swing-pivot label, or target the move after entry (below).
-   - SPY option data: drop the `spyopt_*` features, or re-acquire the daily options file. It is no
-     longer on disk; it came from a Google Drive download. Then join it as of the *previous* day.
+   - ~~SPY label~~ **decided 2026-12-01 (user): train (b) and keep (a).**
+     - (b) is the net move of the trade the live policy takes: next-bar open to 4 bars later (the live
+       median hold, 40 min) or the session's last close, minus 2 bp.
+     - (a) is the swing-pivot label, with its trigger chosen by profit on earlier folds.
+     - Both are judged the same way (`strategies/model_training/retrain/spy.py`).
+   - ~~SPY option data~~ **decided 2026-12-01: dropped.**
+     - The options we collect ourselves are too short to train on: the Dealer Ranker's intraday SPY chain
+       snapshots cover 84 sessions (2026-06-12..11-30, 25 of them in the sealed Oct-Nov window), and the
+       nightly IV surface starts 2026-09-11.
+     - The old daily file was same-day (leaky) and is no longer on disk.
+     - The snapshots keep accumulating for a forward-only test once about 2 years exist.
 2. **Independent, any time:** the 30m swing (Colab), and SPY (local).
 3. **4H chain, in this order:** rebuild the bars and features → momentum Stage 2/3 matrix → HTF on all
    rows → Meta.
@@ -163,7 +171,69 @@ These rules come from earlier misses, so each one is required:
 - **Regime and policy** are tested after training, on the module's own replay (as in
   `spy_regime_replay_2026-11-29/02_regime_replay.py`). They are never folded into the label.
 
-## One notebook for every retrain (design, 2026-11-30)
+## One notebook for every retrain (design 2026-11-30, built 2026-12-01)
+
+**Built:** `strategies/model_training/retrain/`:
+- `common.py`: folds, per-fold Drive checkpoints, twin, leak screen, nested HP search, packing.
+- `spy.py`: SPY on the 1-minute decision grid (below).
+- `xsec.py` (2026-12-01): ONE recipe for every multi-ticker ranker (momentum, HTF, 30m, Meta), a CONFIG
+  per module. Pooled binary:logistic (the Stage 3 recipe), twin = labels shuffled within each decision
+  time, report in ranking mode (IC within each decision time), and a top-K slot replay marked to market
+  at every session close, replayed at each decision cadence (the same model at 1h / 2h / 4h / daily).
+- `units.py`: every trainable module, with what it waits for.
+- `runner.py`
+- `kit.py`, which builds `Data/retrain_kit/cynolycus_retrain/`: code + bundles + `retrain_all.ipynb`.
+  Upload the folder to MyDrive.
+- `import_results.py`: extracts a downloaded tar into `Data/research/retrain_results/<unit>/<stamp>/`
+  and refuses a config-hash mismatch.
+
+**User decisions 2026-12-01:**
+- "i want the notebook to be for training all of the modules": every trained module is a unit and the
+  notebook enables all of them; a unit without data prints why and is skipped. The 30m deferral is
+  lifted.
+- "move the spy data to 1min execution": SPY decides at every minute (below).
+- "use 9:30 am to 4 split using 1hr": momentum and HTF train on the 1h clock (09:30-10:00, then hourly;
+  `core.session_bars` CLOCK_VERSION session-bars@2). Their 2h / 4h / daily numbers are the same model
+  replayed at fewer decision times, for information.
+
+**SPY 1-minute decision grid** (`strategies/spy_intraday/Features/minute_grid.py`, `spy-minute-grid@1`):
+- The SAME 10-minute recipe built at 10 offsets (bars starting 09:30+k, k = 0..9), so a complete
+  10-minute bar ends at every minute from 09:40 to the close. One model trains on all offsets.
+- Features from IEX 1-minute bars (what live streams; the old matrix's bars are reproduced exactly at
+  offset 0), outcome prices from SIP (`scripts/research_data/fetch_minute_history.py`; IEX history
+  starts 2020-07-27). Only complete bars inside the session (the old matrix had a 1-minute 16:00
+  closing-print bar in every timeframe).
+- Dropped: options, bid/ask, option-wall features (source files gone); `TOS_STDEVALL` (pandas-ta fits
+  it over the whole series: future data); cumulative levels (AD, OBV, PVT, NVI, PVI, swing leg count),
+  whose value depends on where history starts, so live and training would disagree.
+- Replay: a trade can open at any minute and is then managed every 10 minutes from its entry with the
+  live rule; replayed at every minute and at today's every-10-minutes (offset 0) with the same model.
+- Rows: 1,594 sessions (2020-07-27..2026-11-30) x 381 decisions; the export drops 2026-10-01 onward.
+- Live wiring is a separate step after a result: the live runner must score the bar ending at the current
+  minute (10x today's feature computations) and stream VIXY minutes.
+  - 2026-12-08: today's live agent keeps its tree frame in `IncrementalTreeFrame`
+    (`core/API/Alpaca_API/inference/live_inference.py`). Higher timeframes are recomputed only when their
+    bar closes; the 10-minute block is recomputed over a 20-session tail; only new rows are scored.
+    The design carries over to the grid. Its higher timeframes are clock-aligned and identical for
+    every phase, so one cache can serve all 10 phases. Per minute, only the phase whose bar just
+    closed needs its 10-minute tail recomputed. Still to add for the grid: a phase offset for the
+    10-minute bars, the grid's settings (no date features on higher timeframes, liquidity block) and
+    IEX input. A full rebuild took 40-50 s per decision, so a per-minute grid could not run without
+    this. `scripts/spy_tree_frame_parity.py` is the replay check to repeat against the grid recipe.
+
+**Unit status (2026-12-02, kit complete for ONE overnight run; user: "run this training once through"):**
+
+| Unit | Matrix | Rows x features | Sealed from | Folds |
+|---|---|---|---|---|
+| spy_daytrader | `minute_grid.py` (IEX features, SIP fills, 10 offsets) | 588,802 x 1,474 | 2026-10-01 | half-yearly 2022-2026Q3 |
+| swing_30m | `rebuild_swing_30m.py --universe live` (@2, 2026-12-03) -> research copy; fixed location block; local rest-of-session screen per ticker chunk | @1: 3,100,151 x 152 (211 tickers); @2: the live list, 1,152 tickers (rows: see the bundle manifest); not PIT | 2026-10-01 | half-yearly 2022-2026Q3 |
+| momentum_htf_1h | `build_1h_clock.py` (PIT, 1,500 names/hour, 4H as-of + hourly block) | 24,627,000 x 91 (5,110 securities) | 2026-05-15 (Stage 3 test) | yearly 2019-07..2026-05 |
+| meta_ranker | 16:00 rows of the 1h matrix + prior-day calendar/regime; stacks THIS run's momentum/HTF OOF | 2,569,500 x 40 | 2026-05-15 | yearly 2020-07..2026-05 |
+
+Every unit also trains arm X (the shared context table). Kit: `Data/retrain_kit/cynolycus_retrain/` (9.3 GB);
+needs a GPU + High-RAM Colab runtime (the notebook stops if RAM < 40 GB); estimated ~5 h. Crash checks
+(real data, 1 fold, 3 trees; code path only) passed for all four units. Mishap review:
+`research/retrain_mishap_checklist_2026-12-01.md` (35 rows).
 
 **Goal:**
 - One Colab notebook runs each module's retrain in dependency order.
@@ -247,15 +317,23 @@ size), P (HTF pivot confirmation bar) and E (extended-hours block):
 4. **`day_id`**, an ever-increasing session counter, is a model input
    ([[project-spy-forming-bar-cache]]). Drop it.
 
-**What changes**
-- The option features: dropped, or joined from the previous day.
-- `day_id`: dropped.
-- The label, your choice:
-  - (a) keep the swing pivot, but pick the threshold for profit on validation;
-  - (b) a post-entry label: forward return or MFE − MAE after the next open, net of cost.
-- Data extended past 2026-04-01: the matrix currently ends there.
+**What changes (decided 2026-12-01)**
+- The option features: **dropped.** Our own snapshots are too short (84 sessions).
+- Calendar counters: dropped by the leak screen's fixed rule. Ten were found, all cumulative
+  (A/D, NVI, swing-leg count). `day_id` is not in this export.
+- The label: **(b), with (a) kept for comparison.** Both run in the retrain notebook's `spy_daytrader` unit.
+  - (b) is trained pooled ("is this trade profitable after costs"), because within-day ranking is a
+    look-ahead artifact.
+  - (a)'s AUC is mechanical: a random walk scores 0.91 on the same label, against SPY's 0.78
+    (`research/spy_regime_replay_2026-11-29/05_pivot_label_random_walk.py`). So (a) is judged on its
+    replay only.
+- Plus arm X: the market context block.
+- Data extended past 2026-04-01 is still open: the matrix ends there.
 
-**How to run**
+**How to run now:** the retrain notebook (`Data/retrain_kit/cynolycus_retrain/retrain_all.ipynb`, unit
+`spy_daytrader`). Steps 1-2 below are the older manual route.
+
+**How to run (manual route)**
 1. Rebuild the base 10-minute dataset through the latest session, then the context export:
    `.venv/bin/python scripts/build_spy_daytrader_context_export.py`.
    Fix `_load_options_daily` first (previous-day join), or remove the options source.
@@ -270,6 +348,14 @@ size), P (HTF pivot confirmation bar) and E (extended-hours block):
    `meta_entry_prob_source` switch.
 
 ### 30m swing (`strategies/multi_ticker_swing`), exits-only until retrained
+
+**Universe widened (user, 2026-12-03).** @1 trained on the v3 list (212 tickers) while live scores
+`trading_universe.json` tiers 1-2 (923 of 1,110), so ~940 listed names were never in training. Unit @2
+(`strategies/model_training/retrain/swing30.py`) trains on `trading_universe.json` + v3 = 1,152 names
+(`rebuild_swing_30m --universe live`, output `Data/research/swing_30m_wide_20261203`). sector/market_cap_bucket stay
+"Unknown" as in v3, so the encodings are unchanged; the export streams ticker chunks; Colab needs a high-RAM runtime.
+Still today's names (not PIT): a PIT universe would need 30m bars built from the 1m SIP store, while live trades on
+IEX bars.
 
 **Why retrain**
 - `signals/location_features.add_daily_high_low_gap_features` picked gaps against the session's

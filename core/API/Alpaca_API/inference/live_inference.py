@@ -7,6 +7,7 @@ import io
 import json
 import logging
 from pathlib import Path
+import re
 import time as _time
 from typing import Callable, Iterator, Optional
 import warnings
@@ -311,6 +312,63 @@ def build_tree_feature_frame_from_1m(
     if df_1m.empty:
         return pd.DataFrame()
 
+    df, vix_1m = _tree_frame_inputs(
+        df_1m,
+        tz=tz,
+        assume_tz=assume_tz,
+        include_vix_features=include_vix_features,
+        vix_ticker=vix_ticker,
+        vix_parquet_path=vix_parquet_path,
+    )
+    feature_timeframes = feature_timeframes or DEFAULT_FEATURE_TIMEFRAMES
+    common = dict(
+        vix_1m=vix_1m,
+        include_custom=include_custom,
+        resample_label=resample_label,
+        resample_closed=resample_closed,
+        tz=tz,
+        include_vix_features=include_vix_features,
+    )
+
+    with _quiet_feature_ops():
+        f15 = _tree_timeframe_features(
+            df, label_timeframe,
+            include_date_features=include_date_features, include_time_features=True, **common,
+        )
+        if f15.empty:
+            return pd.DataFrame()
+
+        frames = [f15]
+        for tf_label, tf_rule in feature_timeframes.items():
+            tf_feat = _tree_timeframe_features(
+                df, tf_rule,
+                include_date_features=include_htf_date_features,
+                include_time_features=include_htf_date_features,
+                **common,
+            )
+            if tf_feat.empty:
+                continue
+            aligned = _align_htf_features(
+                tf_feat,
+                base_index=f15.index,
+                suffix=tf_label,
+                shift_bars=shift_htf_bars,
+            )
+            frames.append(aligned)
+
+    return pd.concat(frames, axis=1)
+
+
+def _tree_frame_inputs(
+    df_1m: pd.DataFrame,
+    *,
+    tz: str | None,
+    assume_tz: str,
+    include_vix_features: bool,
+    vix_ticker: str = "VIXY",
+    vix_parquet_path: str | Path | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """The 1m buffer on a tz-aware index, and the VIXY minutes chosen for its whole range."""
     df = df_1m.copy()
     if not isinstance(df.index, pd.DatetimeIndex):
         if "timestamp" not in df.columns:
@@ -320,7 +378,6 @@ def build_tree_feature_frame_from_1m(
 
     df = ensure_time_index(df, tz=tz, assume_tz=assume_tz)
 
-    feature_timeframes = feature_timeframes or DEFAULT_FEATURE_TIMEFRAMES
     vix_1m: pd.DataFrame | None = None
     if include_vix_features:
         try:
@@ -333,69 +390,322 @@ def build_tree_feature_frame_from_1m(
             )
         except Exception:
             vix_1m = None
+    return df, vix_1m
 
-    with _quiet_feature_ops():
-        df_15m = resample_ohlcv(
-            df, label_timeframe, label=resample_label, closed=resample_closed
+
+def _tree_timeframe_features(
+    df: pd.DataFrame,
+    rule: str,
+    *,
+    vix_1m: pd.DataFrame | None,
+    include_custom: bool,
+    include_date_features: bool,
+    include_time_features: bool,
+    resample_label: str,
+    resample_closed: str,
+    tz: str | None,
+    include_vix_features: bool,
+) -> pd.DataFrame:
+    """One timeframe's tree features, not yet aligned: indicators, LSTM-derived features and
+    the VIXY suite on ``rule`` bars. Empty when the buffer has no bar. Call it inside
+    ``_quiet_feature_ops``."""
+    bars = resample_ohlcv(df, rule, label=resample_label, closed=resample_closed)
+    if bars.empty:
+        return bars
+    feats = _add_feature_set(
+        bars,
+        include_custom=include_custom,
+        include_date_features=include_date_features,
+        verbose=False,
+        model="tree",
+    )
+    feats = _add_lstm_features_for_tree(feats, include_time_features=include_time_features, tz=tz)
+    if include_vix_features:
+        feats = _add_vix_suite_to_frame(
+            feats,
+            vix_1m=vix_1m,
+            timeframe_rule=rule,
+            resample_label=resample_label,
+            resample_closed=resample_closed,
         )
-        if df_15m.empty:
+    return feats
+
+
+# Warm-up for the 10-minute block, in sessions of 390 one-minute bars. Measured 2026-12-08
+# against the full 50,000-minute build: from 20 sessions the newest row matched on every live
+# model feature except the window-anchored levels continued below. Higher timeframes are
+# computed over the whole buffer (only when one of their bars closes): a tail never matched
+# 4h/1d, and it re-anchors their running levels (1.9 s vs 7.7 s for 30m; 2.4 s vs 6.0 s for 1h).
+TREE_BASE_TAIL_SESSIONS = 20
+_MINUTES_PER_SESSION = 390
+# Window-dependent levels, which a later-starting tail shifts by a constant (running sums and
+# their averages) or scales by a factor. pandas-ta's PVI is the window's first close times a
+# one-bar ratio (its kernel reads result[i - i]); its VHM divides by statistics.pstdev(volume,
+# 610), the whole window's standard deviation (610 lands in the mean argument). The live
+# competition model uses them on every timeframe; without carrying the cached level forward
+# its long probability moved by up to 0.018 against the full build (replay of 2026-12-04/07).
+_RUNNING_SUM_COLUMNS = re.compile(r"^(?:OBV|OBVe_\d+|AD|PVT|NVI_\d+)$")
+_RUNNING_SCALED_COLUMNS = re.compile(r"^(?:PVI|PVIe_\d+|VHM_\d+(?:_\d+)?)$")
+# Cached rows the shift or factor is estimated on (one session: a single row can sit near 0).
+_CONTINUE_OVERLAP_ROWS = 39
+# Rows before the first unscored row that the setup models see when only new rows are
+# scored. The competition ranker builds liquidity zones over a 78-bar look-back (18-bar
+# swings, 39-bar volume, 14-bar ATR) inside predict_frame.
+SETUP_SCORE_CONTEXT_ROWS = 400
+
+
+@dataclass
+class _HtfCache:
+    key: tuple
+    shifted: pd.DataFrame
+    columns: pd.Index
+
+
+class IncrementalTreeFrame:
+    """The live tree feature frame, kept between decisions instead of rebuilt for each one.
+
+    ``build_tree_feature_frame_from_1m`` over the 50,000-minute live buffer took 40-50s per
+    10-minute SPY decision (up to 285s under load on 2026-12-08) to produce one new row. This
+    keeps the rows it has and adds only new complete ones:
+
+    * base (10-minute) features are recomputed on every update over a 20-session tail; only
+      rows after the newest cached one are kept, with window-dependent levels (running sums,
+      PVI, VHM) carried on from the cached rows. Cached rows are never rewritten, the same
+      append-only rule as the cached base frame;
+    * a higher timeframe's features only change when one of its bars closes (they are
+      shifted one bar), so they are recomputed over the whole buffer when a new bar starts,
+      or when a recent closed bar or its VIXY bar changed, and are reused until then.
+
+    The first update is a full build through the same helpers as
+    ``build_tree_feature_frame_from_1m``; it fixes the columns that later rows are held to.
+    Only complete bars are kept (the forming bar is never cached).
+
+    Not reproduced: the 10-minute TOS_STDEVALL fit (pandas-ta fits it over the whole series,
+    so its value depends on the window and on the forming bar). Window-dependent levels already
+    disagreed with training by up to 53 sd; they carry about 1% of the live models' gain, and
+    the spy.py@3 retrain drops the running sums and PVI (VHM: retrain mishap checklist row 38).
+
+    ``scripts/spy_tree_frame_parity.py`` replays decisions against the full build. 2026-12-04 and
+    2026-12-07, 78 decisions with 20 checked: every 10-minute, 30m and 1h feature was exact, and
+    so were 4h and 1d at each recompute; both live setup models' probabilities equalled the full
+    build's at all 20. Update 3.6 s median, 15-19 s at the half-hourly and hourly recomputes,
+    against 33 s for the full build.
+    """
+
+    def __init__(
+        self,
+        *,
+        label_timeframe: str,
+        resample_label: str = "left",
+        resample_closed: str = "left",
+        tz: str | None = "America/New_York",
+        assume_tz: str = "UTC",
+        include_vix_features: bool = True,
+        feature_timeframes: dict[str, str] | None = None,
+        shift_htf_bars: int = 1,
+        include_custom: bool = True,
+        include_date_features: bool = True,
+        include_htf_date_features: bool = True,
+    ) -> None:
+        self._label_timeframe = label_timeframe
+        self._resample_label = resample_label
+        self._resample_closed = resample_closed
+        self._tz = tz
+        self._assume_tz = assume_tz
+        self._include_vix_features = include_vix_features
+        self._feature_timeframes = dict(feature_timeframes or DEFAULT_FEATURE_TIMEFRAMES)
+        self._shift_htf_bars = shift_htf_bars
+        self._include_custom = include_custom
+        self._include_date_features = include_date_features
+        self._include_htf_date_features = include_htf_date_features
+        self._frame: pd.DataFrame | None = None
+        self._columns: pd.Index | None = None
+        self._htf: dict[str, _HtfCache] = {}
+        self.full_builds = 0
+        self.htf_recomputes: dict[str, int] = {}
+
+    def update(self, df_1m: pd.DataFrame) -> pd.DataFrame:
+        """The tree frame for this buffer, complete bars only."""
+        if df_1m.empty:
             return pd.DataFrame()
-
-        f15 = _add_feature_set(
-            df_15m,
-            include_custom=include_custom,
-            include_date_features=include_date_features,
-            verbose=False,
-            model="tree",
+        df, vix_1m = _tree_frame_inputs(
+            df_1m, tz=self._tz, assume_tz=self._assume_tz,
+            include_vix_features=self._include_vix_features,
         )
-        f15 = _add_lstm_features_for_tree(
-            f15,
-            include_time_features=True,
-            tz=tz,
-        )
-        if include_vix_features:
-            f15 = _add_vix_suite_to_frame(
-                f15,
-                vix_1m=vix_1m,
-                timeframe_rule=label_timeframe,
-                resample_label=resample_label,
-                resample_closed=resample_closed,
+        if df.empty:
+            return pd.DataFrame()
+        if self._frame is None or self._frame.empty or df.index.max() < self._frame.index.max():
+            return self._full_build(df, vix_1m)
+        try:
+            return self._append(df, vix_1m)
+        except Exception as exc:
+            logger.warning(
+                "[live] incremental tree frame update failed (%s); rebuilding from the whole buffer",
+                exc, exc_info=True,
             )
+            return self._full_build(df, vix_1m)
 
-        frames = [f15]
-        for tf_label, tf_rule in feature_timeframes.items():
-            tf_df = resample_ohlcv(df, tf_rule, label=resample_label, closed=resample_closed)
-            if tf_df.empty:
+    def _features(self, df: pd.DataFrame, rule: str, vix_1m: pd.DataFrame | None, *,
+                  base: bool) -> pd.DataFrame:
+        dates = self._include_date_features if base else self._include_htf_date_features
+        return _tree_timeframe_features(
+            df, rule,
+            vix_1m=vix_1m,
+            include_custom=self._include_custom,
+            include_date_features=dates,
+            include_time_features=True if base else dates,
+            resample_label=self._resample_label,
+            resample_closed=self._resample_closed,
+            tz=self._tz,
+            include_vix_features=self._include_vix_features,
+        )
+
+    def _shifted(self, feats: pd.DataFrame, tf_label: str) -> pd.DataFrame:
+        # `_align_htf_features` before its reindex onto the base rows.
+        out = feats.add_suffix(f"__{tf_label}")
+        return out.shift(self._shift_htf_bars) if self._shift_htf_bars else out
+
+    def _htf_key(self, df: pd.DataFrame, vix_1m: pd.DataFrame | None, rule: str) -> tuple:
+        """The newest bar's start, the two closed bars before it, and the VIXY minutes they span.
+
+        Resampled over the whole buffer, never a recent slice: pandas anchors fixed-length bins
+        at midnight of the first day, on the UTC timeline. A buffer that starts in summer time
+        puts December's 4h bins at 07:00/11:00/15:00 ET, while a five-session slice puts them at
+        08:00/12:00 (replay 2026-12-08: the slice missed the 11:00 and 15:00 closes)."""
+        bars = resample_ohlcv(df, rule, label=self._resample_label, closed=self._resample_closed)
+        if bars.empty:
+            return ()
+        newest = bars.index[-1]
+        key: tuple = (newest, bars.iloc[-3:-1].to_numpy(dtype=float).tobytes())
+        if vix_1m is not None and not vix_1m.empty:
+            since = bars.index[max(0, len(bars) - 3)]
+            vix_recent = vix_1m.loc[(vix_1m.index >= since) & (vix_1m.index < newest)]
+            cols = [c for c in ("open", "high", "low", "close") if c in vix_recent.columns]
+            key += (vix_recent[cols].to_numpy(dtype=float).tobytes(),)
+        return key
+
+    @staticmethod
+    def _continue_running_levels(cached: pd.DataFrame, overlap: pd.DataFrame, fresh: pd.DataFrame) -> pd.DataFrame:
+        """Re-anchor window-dependent levels in ``fresh`` on the rows the cache and the tail
+        share (``cached`` and ``overlap``: the same timestamps from each)."""
+        out = fresh
+        for col in fresh.columns:
+            additive = bool(_RUNNING_SUM_COLUMNS.match(col))
+            if not (additive or _RUNNING_SCALED_COLUMNS.match(col)):
                 continue
-            tf_feat = _add_feature_set(
-                tf_df,
-                include_custom=include_custom,
-                include_date_features=include_htf_date_features,
-                verbose=False,
-                model="tree",
-            )
-            tf_feat = _add_lstm_features_for_tree(
-                tf_feat,
-                include_time_features=include_htf_date_features,
-                tz=tz,
-            )
-            if include_vix_features:
-                tf_feat = _add_vix_suite_to_frame(
-                    tf_feat,
-                    vix_1m=vix_1m,
-                    timeframe_rule=tf_rule,
-                    resample_label=resample_label,
-                    resample_closed=resample_closed,
-                )
-            aligned = _align_htf_features(
-                tf_feat,
-                base_index=f15.index,
-                suffix=tf_label,
-                shift_bars=shift_htf_bars,
-            )
-            frames.append(aligned)
+            if col not in cached.columns or col not in overlap.columns:
+                continue
+            a = pd.to_numeric(cached[col], errors="coerce").to_numpy(dtype=float)
+            b = pd.to_numeric(overlap[col], errors="coerce").to_numpy(dtype=float)
+            ok = np.isfinite(a) & np.isfinite(b)
+            if not ok.any():
+                continue
+            a, b = a[ok], b[ok]
+            values = pd.to_numeric(fresh[col], errors="coerce")
+            if additive:
+                shifted = values + float(np.mean(a - b))
+            else:
+                denom = float(np.dot(b, b))
+                if denom <= 0.0:
+                    continue
+                shifted = values * (float(np.dot(a, b)) / denom)
+            if out is fresh:
+                out = fresh.copy()
+            out[col] = shifted
+        return out
 
-    return pd.concat(frames, axis=1)
+    def _trim(self, frame: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
+        # A full build starts at the buffer's first bar; keep the cache the same length.
+        start = pd.Timestamp(df.index.min()).floor(self._label_timeframe)
+        return frame.loc[frame.index >= start]
+
+    def _full_build(self, df: pd.DataFrame, vix_1m: pd.DataFrame | None) -> pd.DataFrame:
+        self.full_builds += 1
+        with _quiet_feature_ops():
+            base = self._features(df, self._label_timeframe, vix_1m, base=True)
+            if base.empty:
+                self._frame = None
+                return pd.DataFrame()
+            frames = [base]
+            htf: dict[str, _HtfCache] = {}
+            for tf_label, tf_rule in self._feature_timeframes.items():
+                feats = self._features(df, tf_rule, vix_1m, base=False)
+                if feats.empty:
+                    continue
+                aligned = _align_htf_features(
+                    feats, base_index=base.index, suffix=tf_label, shift_bars=self._shift_htf_bars,
+                )
+                htf[tf_label] = _HtfCache(
+                    key=self._htf_key(df, vix_1m, tf_rule),
+                    shifted=self._shifted(feats, tf_label),
+                    columns=aligned.columns,
+                )
+                frames.append(aligned)
+        full = pd.concat(frames, axis=1)
+        # The setup frame keeps the last of any duplicated column; so does the cache.
+        full = full.loc[:, ~full.columns.duplicated(keep="last")]
+        self._htf = htf
+        self._columns = full.columns
+        self._frame = complete_rows_only(full, last_minute=df.index.max(), rule=self._label_timeframe)
+        return self._frame
+
+    def _append(self, df: pd.DataFrame, vix_1m: pd.DataFrame | None) -> pd.DataFrame:
+        frame = self._frame
+        cached_max = frame.index.max()
+        last_minute = df.index.max()
+        after = df.loc[df.index > cached_max]
+        new_bars = resample_ohlcv(
+            after, self._label_timeframe, label=self._resample_label, closed=self._resample_closed,
+        ) if not after.empty else after
+        new_bars = complete_rows_only(
+            new_bars.loc[new_bars.index > cached_max], last_minute=last_minute, rule=self._label_timeframe,
+        ) if not new_bars.empty else new_bars
+        if new_bars.empty:
+            self._frame = self._trim(frame, df)
+            return self._frame
+
+        start = max(0, int(df.index.searchsorted(cached_max)) - TREE_BASE_TAIL_SESSIONS * _MINUTES_PER_SESSION)
+        with _quiet_feature_ops():
+            base = self._features(df.iloc[start:], self._label_timeframe, vix_1m, base=True)
+        fresh = complete_rows_only(
+            base.loc[base.index > cached_max], last_minute=last_minute, rule=self._label_timeframe,
+        )
+        if fresh.empty:
+            self._frame = self._trim(frame, df)
+            return self._frame
+        shared = frame.index[frame.index <= cached_max].intersection(base.index)[-_CONTINUE_OVERLAP_ROWS:]
+        if len(shared):
+            fresh = self._continue_running_levels(frame.loc[shared], base.loc[shared], fresh)
+
+        parts = [fresh]
+        for tf_label, tf_rule in self._feature_timeframes.items():
+            cache = self._htf.get(tf_label)
+            if cache is None:
+                continue
+            key = self._htf_key(df, vix_1m, tf_rule)
+            if key != cache.key:
+                with _quiet_feature_ops():
+                    feats = self._features(df, tf_rule, vix_1m, base=False)
+                cache.shifted = self._shifted(feats, tf_label)
+                cache.key = key
+                self.htf_recomputes[tf_label] = self.htf_recomputes.get(tf_label, 0) + 1
+            parts.append(
+                cache.shifted.reindex(fresh.index, method="ffill").reindex(columns=cache.columns)
+            )
+        fresh = pd.concat(parts, axis=1)
+        fresh = fresh.loc[:, ~fresh.columns.duplicated(keep="last")]
+        if not fresh.columns.equals(self._columns):
+            missing = self._columns.difference(fresh.columns)
+            extra = fresh.columns.difference(self._columns)
+            _warn_once(
+                "[live] incremental tree frame: new rows have "
+                f"{len(missing)} fewer and {len(extra)} extra columns than the first build; "
+                "holding them to the first build's columns"
+            )
+            fresh = fresh.reindex(columns=self._columns)
+        fresh = continue_origin_relative_columns(frame, fresh)
+        self._frame = self._trim(pd.concat([frame, fresh], axis=0), df)
+        return self._frame
 
 
 def build_agent_feature_frame_from_15m(
@@ -1955,6 +2265,7 @@ class LiveIndependentMetaXGBAgent:
         competition_swing_model_dir: str | Path = "Data/models/ga_xgboost/10min/competition_20260619",
         swing_setup_probs_frame: pd.DataFrame | None = None,
         regime_probability_calibrator: RegimeProbabilityCalibrator | None = None,
+        incremental_tree_frame: bool = True,
     ) -> None:
         common_kwargs = dict(
             model_root=model_root,
@@ -2020,6 +2331,21 @@ class LiveIndependentMetaXGBAgent:
         self._swing_setup_annotated_cache: pd.DataFrame | None = None
         self._swing_setup_annotated_cache_key: tuple[int, object, object, int] | None = None
         self._regime_probability_calibrator = regime_probability_calibrator
+        # Tree frame kept between decisions (see IncrementalTreeFrame). False restores the
+        # whole-buffer rebuild on every decision.
+        self._tree_frame: IncrementalTreeFrame | None = None
+        if incremental_tree_frame:
+            ba = self._base_agent
+            self._tree_frame = IncrementalTreeFrame(
+                label_timeframe=ba._label_timeframe_rule,
+                resample_label=ba._resample_label,
+                resample_closed=ba._resample_closed,
+                tz=ba._tz,
+                assume_tz=ba._assume_tz,
+                include_vix_features=True,
+            )
+        self._tree_frame_used = False
+        self._setup_score_cache: dict[str, pd.DataFrame] | None = None
         if self._entry_prob_source in {"swing_support_single", "competition_long_active_short"}:
             if swing_setup_single_model_dir is None:
                 raise ValueError(
@@ -2173,6 +2499,45 @@ class LiveIndependentMetaXGBAgent:
                 combined[col] = base_frame[col]
         return combined
 
+    def _score_setup_models(self, *, df_1m: pd.DataFrame, base_frame: pd.DataFrame,
+                            x_tree: pd.DataFrame | None, models: dict[str, object]) -> dict[str, pd.DataFrame]:
+        """Each model's probabilities for every row of ``base_frame``.
+
+        With the cached tree frame an old row's inputs no longer change, so rows scored on an
+        earlier decision keep their scores and only new rows are scored: on a setup frame of
+        those rows plus ``SETUP_SCORE_CONTEXT_ROWS`` before them, which covers the competition
+        ranker's own liquidity-zone look-back. Both models scored all ~24,000 rows on every
+        decision before (10-36s on 2026-12-08).
+        """
+        cached = self._setup_score_cache if self._tree_frame_used else None
+        start = 0
+        if cached is not None and all(name in cached for name in models):
+            known = cached[next(iter(models))].index
+            is_new = ~base_frame.index.isin(known)
+            if not is_new.any():
+                return {name: cached[name].reindex(base_frame.index) for name in models}
+            first_new = int(np.argmax(is_new))
+            if bool(is_new[first_new:].all()):
+                start = max(0, first_new - SETUP_SCORE_CONTEXT_ROWS)
+            else:
+                cached = None  # rows changed in the middle: score everything again
+        else:
+            cached = None
+        rows = base_frame.iloc[start:]
+        setup_frame = self._build_setup_feature_frame(df_1m=df_1m, base_frame=rows, x_tree=x_tree)
+        out: dict[str, pd.DataFrame] = {}
+        for name, model in models.items():
+            probs = model.predict_frame(setup_frame)
+            if cached is not None:
+                old = cached[name]
+                probs = pd.concat([
+                    old.loc[old.index.isin(base_frame.index)],
+                    probs.loc[~probs.index.isin(old.index)],
+                ])
+            out[name] = probs.reindex(base_frame.index)
+        self._setup_score_cache = out
+        return out
+
     def _annotate_swing_setup_probs(self, *, df_1m: pd.DataFrame, base_frame: pd.DataFrame,
                                     x_tree: pd.DataFrame | None = None) -> pd.DataFrame:
         if base_frame.empty:
@@ -2207,15 +2572,20 @@ class LiveIndependentMetaXGBAgent:
         if self._entry_prob_source in {"competition_ranker", "competition_long_active_short"}:
             if self._competition_swing is None:
                 return frame_probs if frame_probs is not None else base_frame
-            setup_frame = self._build_setup_feature_frame(df_1m=df_1m, base_frame=base_frame, x_tree=x_tree)
-            probs = self._competition_swing.predict_frame(setup_frame)
+            saved_all = bool(
+                frame_probs is not None and saved_complete_mask is not None and saved_complete_mask.all()
+            )
+            models: dict[str, object] = {"competition": self._competition_swing}
+            if (
+                self._entry_prob_source == "competition_long_active_short"
+                and not saved_all
+                and self._swing_setup_single is not None
+            ):
+                models["swing_support_single"] = self._swing_setup_single
+            scores = self._score_setup_models(df_1m=df_1m, base_frame=base_frame, x_tree=x_tree, models=models)
+            probs = scores["competition"]
             if self._entry_prob_source == "competition_long_active_short":
-                if frame_probs is not None and saved_complete_mask is not None and bool(saved_complete_mask.all()):
-                    active_probs = frame_probs
-                elif self._swing_setup_single is not None:
-                    active_probs = self._swing_setup_single.predict_frame(setup_frame)
-                else:
-                    active_probs = None
+                active_probs = frame_probs if saved_all else scores.get("swing_support_single")
                 out = base_frame.copy()
                 out["p_swing_setup_long"] = probs["long"].reindex(out.index)
                 out["p_swing_setup_short"] = (
@@ -2273,17 +2643,28 @@ class LiveIndependentMetaXGBAgent:
         # path's default, so the two callers can never silently diverge.
         ba = self._base_agent
         x_tree = None
+        # The cached tree frame holds complete bars only. It serves the setup models; the
+        # base frame ignores x_tree when it appends to its precomputed matrix, but its
+        # full-build path scores every bar of x_tree, so that path keeps the whole build.
+        self._tree_frame_used = bool(
+            self._tree_frame is not None
+            and isinstance(ba._precomputed_base_frame, pd.DataFrame)
+            and not ba._precomputed_base_frame.empty
+        )
         if (ba._ga_predictor is not None or self._uses_direct_setup_probs()) and ba._include_vix_features:
             with _timed_subphase("tree_frame_build", rows=len(df_1m)):
-                x_tree = build_tree_feature_frame_from_1m(
-                    df_1m,
-                    label_timeframe=ba._label_timeframe_rule,
-                    resample_label=ba._resample_label,
-                    resample_closed=ba._resample_closed,
-                    tz=ba._tz,
-                    assume_tz=ba._assume_tz,
-                    include_vix_features=True,
-                )
+                if self._tree_frame_used:
+                    x_tree = self._tree_frame.update(df_1m)
+                else:
+                    x_tree = build_tree_feature_frame_from_1m(
+                        df_1m,
+                        label_timeframe=ba._label_timeframe_rule,
+                        resample_label=ba._resample_label,
+                        resample_closed=ba._resample_closed,
+                        tz=ba._tz,
+                        assume_tz=ba._assume_tz,
+                        include_vix_features=True,
+                    )
         with _timed_subphase("base_frame_build", rows=len(df_1m)):
             base_frame = ba._build_base_frame(df_1m=df_1m, x_tree=x_tree)
         if self._uses_direct_setup_probs():

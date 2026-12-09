@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time as _time, timedelta, timezone
 
 from core.calendar import close_relative_time, is_market_open_now
+from core.broker_fill_reconciliation import decision_scope
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any, Callable
@@ -1655,7 +1656,10 @@ class SwingLiveRunner:
                 "close": float(c),
                 **candle_metrics,
             })
-            self._enter_trade(sig, bar5)
+            # The entry order (or its refusal) is registered against the scan
+            # that produced the signal, not this confirmation bar.
+            with decision_scope(getattr(sig, "decision_run_id", None), module="multi_ticker_swing_30m"):
+                self._enter_trade(sig, bar5)
             with self._lock:
                 self._confirming.pop(ticker, None)
         elif state.bars_watched >= CONFIRM_MAX_5M:

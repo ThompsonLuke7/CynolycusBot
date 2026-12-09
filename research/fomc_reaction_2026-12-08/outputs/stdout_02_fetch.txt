@@ -1,0 +1,11 @@
+/home/luket/repos/CynolycusBot/research/fomc_reaction_2026-12-08/02_fetch.py:61: BentoWarning: The streaming request contained one or more days which have reduced quality: 2024-09-18 (degraded). See: https://databento.com/docs/api-reference-historical/metadata/metadata-get-dataset-condition
+  client.timeseries.get_range(dataset="GLBX.MDP3", schema="ohlcv-1m", symbols=SYMBOLS["continuous"],
+/home/luket/repos/CynolycusBot/research/fomc_reaction_2026-12-08/02_fetch.py:61: BentoWarning: The streaming request contained one or more days which have reduced quality: 2025-09-17 (degraded). See: https://databento.com/docs/api-reference-historical/metadata/metadata-get-dataset-condition
+  client.timeseries.get_range(dataset="GLBX.MDP3", schema="ohlcv-1m", symbols=SYMBOLS["continuous"],
+131 events to fetch, quoted $1.91
+  20/131
+  40/131
+  60/131
+  80/131
+  100/131
+  120/131

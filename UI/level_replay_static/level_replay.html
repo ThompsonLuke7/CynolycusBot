@@ -1,0 +1,590 @@
+<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Level Replay — Cynolycus</title>__THEME__
+<script src="/static/lightweight-charts.js"></script>
+<style>
+[hidden]{display:none!important}
+.wrap{padding:12px 16px;margin:0 auto}
+.card{margin:10px 0}
+.card-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card-body{padding:10px 12px}
+.sp{flex:1}
+.muted{color:var(--muted)}
+.num,td.num{font-variant-numeric:tabular-nums;text-align:right}
+.pick{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 12px}
+.pick select,.pick button,.transport select{padding:4px 8px;font-size:12px}
+.chk{display:inline-flex;gap:5px;align-items:center;font-size:12px;color:var(--text);cursor:pointer;user-select:none}
+.chk input{margin:0}
+.note{background:#2a2412;border:1px solid #5a4a1c;color:var(--yellow);padding:6px 10px;border-radius:6px;font-size:12px;margin:6px 12px}
+.note.ok{background:#12261f;border-color:#2f6b5a;color:var(--green)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:10px;align-items:start}
+@media (max-width:1200px){.main{grid-template-columns:1fr}}
+.transport{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
+.transport button{min-width:34px;padding:4px 8px}
+#play{min-width:64px}
+#slider{flex:1;min-width:160px;accent-color:var(--accent)}
+#clock{font:13px ui-monospace,monospace;min-width:150px}
+.toggles{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line);font-size:11px}
+.toggles .grp{color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-size:10px}
+.chartwrap{position:relative}
+#chart{height:calc(100vh - 150px);min-height:620px;background:var(--bg)}
+.main.noside{grid-template-columns:1fr}
+.main.noside>aside{display:none}
+#mainGrid:fullscreen{background:var(--bg);padding:6px;overflow:auto}
+#mainGrid:fullscreen .card{margin:0}
+#mainGrid:fullscreen #chart{height:calc(100vh - 118px);min-height:0}
+#mainGrid:fullscreen .legend{display:none}
+#chart.flagging{cursor:crosshair}
+.chartmsg{position:absolute;left:70px;top:30px;color:var(--muted);font:12px ui-monospace,monospace;pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:#0e1519;border:1px solid var(--line);border-radius:6px;
+  padding:6px 8px;font-size:11px;line-height:1.5;white-space:nowrap;z-index:5;max-width:460px}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding:6px 12px 10px}
+.legend i{display:inline-block;width:16px;height:3px;margin-right:4px;vertical-align:middle;border-radius:2px}
+.legend i.box{height:10px;width:12px}
+.side .card-body{padding:8px 12px}
+.side th,.side td{padding:3px 5px;font-size:11px}
+.sub{color:var(--muted);font-size:10px;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;font-size:12px}
+.kv .k{color:var(--muted)}
+.etfs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.etf{border:1px solid var(--line);border-radius:5px;padding:2px 5px;font-size:11px;display:flex;justify-content:space-between}
+.etf b{font-weight:600}
+.pos{color:var(--green)}.neg{color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;font-size:11px;position:sticky;top:0;background:var(--panel)}
+.scroll{max-height:300px;overflow:auto}
+tbody.click tr{cursor:pointer}
+tbody.click tr:hover{background:var(--panel2)}
+tbody tr.sel{background:#1d2f35}
+.pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:10px;border:1px solid var(--line);margin-right:3px}
+.pill.ta{border-color:#6b5a2f;color:#f2d39b}.pill.opt{border-color:#5a4b8a;color:#c3a6ff}.pill.book{border-color:#2f5a8a;color:#8cc4ff}
+.pill.HOLD{border-color:#2f6b5a;color:var(--green)}.pill.BREAK{border-color:#6b2f2f;color:var(--red)}
+.pill.TIMEOUT,.pill.pending{color:var(--muted)}.pill.chop{color:#e7c38c;border-color:#5a4a1c}.pill.trend{color:#9fd3e6;border-color:#1c4a5a}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:1100px){.grid2{grid-template-columns:1fr}}
+.detail{font-size:12px;line-height:1.6}
+.detail h4{margin:10px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.detail .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.zh{border-collapse:collapse;font-size:11px;margin-top:4px}
+.zh td,.zh th{padding:2px 8px;border-bottom:1px solid var(--line)}
+.flagform{display:grid;grid-template-columns:max-content 1fr;gap:6px 10px;padding:8px 12px;font-size:12px;align-items:center;border-bottom:1px solid var(--line)}
+.flagform textarea{min-height:54px;font:12px inherit;padding:4px 6px}
+.flagform select{padding:3px 6px;font-size:12px}
+.rules{font-size:12px;line-height:1.65;columns:2 460px;column-gap:28px}
+.rules p{margin:0 0 8px;break-inside:avoid}
+.rules b{color:var(--text)}
+button.on{background:var(--accent);color:#102a24;border-color:var(--accent)}
+.warnc{color:var(--yellow)}
+</style></head><body>
+__NAV__
+<div class=wrap>
+ <section class=card>
+  <div class=card-head style="padding:8px 12px 0"><b>Level replay</b>
+   <span class=muted>ES order book × options levels × TA levels · study <span id=studyName>es_book_levels_2026-12-06</span> · research replay of frozen results, nothing here trades</span></div>
+  <div class=pick>
+   <label>Day <select id=day></select></label>
+   <label class=chk><input type=checkbox id=onlyTriple> only days with a TA + options + wall event</label>
+   <label>Band <select id=k>
+     <option value="0.1" selected>k = 0.10 × ATR (registered)</option>
+     <option value="0.05">k = 0.05 (narrow)</option>
+     <option value="0.2">k = 0.20 (wide)</option></select></label>
+   <button id=load>Load day</button>
+   <span id=status class=muted></span>
+  </div>
+  <div id=parity class=note hidden></div>
+ </section>
+
+ <div class=main id=mainGrid>
+  <section class=card>
+   <div class=transport>
+    <button id=toStart title="Back to 09:31">⏮</button>
+    <button id=back title="One bar back (←)">◀</button>
+    <button id=play title="Play / pause (space)">▶ Play</button>
+    <button id=fwd title="One bar forward (→)">▶|</button>
+    <button id=nextEv title="Jump to the next counted touch (n)">next touch ⏭</button>
+    <select id=speed title="Bars per second">
+     <option value=1>1 bar/s</option><option value=2>2 bars/s</option><option value=4 selected>4 bars/s</option>
+     <option value=8>8 bars/s</option><option value=15>15 bars/s</option><option value=30>30 bars/s</option></select>
+    <input type=range id=slider min=0 max=0 value=0>
+    <span id=clock class=muted>—</span>
+    <label class=chk title="Keep the newest bar in view"><input type=checkbox id=follow checked> follow</label>
+    <label class=chk title="Show the market panel beside the chart"><input type=checkbox id=sidePanel checked> market panel</label>
+    <button id=fullBtn title="Chart and market panel fill the screen (Esc to leave)">⛶ full screen</button>
+   </div>
+   <div class=toggles>
+    <span class=grp>levels</span>
+    <label class=chk><input type=checkbox data-t=ta checked> TA</label>
+    <label class=chk><input type=checkbox data-t=opt checked> options</label>
+    <label class=chk><input type=checkbox data-t=placebo> placebo (control)</label>
+    <label class=chk><input type=checkbox data-t=bands checked> tolerance bands</label>
+    <span class=grp>book</span>
+    <label class=chk><input type=checkbox data-t=heat checked> resting-order heatmap</label>
+    <label class=chk><input type=checkbox data-t=large> large orders only (top 10%)</label>
+    <label class=chk><input type=checkbox data-t=profile checked> depth at play head</label>
+    <span class=grp>marks</span>
+    <label class=chk><input type=checkbox data-t=misses checked> uncounted reaches</label>
+    <label class=chk><input type=checkbox data-t=race checked> outcome race lines</label>
+   </div>
+   <div class=chartwrap><div id=chart></div><div id=tip class=tip hidden></div>
+    <div id=chartmsg class=chartmsg>Pick a day and press Load day.</div></div>
+   <div class=legend>
+    <span><i style="background:#f2d39b"></i>PDH / PDL / PDC prior-day high, low, close</span>
+    <span><i style="background:#e6e6e6"></i>ONH / ONL overnight high, low</span>
+    <span><i style="background:#9fe3d0"></i>ORH / ORL opening-range (09:30–10:00) high, low</span>
+    <span><i style="background:#8fa3ad"></i>RND round $5 SPY number</span>
+    <span><i style="background:#c3a6ff"></i>CW call wall · PW put wall · MAG gamma magnet (options strikes; "CW+MAG 765" = SPY 765 strike is both)</span>
+    <span><i style="background:#ff8fc0"></i>FLIP gamma flip</span>
+    <span><i style="background:#6f7d83"></i>placebo</span>
+    <span>solid line = armed (can count a touch) · dashed = not armed · dotted = outside 09:31–15:30</span>
+    <span><i class=box style="background:rgba(70,150,255,.7)"></i>resting bids</span>
+    <span><i class=box style="background:rgba(255,128,64,.7)"></i>resting asks</span>
+    <span>▼▲ counted touch (T = TA, O = options, W = wall) · grey until settled · ● reach the rules skipped</span>
+   </div>
+   <div class=legend style="padding-top:0">
+    <span>Lower panes: <b style="color:#edf3f1">ER</b> trend efficiency vs <b style="color:#e7c38c">its usual value at this minute</b> (below = choppy) ·
+    <b style="color:#8cc4ff">ETF agreement</b> vs usual · <b style="color:#e7a06a">VIXY % since 09:30</b></span>
+   </div>
+  </section>
+
+  <aside class="card side">
+   <div class=card-body>
+    <div class=sub style="margin-top:0">Market at the play head</div>
+    <div id=ctx class=kv><span class=k>—</span><span></span></div>
+    <div class=sub>Index and sector ETFs since 09:30</div>
+    <div id=etfs class=etfs></div>
+    <div class=sub>Levels nearest price</div>
+    <div class=scroll style="max-height:260px"><table><thead><tr><th>level</th><th class=num>ES</th><th class=num>SPY</th><th class=num>bands</th><th>state</th></tr></thead>
+     <tbody id=near></tbody></table></div>
+   </div>
+  </aside>
+ </div>
+
+ <section class=card>
+  <div class=card-head style="padding:8px 12px">Counted touches <span id=evCount class=muted></span><span class=sp></span>
+   <label class=chk><input type=checkbox id=plcRows> include placebo</label></div>
+  <div class=scroll><table><thead><tr><th>bar (ET)</th><th>coming from</th><th>level (anchor)</th><th>also in band</th><th>layers</th>
+   <th class=num>score S</th><th>wall</th><th>market</th><th>outcome</th><th class=num>random-walk hold</th><th class=num>excess</th></tr></thead>
+   <tbody id=evRows class=click></tbody></table></div>
+ </section>
+
+ <div class=grid2>
+  <section class=card><div class=card-head style="padding:8px 12px">Touch detail</div>
+   <div id=detail class="card-body detail"><span class=muted>Click a counted touch (table or ▼▲ on the chart).</span></div></section>
+  <section class=card><div class=card-head style="padding:8px 12px">Not counted <span class=muted>price reached a band but the rules skipped it</span></div>
+   <div class=scroll><table><thead><tr><th>bar (ET)</th><th>level</th><th class=num>ES</th><th>why not</th></tr></thead>
+    <tbody id=missRows class=click></tbody></table></div></section>
+ </div>
+
+ <section class=card>
+  <div class=card-head style="padding:8px 12px">Your flags <span class=muted>saved to Data/research/es_book_levels/review_flags.jsonl for me to check against the test</span>
+   <span class=sp></span><button id=flagMode title="Then click the chart where you see it (f)">✎ Flag a spot on the chart</button></div>
+  <div id=flagForm class=flagform hidden>
+   <span class=muted>where</span><span id=flagWhere></span>
+   <span class=muted>what</span><select id=flagKind>
+     <option value=missed_touch>The test missed a touch I would count</option>
+     <option value=extra_touch>The test counted a touch I would not</option>
+     <option value=missing_level>A level I use is missing</option>
+     <option value=wrong_level>A level is in the wrong place</option>
+     <option value=agree>I agree with this count</option>
+     <option value=disagree>I disagree with this count</option>
+     <option value=other>Other</option></select>
+   <span class=muted>note</span><textarea id=flagNote placeholder="What do you see? e.g. 'sellers kept refilling 7410 for 20 minutes, I would call that a wall'"></textarea>
+   <span></span><span><button id=flagSave>Save flag</button> <button id=flagCancel>Cancel</button> <span id=flagMsg class=muted></span></span>
+  </div>
+  <div class=scroll><table><thead><tr><th>bar (ET)</th><th class=num>ES</th><th>what</th><th>note</th><th>saved</th></tr></thead>
+   <tbody id=flagRows></tbody></table></div>
+ </section>
+
+ <section class=card><div class=card-head style="padding:8px 12px">How the test counts</div>
+  <div class="card-body rules">
+   <p><b>Levels.</b> TA: prior-day high, low and close (SPY, converted to ES with the live ES/SPY ratio); overnight high and low
+   (ES, midnight UTC to 09:30 ET); opening-range high and low (09:30–10:00, active from 10:00); round $5 SPY numbers within 2 ATR of the open.
+   Options: call wall, put wall and magnet strikes plus the gamma flip from the newest Amethyst SPY ladder no older than 15 minutes.
+   Placebo: fake levels half an ATR above and below the real ones, used as a control.</p>
+   <p><b>Tolerance band (no exact equality).</b> Every level is a zone L ± b with b = k × ATR in ES points (k = 0.10 is about a tenth of a
+   normal day's range; the shaded strip on the chart). Price only has to enter the band to reach the level.
+   How close it got becomes a fuzzy score μ = 1 − distance / b (1 = touched the line, 0 = the band's edge).</p>
+   <p><b>Arming.</b> A level can only count a touch after a bar has closed at least 2.5 bands away from it, so the touch is an approach and not
+   chop sitting on the line (solid line = armed, dashed = not armed). After a touch the level disarms until price leaves again. At most 3 counted
+   touches per level per day.</p>
+   <p><b>Touch.</b> An armed level whose band is entered by the bar's high (price coming from below) or low (from above), on a bar
+   that closes 10:01–15:30 ET. If that same bar closes beyond the band on the far side, it is a <i>gap-through</i>, not a touch.</p>
+   <p><b>Grouping.</b> Touches on the same bar within one band of each other merge into one event. The anchor is the level closest to the
+   bar's extreme; the rest are listed as "also in band". Layers: TA and options count when their μ &gt; 0; the book counts when there is a wall.</p>
+   <p><b>Wall.</b> At the touch bar's close, take the biggest resting order within the band on the side price is moving into (asks when
+   coming from below). It is a wall if it ranks in the top 10% against the same distance from the best quote earlier in the session, and
+   ranked in the top 25% in each of the 5 minutes before (so it was sitting there, not flashed).</p>
+   <p><b>Outcome race (next 30 bars).</b> First close D back on the approach side = HOLD, first close D through = BREAK, neither = TIMEOUT,
+   with D = 0.15 × ATR for k = 0.10. The dashed green and red lines on the chart are those two finish lines.</p>
+   <p><b>Random-walk hold.</b> The race starts at the touch bar's close, which usually sits on the approach side, so even a coin-flip
+   market "holds" most of the time. This column is that geometric expectation; <b>excess</b> = actual − expected is the part that is not geometry.</p>
+   <p><b>Market context.</b> Trend vs chop: ER = net SPY move since 09:30 ÷ total path, compared with its median at the same minute over 160
+   calibration days. ETF agreement: share of 15 index and sector ETFs on the same side of their open as SPY. VIXY since 09:30 (intraday
+   VIX proxy). VIX prior close as a 1-year percentile and the daily regime votes. The study only used these to <i>split</i> results;
+   they never chose levels or filtered touches.</p>
+   <p><b>What you see is what the test saw.</b> Levels come from the study's own code, outcomes and measures from its frozen output, and the
+   touch loop is re-run here and must reproduce the frozen touches exactly (the green or yellow note under the day picker). Bars to the right
+   of the play head are hidden, and outcomes stay grey until the bar that settled them.</p>
+  </div></section>
+</div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C={bg:css('--bg')||'#0b1014',panel:css('--panel')||'#11191e',text:css('--text')||'#edf3f1',muted:css('--muted')||'#94a4a9',
+  line:css('--line')||'#263238',green:css('--green')||'#91ddc5',red:css('--red')||'#f49b9b',yellow:css('--yellow')||'#e7c38c',
+  violet:'#c3a6ff',pink:'#ff8fc0',blue:'#8cc4ff',orange:'#e7a06a',flag:'#d77bff'};
+const ETHM=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const hm=t=>ETHM.format(new Date(t*1000));
+const num=(v,d=2)=>v==null||!isFinite(v)?'—':Number(v).toFixed(d);
+const pct=(v,d=1)=>v==null||!isFinite(v)?'—':(v*100).toFixed(d)+'%';
+const sgnPct=(v,d=2)=>v==null||!isFinite(v)?'—':(v>=0?'+':'')+(v*100).toFixed(d)+'%';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const MISS={gap:'gap-through: the bar closed beyond the band',cap:'already 3 counted touches today',early:'before 10:01 (decision window)',
+  unarmed:'not re-armed: price has not closed 2.5 bands away since the last touch',
+  unarmed_open:'not armed yet: price has not closed 2.5 bands away since 09:31'};
+const KIND={missed_touch:'missed touch',extra_touch:'extra touch',missing_level:'missing level',wrong_level:'wrong level',agree:'agree',disagree:'disagree',other:'other'};
+
+const S={days:[],R:null,cur:0,playing:false,timer:null,sel:null,flagMode:false,pendingFlag:null,flags:[],heat:null,
+  show:{ta:true,opt:true,placebo:false,bands:true,heat:true,large:false,profile:true,misses:true,race:true},busy:false};
+let LC=null;
+
+function lvColor(layer,typ){
+  if(layer==='PLACEBO')return '#6f7d83';
+  if(layer==='OPT')return /^FLIP/.test(typ)?C.pink:C.violet;
+  if(/^PD/.test(typ))return '#f2d39b';
+  if(/^ON/.test(typ))return '#e6e6e6';
+  if(/^OR/.test(typ))return '#9fe3d0';
+  return '#8fa3ad'}
+function trackName(tr,pt){const typ=pt?pt[5]:tr.label;
+  const m=/\('(?:RND|STRIKE)', ([0-9.]+)\)/.exec(tr.ident);
+  return (tr.layer==='PLACEBO'?'placebo ':'')+typ.replace('PLACEBO_','')+(m?' '+(+m[1]):'')}
+function layerOn(layer){return layer==='PLACEBO'?S.show.placebo:layer==='OPT'?S.show.opt:S.show.ta}
+function nBars(){return S.R?S.R.bars.length:0}
+function ratioAt(i){const r=S.R.ratio[i];if(r!=null)return r;for(let j=i;j>=0;j--)if(S.R.ratio[j]!=null)return S.R.ratio[j];return S.R.ratio.find(x=>x!=null)}
+function bAt(i){const a=S.R.atr_es[i];return a==null?null:S.R.k*a}
+
+// ------------------------------------------------------------------ chart + drawing layer
+class Layer{
+  constructor(){this.req=null;this.chart=null;this.series=null;
+    this.views=[{zOrder:()=> 'bottom',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(sc=>this.back(sc.context,sc.mediaSize))})},
+                {zOrder:()=> 'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(sc=>this.front(sc.context,sc.mediaSize))})}]}
+  attached(p){this.chart=p.chart;this.series=p.series;this.req=p.requestUpdate}
+  detached(){this.req=null}
+  update(){if(this.req)this.req()}
+  updateAllViews(){}
+  paneViews(){return this.views}
+  x(i){return this.chart.timeScale().logicalToCoordinate(i)}
+  y(p){return this.series.priceToCoordinate(p)}
+  sp(){return this.chart.timeScale().options().barSpacing}
+  back(g,sz){const R=S.R;if(!R)return;const sp=this.sp(),cur=S.cur;
+    if(S.show.heat&&S.heat){const H=S.heat,x0=this.x(0),yT=this.y(H.pmax+H.tick/2),yB=this.y(H.pmin-H.tick/2);
+      if(x0!=null&&yT!=null&&yB!=null){g.imageSmoothingEnabled=false;
+        g.drawImage(S.show.large?H.cvLarge:H.cv,0,0,cur+1,H.h,x0-sp/2,yT,(cur+1)*sp,yB-yT)}}
+    if(!S.show.bands)return;
+    for(const tr of visibleTracks()){const col=lvColor(tr.layer,tr.label);g.fillStyle=col;g.globalAlpha=tr.layer==='PLACEBO'?.05:.085;
+      let run=[];const flush=()=>{if(run.length){g.beginPath();
+        run.forEach((p,j)=>{const x=this.x(p[0]),b=bAt(p[0]);const y=this.y(p[1]+b);const xa=x-sp/2;if(j===0)g.moveTo(xa,y);else g.lineTo(xa,y);g.lineTo(xa+sp,y)});
+        for(let j=run.length-1;j>=0;j--){const p=run[j],x=this.x(p[0]),b=bAt(p[0]);const y=this.y(p[1]-b);g.lineTo(x+sp/2,y);g.lineTo(x-sp/2,y)}
+        g.closePath();g.fill()}run=[]};
+      let prev=-2;for(const p of tr.pts){if(p[0]>cur)break;if(p[0]!==prev+1)flush();if(bAt(p[0])!=null)run.push(p);prev=p[0]}flush()}
+    g.globalAlpha=1}
+  front(g,sz){const R=S.R;if(!R)return;const sp=this.sp(),cur=S.cur;
+    // level lines: one horizontal step per bar, styled by arming state
+    for(const tr of visibleTracks()){const col=lvColor(tr.layer,tr.label);g.strokeStyle=col;
+      let style=null,prev=-2,open=false;
+      const setStyle=st=>{if(open)g.stroke();open=false;style=st;g.beginPath();
+        if(st===1){g.setLineDash(tr.layer==='PLACEBO'?[6,4]:[]);g.lineWidth=1.6;g.globalAlpha=1}
+        else if(st===0){g.setLineDash([4,3]);g.lineWidth=1;g.globalAlpha=.6}
+        else{g.setLineDash([1,3]);g.lineWidth=1;g.globalAlpha=.4}};
+      for(const p of tr.pts){if(p[0]>cur)break;const st=p[2];const x=this.x(p[0]),y=this.y(p[1]);if(x==null||y==null){prev=p[0];continue}
+        if(st!==style||p[0]!==prev+1)setStyle(st);
+        if(!open){g.moveTo(x-sp/2,y);open=true}else g.lineTo(x-sp/2,y);
+        g.lineTo(x+sp/2,y);prev=p[0]}
+      if(open)g.stroke();g.setLineDash([]);g.globalAlpha=1;g.lineWidth=1}
+    // outcome race for touches still running at the play head, and for the selected touch
+    if(S.show.race)for(const ev of R.events){if(ev.i>cur)break;if(!evOn(ev))continue;
+      const selected=S.sel&&S.sel.key===ev.key,running=ev.res_i>=cur;if(!selected&&!running)continue;
+      const end=Math.min(ev.res_i,cur),x0=this.x(ev.i)+sp/2,x1=this.x(end)+sp/2,dir=ev.s>0?-1:1;
+      [[ev.L+dir*ev.D,C.green,'hold'],[ev.L-dir*ev.D,C.red,'break']].forEach(([p,col,lab])=>{const y=this.y(p);if(y==null)return;
+        g.strokeStyle=col;g.setLineDash([5,3]);g.globalAlpha=selected?1:.7;g.beginPath();g.moveTo(x0,y);g.lineTo(Math.max(x1,x0+sp),y);g.stroke();
+        g.setLineDash([]);g.fillStyle=col;g.font='9px ui-monospace,monospace';g.fillText(lab,x0+2,y+(lab==='hold'?-dir*10:dir*10)+3)});
+      g.globalAlpha=1}
+    if(S.sel&&S.sel.i<=cur){const x=this.x(S.sel.i);if(x!=null){g.fillStyle=C.flag;g.globalAlpha=.14;g.fillRect(x-sp/2,0,sp,sz.height);g.globalAlpha=1}}
+    // play head
+    const xp=this.x(cur);if(xp==null)return;const xh=xp+sp/2;
+    g.strokeStyle=C.text;g.globalAlpha=.5;g.beginPath();g.moveTo(xh,0);g.lineTo(xh,sz.height);g.stroke();g.globalAlpha=1;
+    if(S.show.profile)this.profile(g,sz,xh+4);
+    this.labels(g,sz)}
+  profile(g,sz,xs){const col=S.R.book.cols[S.cur];if(!col)return;const maxW=Math.min(140,sz.width-xs-96);if(maxW<24)return;
+    const [bb,ba,bids,asks]=col,tick=S.R.book.tick,scale=Math.max(S.R.book.p995,1);
+    const h=Math.max(1,Math.abs(this.y(bb)-this.y(bb+tick))-.3);const tops=[];
+    const draw=(arr,ref,sign,rgb)=>{arr.forEach((sz0,j)=>{if(!sz0)return;const p=ref+sign*j*tick,y=this.y(p);if(y==null||y<0||y>sz.height)return;
+      const w=Math.min(1,sz0/scale)*maxW;g.fillStyle='rgba('+rgb+','+(sz0>=S.R.book.p90?.95:.55)+')';g.fillRect(xs,y-h/2,Math.max(1,w),h);
+      tops.push({sz:sz0,y:y,rgb:rgb,p:p})})};
+    draw(bids,bb,-1,'70,150,255');draw(asks,ba,1,'255,128,64');
+    g.font='9px ui-monospace,monospace';tops.sort((a,b)=>b.sz-a.sz);let used=[];
+    tops.slice(0,8).forEach(t=>{if(used.some(u=>Math.abs(u-t.y)<10))return;used.push(t.y);
+      const w=Math.min(1,t.sz/scale)*maxW;g.fillStyle='rgb('+t.rgb+')';g.fillText(String(t.sz),xs+w+3,t.y+3)});
+    g.fillStyle=C.muted;g.fillText('book at bar close',xs,12)}
+  labels(g,sz){const R=S.R,cur=S.cur,out=[];
+    for(const tr of visibleTracks()){const k=tr.byI[cur];if(k<0)continue;const p=tr.pts[k],y=this.y(p[1]);if(y==null||y<-5||y>sz.height+5)continue;
+      const named=/\('(?:RND|STRIKE)'/.test(tr.ident);
+      out.push({y:y,txt:trackName(tr,p)+(named?'':' $'+num(p[1]/ratioAt(cur),2)),col:lvColor(tr.layer,p[5]),dim:p[2]!==1})}
+    out.sort((a,b)=>a.y-b.y);g.font='10px ui-monospace,monospace';let last=-1e9;
+    out.forEach(l=>{const ly=Math.max(l.y+3,last+11);last=ly;const w=g.measureText(l.txt).width,lx=sz.width-w-4;
+      g.fillStyle=C.bg;g.globalAlpha=.8;g.fillRect(lx-2,ly-9,w+4,11);g.globalAlpha=l.dim?.6:1;g.fillStyle=l.col;g.fillText(l.txt,lx,ly);g.globalAlpha=1})}
+}
+function visibleTracks(){if(!S.R)return [];const out=[];for(const set of ['REAL','PLACEBO'])for(const tr of S.R.tracks[set])if(layerOn(tr.layer))out.push(tr);return out}
+function evOn(ev){return ev.set==='REAL'||S.show.placebo}
+
+function ensureLC(){if(LC)return LC;const L=window.LightweightCharts;if(!L)return null;
+  const chart=L.createChart($('chart'),{autoSize:true,
+    layout:{background:{type:'solid',color:C.bg},textColor:C.muted,fontFamily:'ui-monospace,monospace',fontSize:10,panes:{separatorColor:C.line,enableResize:true}},
+    grid:{vertLines:{color:'rgba(38,50,56,.35)'},horzLines:{color:'rgba(38,50,56,.35)'}},
+    rightPriceScale:{borderColor:C.line,minimumWidth:70},
+    timeScale:{borderColor:C.line,timeVisible:true,secondsVisible:false,tickMarkFormatter:t=>hm(t)},
+    localization:{timeFormatter:t=>hm(t)+' ET',priceFormatter:v=>num(v,2)},
+    crosshair:{mode:L.CrosshairMode.Normal}});
+  const candles=chart.addSeries(L.CandlestickSeries,{upColor:C.green,downColor:C.red,borderVisible:false,wickUpColor:C.green,wickDownColor:C.red,
+    priceLineVisible:false,lastValueVisible:false});
+  const f01=()=>({priceRange:{minValue:0,maxValue:1}});
+  const line=(color,pane,dash,extra)=>chart.addSeries(L.LineSeries,Object.assign({color:color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,
+    crosshairMarkerVisible:false,lineStyle:dash?L.LineStyle.Dashed:L.LineStyle.Solid},extra||{}),pane);
+  const ctx={er:line(C.text,1,false,{autoscaleInfoProvider:f01}),erCut:line(C.yellow,1,true,{autoscaleInfoProvider:f01}),
+    ag:line(C.blue,1,false,{autoscaleInfoProvider:f01}),agCut:line(C.blue,1,true,{autoscaleInfoProvider:f01}),
+    vixy:line(C.orange,2,false,{priceFormat:{type:'custom',formatter:v=>(v>=0?'+':'')+v.toFixed(2)+'%'}})};
+  // relative sizes (setHeight before the first layout leaves the lower panes a few pixels tall)
+  const ps=chart.panes();ps[0].setStretchFactor(6);ps[1].setStretchFactor(1.4);ps[2].setStretchFactor(1);
+  const layer=new Layer();candles.attachPrimitive(layer);
+  LC={L:L,chart:chart,candles:candles,ctx:ctx,layer:layer,markers:L.createSeriesMarkers(candles,[])};
+  chart.subscribeCrosshairMove(showTip);
+  chart.subscribeClick(onChartClick);
+  $('chart').addEventListener('mouseleave',()=>{$('tip').hidden=true});
+  return LC}
+
+// ------------------------------------------------------------------ heatmap image
+function buildHeat(R){const B=R.book;if(!isFinite(B.pmin)||!isFinite(B.pmax))return null;
+  const n=R.bars.length,h=Math.round((B.pmax-B.pmin)/B.tick)+1;
+  const mk=(floor)=>{const cv=document.createElement('canvas');cv.width=n;cv.height=h;const g=cv.getContext('2d'),img=g.createImageData(n,h),d=img.data;
+    const lo=Math.log1p(B.p50),hi=Math.log1p(Math.max(B.p995,B.p50+1));
+    B.cols.forEach((col,i)=>{if(!col)return;const [bb,ba,bids,asks]=col;
+      const put=(arr,ref,sign,rgb)=>arr.forEach((s,j)=>{if(!s||s<floor)return;const p=ref+sign*j*B.tick,row=Math.round((B.pmax-p)/B.tick);if(row<0||row>=h)return;
+        const v=Math.max(0,Math.min(1,(Math.log1p(s)-lo)/(hi-lo)));if(v<=0)return;const w=Math.max(0,v-.8)/.2*.6,o=(row*n+i)*4;
+        d[o]=rgb[0]+(255-rgb[0])*w;d[o+1]=rgb[1]+(255-rgb[1])*w;d[o+2]=rgb[2]+(255-rgb[2])*w;d[o+3]=Math.round(255*(.03+.72*Math.pow(v,2.2)))});
+      put(bids,bb,-1,[70,150,255]);put(asks,ba,1,[255,128,64])});
+    g.putImageData(img,0,0);return cv};
+  return {cv:mk(0),cvLarge:mk(B.p90),pmin:B.pmin,pmax:B.pmax,h:h,tick:B.tick}}
+
+// ------------------------------------------------------------------ rendering per play-head position
+function syncSeries(){const R=S.R,cur=S.cur,n=nBars(),cd=new Array(n);
+  for(let i=0;i<n;i++){const b=R.bars[i];cd[i]=i<=cur?{time:b.t,open:b.o,high:b.h,low:b.l,close:b.c}:{time:b.t}}
+  LC.candles.setData(cd);
+  const ln=(arr,scale)=>R.bars.map((b,i)=>i<=cur&&arr[i]!=null?{time:b.t,value:arr[i]*(scale||1)}:{time:b.t});
+  const X=R.context;LC.ctx.er.setData(ln(X.er));LC.ctx.erCut.setData(ln(X.er_cut));LC.ctx.ag.setData(ln(X.agree));LC.ctx.agCut.setData(ln(X.agree_cut));
+  LC.ctx.vixy.setData(ln(X.vixy_ret,100))}
+function syncMarkers(){const R=S.R,cur=S.cur,m=[];
+  for(const ev of R.events){if(ev.i>cur)break;if(!evOn(ev))continue;const done=ev.res_i<=cur,real=ev.set==='REAL';
+    const col=!done?C.muted:ev.outcome==='HOLD'?C.green:ev.outcome==='BREAK'?C.red:'#7f8c90';
+    const code=real?(ev.mu_ta>0?'T':'')+(ev.mu_opt>0?'O':'')+(ev.wall?'W':''):'P';
+    m.push({time:R.bars[ev.i].t,position:ev.s>0?'aboveBar':'belowBar',shape:real?(ev.s>0?'arrowDown':'arrowUp'):'square',color:col,text:code,size:real?1.1:.8})}
+  if(S.show.misses)for(const ms of R.misses){if(ms.i>cur||(ms.set==='PLACEBO'&&!S.show.placebo)||!layerOn(ms.layer))continue;
+    m.push({time:R.bars[ms.i].t,position:ms.side>0?'aboveBar':ms.side<0?'belowBar':'inBar',shape:'circle',color:ms.reason==='gap'?'#c9a24a':'#6d6a55',size:.45})}
+  for(const f of S.flags){if(f.t==null)continue;const i=S.tIndex.get(f.t);if(i==null||i>cur)continue;
+    m.push(f.price_es!=null?{time:f.t,position:'atPriceMiddle',price:f.price_es,shape:'square',color:C.flag,text:'F',size:.9}:{time:f.t,position:'inBar',shape:'square',color:C.flag,text:'F'})}
+  m.sort((a,b)=>a.time-b.time);LC.markers.setMarkers(m)}
+function render(full){if(!S.R||!LC)return;syncSeries();syncMarkers();
+  if($('follow').checked)followView();
+  LC.layer.update();renderClock();renderContext();renderNear();renderEvents();renderMisses();renderDetail()}
+function followView(){const ts=LC.chart.timeScale(),r=ts.getVisibleLogicalRange();const w=r?Math.max(40,r.to-r.from):150;
+  const from=Math.max(-3,S.cur-w*.72);ts.setVisibleLogicalRange({from:from,to:from+w})}
+function renderClock(){const R=S.R,b=R.bars[S.cur];$('clock').textContent=hm(b.t)+'–'+hm(b.end)+' ET · bar '+(S.cur+1)+'/'+nBars();$('slider').value=S.cur}
+
+function renderContext(){const R=S.R,i=S.cur,X=R.context,D=R.daily,b=R.bars[i],r=ratioAt(i),atr=R.atr_es[i],bb=bAt(i);
+  const er=X.er[i],ec=X.er_cut[i],ag=X.agree[i],ac=X.agree_cut[i],chop=er!=null&&ec!=null?er<ec:null;
+  const rows=[
+    ['ES close',num(b.c,2)+' <span class=muted>('+esc(R.contract)+')</span>'],
+    ['SPY close',num(X.spy[i],2)+' <span class=muted>ES/SPY '+num(r,3)+'</span>'],
+    ['ATR',num(D.spy_atr14,2)+' SPY = '+num(atr,1)+' ES pts'],
+    ['band b ('+R.k.toFixed(2)+'×ATR)','±'+num(bb,2)+' ES ≈ ±$'+num(bb/r,2)+' SPY'],
+    ['arm / race','arm at '+num(2.5*bb,1)+' pts · finish lines ±'+num(R.rules.D_mult*atr,1)+' pts'],
+    ['trend vs chop',chop==null?'—':'<span class="pill '+(chop?'chop':'trend')+'">'+(chop?'choppy':'trending')+'</span> ER '+num(er,2)+' vs usual '+num(ec,2)],
+    ['ETF agreement',ag==null?'—':Math.round(ag*X.n_etfs)+'/'+X.n_etfs+' with SPY ('+pct(ag,0)+' vs usual '+pct(ac,0)+')'],
+    ['VIXY since 09:30','<span class='+((X.vixy_ret[i]||0)>0?'neg':'pos')+'>'+sgnPct(X.vixy_ret[i])+'</span>'],
+    ['VIX prior close',num(D.vix_prior_close,2)+' <span class=muted>('+pct(D.vix_pct,0)+' of last year)</span>'],
+    ['regime votes',D.regime_votes==null?'—':num(D.regime_votes,0)+' of '+D.n_votes+' risk-off <span class=muted>(daily)</span>']];
+  $('ctx').innerHTML=rows.map(([k,v])=>'<span class=k>'+k+'</span><span>'+v+'</span>').join('');
+  $('etfs').innerHTML=Object.entries(X.rets).map(([s,a])=>{const v=a[i];return '<span class=etf><b>'+s+'</b><span class='+(v==null?'':(v>=0)!==(s==='VIXY')?'pos':'neg')+'>'+sgnPct(v,2)+'</span></span>'}).join('')}
+
+function renderNear(){const R=S.R,i=S.cur,c=R.bars[i].c,r=ratioAt(i),bb=bAt(i),rows=[];
+  for(const set of ['REAL','PLACEBO'])for(const tr of R.tracks[set]){if(!layerOn(tr.layer))continue;const k=tr.byI[i];if(k<0)continue;const p=tr.pts[k];
+    const st=p[2]===-1?'outside window':p[2]===1?(p[3]>0?'armed ↑':'armed ↓'):(p[4]>=3?'done':'not armed');
+    rows.push({d:Math.abs(p[1]-c),html:'<tr><td style="color:'+lvColor(tr.layer,p[5])+'">'+esc(trackName(tr,p))+'</td><td class=num>'+num(p[1],2)+'</td><td class=num>'+num(p[1]/r,2)+
+      '</td><td class=num>'+num((p[1]-c)/bb,1)+'</td><td class=muted>'+st+(p[4]?' '+p[4]+'/3':'')+'</td></tr>'})}
+  rows.sort((a,b)=>a.d-b.d);$('near').innerHTML=rows.slice(0,12).map(x=>x.html).join('')||'<tr><td class=muted colspan=5>no levels</td></tr>'}
+
+function evLevel(ev){const m=/\('(?:RND|STRIKE)', ([0-9.]+)\)/.exec(ev.ident);return (ev.set==='PLACEBO'?'placebo ':'')+ev.layer.replace('PLACEBO','')+' '+ev.type.replace('PLACEBO_','')+(m?' '+(+m[1]):'')}
+function layerPills(ev){if(ev.set==='PLACEBO')return '<span class=pill>placebo</span>';
+  return (ev.mu_ta>0?'<span class="pill ta">TA '+num(ev.mu_ta,2)+'</span>':'')+(ev.mu_opt>0?'<span class="pill opt">OPT '+num(ev.mu_opt,2)+'</span>':'')+(ev.mu_book>0?'<span class="pill book">BOOK '+num(ev.mu_book,2)+'</span>':'')}
+function outcomePill(ev){if(ev.res_i>S.cur)return '<span class="pill pending">running…</span>';
+  return '<span class="pill '+ev.outcome+'">'+ev.outcome+'</span><span class=muted>'+hm(S.R.bars[ev.res_i].end)+'</span>'}
+function renderEvents(){const R=S.R,cur=S.cur,showP=$('plcRows').checked;let n=0,rows=[];
+  for(const ev of R.events){if(ev.i>cur)break;if(ev.set==='PLACEBO'&&!showP)continue;if(ev.set==='REAL')n++;
+    const done=ev.res_i<=cur;
+    rows.push('<tr data-key="'+esc(ev.key)+'"'+(S.sel&&S.sel.key===ev.key?' class=sel':'')+'><td>'+hm(R.bars[ev.i].t)+'</td><td>'+(ev.s>0?'below ↑':'above ↓')+
+      '</td><td style="color:'+lvColor(ev.layer,ev.type)+'">'+esc(evLevel(ev))+' <span class=muted>'+num(ev.L,2)+'</span></td><td class=muted>'+esc((ev.members||'').replace(/\|/g,', '))+
+      '</td><td>'+layerPills(ev)+'</td><td class=num>'+num(ev.S,2)+'</td><td>'+(ev.wall?'<b class=pos>yes</b>':'<span class=muted>no</span>')+
+      '</td><td><span class="pill '+(ev.chop?'chop':'trend')+'">'+(ev.chop?'chop':'trend')+'</span></td><td>'+outcomePill(ev)+
+      '</td><td class=num>'+pct(ev.p_rw,0)+'</td><td class=num>'+(done&&ev.excess!=null?(ev.excess>=0?'+':'')+num(ev.excess*100,0)+' pp':'—')+'</td></tr>')}
+  $('evRows').innerHTML=rows.reverse().join('')||'<tr><td class=muted colspan=11>no counted touches yet</td></tr>';
+  const tot=R.events.filter(e=>e.set==='REAL').length;$('evCount').textContent=n+' so far of '+tot+' today'}
+function renderMisses(){const R=S.R,cur=S.cur,rows=[];
+  for(const m of R.misses){if(m.i>cur||!layerOn(m.layer)||(m.set==='PLACEBO'&&!S.show.placebo))continue;
+    rows.push('<tr data-i="'+m.i+'"><td>'+hm(R.bars[m.i].t)+'</td><td style="color:'+lvColor(m.layer,m.type)+'">'+esc(trackName({ident:m.ident,layer:m.layer,label:m.type}))+
+      '</td><td class=num>'+num(m.L,2)+'</td><td class=muted>'+esc(MISS[m.reason]||m.reason)+'</td></tr>')}
+  $('missRows').innerHTML=rows.reverse().join('')||'<tr><td class=muted colspan=4>none yet</td></tr>'}
+
+// every real level whose band holds this touch's level at the touch bar, with its fuzzy score; "touched" ones also
+// had their own armed touch on this bar (the study's members), the others add to the TA/options score without one
+function inBand(ev){const R=S.R,out=[],mem=new Set((ev.members||'').split('|').filter(Boolean));
+  for(const tr of R.tracks.REAL){if(ev.set==='REAL'&&tr.ident===ev.ident)continue;const k=tr.byI[ev.i];if(k<0)continue;const p=tr.pts[k],d=Math.abs(p[1]-ev.L);
+    if(d<=ev.b)out.push(esc(trackName(tr,p))+' at '+num(p[1],2)+' (μ '+num(1-d/ev.b,2)+(mem.has(tr.layer+':'+p[5])?', also touched':', not its own touch')+')')}
+  return out.length?'Other levels inside the band: '+out.join('; ')+'.':'No other level inside the band.'}
+function renderDetail(){const ev=S.sel,R=S.R;if(!ev||!R){$('detail').innerHTML='<span class=muted>Click a counted touch (table or ▼▲ on the chart).</span>';return}
+  if(ev.i>S.cur){$('detail').innerHTML='<span class=muted>The selected touch is after the play head. Play forward to see it.</span>';return}
+  const b=R.bars[ev.i],r=ev.ratio,side=ev.s>0?'below':'above',ext=ev.s>0?b.h:b.l,done=ev.res_i<=S.cur,dir=ev.s>0?-1:1;
+  const zh=ev.zone_hist.map(z=>'<tr><td>'+(z.lag?'−'+z.lag+' min':'touch bar close')+'</td><td class=num>'+num(z.Z,0)+'</td><td class=num>'+num(z.P,2)+
+    '</td><td class=num>'+num(z.med,0)+'</td><td class=num>'+pct(z.pct,0)+'</td><td>'+(z.pct==null?'—':z.lag?(z.pct>=.75?'<span class=pos>≥75%</span>':'<span class=neg>&lt;75%</span>'):(z.pct>=.9?'<span class=pos>≥90%</span>':'<span class=neg>&lt;90%</span>'))+'</td></tr>').join('');
+  let h='<div class=row><b style="color:'+lvColor(ev.layer,ev.type)+'">'+esc(evLevel(ev))+'</b> at '+num(ev.L,2)+' ES (≈ $'+num(ev.L/r,2)+' SPY) · '+layerPills(ev)+
+    (ev.set==='REAL'?'<span class=sp></span><button data-flag=agree>agree</button> <button data-flag=disagree>disagree…</button>':'')+'</div>';
+  h+='<h4>The touch</h4>Bar '+hm(b.t)+'–'+hm(b.end)+' ET, price coming from '+side+'. The bar\'s '+(ev.s>0?'high':'low')+' '+num(ext,2)+' got within '+num(ev.dist,2)+
+    ' pts of the level; the band is ±'+num(ev.b,2)+' pts, so μ = 1 − '+num(ev.dist,2)+'/'+num(ev.b,2)+' = <b>'+num(ev.mu_anchor,2)+'</b>.'+
+    ' '+inBand(ev)+
+    ' Confluence score S = TA '+num(ev.mu_ta,2)+' + options '+num(ev.mu_opt,2)+' + book '+num(ev.mu_book,2)+' = <b>'+num(ev.S,2)+'</b> ('+ev.layers+' layer'+(ev.layers===1?'':'s')+').';
+  if(ev.set==='REAL'){h+='<h4>The book ('+(ev.s>0?'asks above':'bids below')+', inside the band)</h4>'+
+    'Wall: <b>'+(ev.wall?'yes':'no')+'</b>. Biggest resting order in the band at the bar close: '+num(ev.Z_e,0)+' contracts (the typical level nearby holds '+num(ev.med_e,0)+'). '+
+    'It ranks against the same distance from the best quote earlier today; a wall needs ≥90% now and ≥75% in each of the 5 minutes before '+
+    '(lowest of those: '+pct(ev.pct_min_prior,0)+'). Held through the touch: '+(ev.held?'yes':'no')+' · absorbed: '+(ev.absorbed?'yes':'no')+
+    ' ('+num(ev.aggr_vol_toward,0)+' contracts traded into it on the touch bar).'+
+    '<table class=zh><tr><th>when</th><th class=num>biggest order</th><th class=num>at price</th><th class=num>typical level</th><th class=num>rank today</th><th>rule</th></tr>'+zh+'</table>'+
+    '<div class=muted style="margin-top:4px">For comparison, the registered rule (≥5× the typical level now, ≥3× for 5 minutes) said '+(ev.wall_reg?'yes':'no')+
+    '; the Amendment-1 rule said '+(ev.wall_a1?'yes':'no')+'.</div>'}
+  h+='<h4>Market at the touch</h4>'+(ev.chop?'Choppy':'Trending')+' (ER '+num(ev.er,2)+' vs usual '+num(ev.er_cut,2)+') · ETF agreement '+pct(ev.agree,0)+' vs usual '+pct(ev.agree_cut,0)+
+    ' · VIXY '+sgnPct(ev.vixy_ret)+' since 09:30 · VIX prior close at the '+pct(ev.vix_pct,0)+' point of its year · regime votes '+num(ev.regime_votes,0)+'.';
+  h+='<h4>Outcome race</h4>Starts at the touch bar close '+num(ev.m0,2)+'. Hold line '+num(ev.L+dir*ev.D,2)+', break line '+num(ev.L-dir*ev.D,2)+' (±'+num(ev.D,2)+' pts), next 30 bars. ';
+  h+=done?'Result: <span class="pill '+ev.outcome+'">'+ev.outcome+'</span> on the bar closing '+hm(R.bars[ev.res_i].end)+' ET.':'<span class=muted>Still running at the play head; keep playing to see it settle.</span>';
+  h+=' A random walk from that start would hold '+pct(ev.p_rw,0)+' of the time'+(done&&ev.excess!=null?', so this touch\'s excess is '+(ev.excess>=0?'+':'')+num(ev.excess*100,0)+' pp.':'.');
+  if(ev.raced!==ev.outcome)h+='<div class=warnc>Re-race here gave '+ev.raced+', the frozen file says '+ev.outcome+'.</div>';
+  $('detail').innerHTML=h;
+  $('detail').querySelectorAll('button[data-flag]').forEach(bt=>bt.onclick=()=>openFlag({t:R.bars[ev.i].t,price:ev.L,event:ev.key,kind:bt.dataset.flag}))}
+
+// ------------------------------------------------------------------ tooltip
+function showTip(p){const tip=$('tip');if(!S.R||!p||!p.point||p.logical==null){tip.hidden=true;return}
+  const i=Math.round(p.logical);if(i<0||i>=nBars()){tip.hidden=true;return}
+  const R=S.R,b=R.bars[i];let h='';
+  if(i>S.cur){h='<span class=muted>'+hm(b.t)+' ET · not revealed yet</span>'}
+  else if(p.paneIndex>0){const X=R.context;h=hm(b.t)+' ET · ER '+num(X.er[i],2)+' (usual '+num(X.er_cut[i],2)+') · agreement '+pct(X.agree[i],0)+' (usual '+pct(X.agree_cut[i],0)+') · VIXY '+sgnPct(X.vixy_ret[i])}
+  else{const price=LC.candles.coordinateToPrice(p.point.y),r=ratioAt(i),bb=bAt(i);
+    h='<b>'+hm(b.t)+'–'+hm(b.end)+' ET</b> · O '+num(b.o)+' H '+num(b.h)+' L '+num(b.l)+' C '+num(b.c)+' · vol '+b.v.toLocaleString()+
+      '<br>SPY close '+num(R.context.spy[i])+' · cursor '+num(price)+' ES ≈ $'+num(price/r)+' SPY';
+    const col=R.book.cols[i];
+    if(col&&price!=null){const [bbid,bask,bids,asks]=col,t=R.book.tick;let sz=null,side='';
+      if(price>=bask-t/2){const j=Math.round((price-bask)/t);sz=asks[j]||0;side='asks'}else if(price<=bbid+t/2){const j=Math.round((bbid-price)/t);sz=bids[j]||0;side='bids'}
+      if(side){let mx=0,at=null;const arr=side==='asks'?asks:bids,ref=side==='asks'?bask:bbid,sg=side==='asks'?1:-1;
+        arr.forEach((s,j)=>{const pp=ref+sg*j*t;if(Math.abs(pp-price)<=bb&&s>mx){mx=s;at=pp}});
+        h+='<br>book at bar close: <b>'+sz+'</b> '+side+' at '+num(Math.round(price/t)*t)+' · biggest within ±b: '+mx+(at!=null?' at '+num(at):'')+' <span class=muted>(typical level '+num(R.book.p50,0)+', top 10% ≥ '+num(R.book.p90,0)+')</span>'}
+      else h+='<br><span class=muted>inside the spread</span>'}
+    const near=[];for(const tr of visibleTracks()){const k=tr.byI[i];if(k<0)continue;const pt=tr.pts[k],d=Math.abs(pt[1]-price);
+      if(d<=bb)near.push(esc(trackName(tr,pt))+' μ '+num(1-d/bb,2))}
+    if(near.length)h+='<br>levels within the band of the cursor: '+near.join(' · ')}
+  tip.innerHTML=h;tip.hidden=false;const W=$('chart').clientWidth;
+  tip.style.left=Math.min(p.point.x+14,W-tip.offsetWidth-4)+'px';tip.style.top=Math.max(4,p.point.y-tip.offsetHeight-12)+'px'}
+
+// ------------------------------------------------------------------ interaction
+function onChartClick(p){if(!S.R||!p||p.logical==null)return;const i=Math.round(p.logical);if(i<0||i>S.cur)return;
+  if(S.flagMode){if(p.paneIndex>0||!p.point)return;const price=LC.candles.coordinateToPrice(p.point.y);
+    setFlagMode(false);openFlag({t:S.R.bars[i].t,price:price,kind:'missed_touch'});return}
+  const ev=S.R.events.find(e=>e.i===i&&evOn(e));if(ev)select(ev)}
+function select(ev){S.sel=ev;render()}
+function setCur(i){if(!S.R)return;S.cur=Math.max(0,Math.min(nBars()-1,i));render()}
+function step(d){if(!S.R)return;if(S.cur+d>=nBars()){stop();return}setCur(S.cur+d)}
+function play(){if(!S.R||S.playing)return;if(S.cur>=nBars()-1)S.cur=0;S.playing=true;$('play').textContent='⏸ Pause';$('play').classList.add('on');
+  S.timer=setInterval(()=>step(1),1000/(+$('speed').value))}
+function stop(){S.playing=false;clearInterval(S.timer);S.timer=null;$('play').textContent='▶ Play';$('play').classList.remove('on')}
+function nextEvent(){if(!S.R)return;const ev=S.R.events.find(e=>e.i>S.cur&&evOn(e));stop();if(ev){S.sel=ev;setCur(ev.i)}else setCur(nBars()-1)}
+function setFlagMode(on){S.flagMode=on;$('flagMode').classList.toggle('on',on);$('chart').classList.toggle('flagging',on);
+  $('chartmsg').hidden=!on&&!!S.R;if(on){$('chartmsg').hidden=false;$('chartmsg').textContent='Flag mode: click the bar and price you want to flag (only revealed bars).'}}
+function openFlag(f){if(document.fullscreenElement)document.exitFullscreen();S.pendingFlag=f;$('flagForm').hidden=false;$('flagKind').value=f.kind||'missed_touch';$('flagNote').value='';$('flagMsg').textContent='';
+  $('flagWhere').innerHTML=hm(f.t)+' ET bar'+(f.price!=null?' · ES '+num(f.price)+' ≈ $'+num(f.price/ratioAt(S.tIndex.get(f.t)))+' SPY':'')+(f.event?' · <span class=muted>'+esc(f.event)+'</span>':'');
+  $('flagForm').scrollIntoView({block:'nearest'});$('flagNote').focus()}
+async function saveFlag(){const f=S.pendingFlag;if(!f||!S.R)return;
+  const body={day:S.R.day,k:S.R.k,kind:$('flagKind').value,note:$('flagNote').value,t:f.t,price:f.price,event:f.event||null};
+  try{const r=await fetch('api/flag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();
+    if(!r.ok)throw new Error(j.error||r.status);S.flags.push(j.flag);$('flagForm').hidden=true;S.pendingFlag=null;renderFlags();syncMarkers()}
+  catch(e){$('flagMsg').textContent='not saved: '+e.message}}
+function renderFlags(){$('flagRows').innerHTML=S.flags.map(f=>'<tr><td>'+(f.time_et||'—')+'</td><td class=num>'+num(f.price_es)+'</td><td>'+esc(KIND[f.kind]||f.kind)+
+  '</td><td style="white-space:normal">'+esc(f.note)+'</td><td class=muted>'+esc((f.recorded_at||'').slice(0,16).replace('T',' '))+'</td></tr>').join('')||'<tr><td class=muted colspan=5>no flags for this day yet</td></tr>'}
+
+// ------------------------------------------------------------------ loading
+async function loadDays(){const r=await fetch('api/days');const j=await r.json();S.days=j.days||[];$('studyName').textContent=j.study||'';fillDays()}
+function fillDays(){const only=$('onlyTriple').checked,cur=$('day').value;
+  $('day').innerHTML=S.days.filter(d=>d.available&&(!only||d.triple>0)).map(d=>'<option value="'+d.day+'">'+d.day+' '+d.weekday+' · '+d.events+' touches · '+
+    d.triple+' triple · '+d.walls+' walls · VIX '+(d.vix_pct==null?'—':Math.round(d.vix_pct*100)+'th pct')+'</option>').join('');
+  if(cur&&[...$('day').options].some(o=>o.value===cur))$('day').value=cur}
+async function loadSession(){const day=$('day').value,k=$('k').value;if(!day||S.busy)return;stop();S.busy=true;$('load').disabled=true;
+  const t0=Date.now(),tick=setInterval(()=>{$('status').textContent='Loading '+day+'… '+Math.round((Date.now()-t0)/1000)+' s (rebuilding levels, touches and the parity check; the first load also reads 160 calibration days)'},250);
+  try{const [r,fr]=await Promise.all([fetch('api/session?day='+day+'&k='+k),fetch('api/flags?day='+day)]);const R=await r.json();if(!r.ok)throw new Error(R.error||r.status);
+    const F=await fr.json();prepare(R);S.R=R;S.flags=F.flags||[];S.cur=0;S.sel=null;S.heat=buildHeat(R);
+    ensureLC();$('chartmsg').hidden=true;$('slider').max=nBars()-1;
+    LC.chart.timeScale().setVisibleLogicalRange({from:-3,to:150});render(true);renderFlags();showParity(R);
+    const real=R.events.filter(e=>e.set==='REAL');history.replaceState(null,'','#day='+day+'&k='+k);
+    $('status').textContent='Loaded '+day+' ('+R.contract+') · '+nBars()+' bars · '+real.length+' counted touches · press ▶ Play or space'}
+  catch(e){$('status').textContent='Load failed: '+e.message}
+  finally{clearInterval(tick);S.busy=false;$('load').disabled=false}}
+function prepare(R){const n=R.bars.length;S.tIndex=new Map(R.bars.map((b,i)=>[b.t,i]));
+  for(const set of ['REAL','PLACEBO'])for(const tr of R.tracks[set]){tr.byI=new Int32Array(n).fill(-1);tr.pts.forEach((p,k)=>{tr.byI[p[0]]=k})}
+  R.events.sort((a,b)=>a.i-b.i||(a.set===b.set?0:a.set==='REAL'?-1:1))}
+function showParity(R){const P=R.parity,el=$('parity');el.hidden=false;el.classList.toggle('ok',!!P.ok);
+  el.innerHTML=P.ok?'Parity check passed: re-running the touch loop here reproduces all '+P.REAL.frozen+' counted touches and '+P.PLACEBO.frozen+
+    ' placebo touches in the frozen study output for this day, and re-racing gives the same '+P.outcomes_checked+' outcomes.'
+    :'Parity check FAILED for this day: real traced '+P.REAL.traced+' vs frozen '+P.REAL.frozen+', placebo '+P.PLACEBO.traced+' vs '+P.PLACEBO.frozen+
+     ', outcome mismatches '+P.outcome_mismatches+'. What you see may differ from what the test counted.'}
+
+// ------------------------------------------------------------------ wiring
+$('load').onclick=loadSession;
+$('onlyTriple').onchange=fillDays;
+$('k').onchange=()=>{if(S.R)loadSession()};
+$('play').onclick=()=>S.playing?stop():play();
+$('back').onclick=()=>{stop();step(-1)};
+$('fwd').onclick=()=>{stop();step(1)};
+$('toStart').onclick=()=>{stop();setCur(0)};
+$('nextEv').onclick=nextEvent;
+$('speed').onchange=()=>{if(S.playing){stop();play()}};
+$('slider').oninput=e=>{stop();setCur(+e.target.value)};
+$('plcRows').onchange=()=>render();
+document.querySelectorAll('input[data-t]').forEach(cb=>cb.onchange=()=>{S.show[cb.dataset.t]=cb.checked;render()});
+$('evRows').onclick=e=>{const tr=e.target.closest('tr[data-key]');if(!tr)return;const ev=S.R.events.find(x=>x.key===tr.dataset.key);if(ev)select(ev)};
+$('missRows').onclick=e=>{const tr=e.target.closest('tr[data-i]');if(!tr||!S.R)return;const i=+tr.dataset.i,ts=LC.chart.timeScale(),r=ts.getVisibleLogicalRange(),w=r?r.to-r.from:150;
+  $('follow').checked=false;ts.setVisibleLogicalRange({from:i-w/2,to:i+w/2})};
+$('flagMode').onclick=()=>setFlagMode(!S.flagMode);
+$('sidePanel').onchange=e=>$('mainGrid').classList.toggle('noside',!e.target.checked);
+$('fullBtn').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else $('mainGrid').requestFullscreen().catch(()=>{})};
+document.addEventListener('fullscreenchange',()=>{$('fullBtn').textContent=document.fullscreenElement?'⛶ exit full screen':'⛶ full screen'});
+$('flagSave').onclick=saveFlag;
+$('flagCancel').onclick=()=>{$('flagForm').hidden=true;S.pendingFlag=null};
+document.addEventListener('keydown',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)&&e.target.type!=='checkbox'&&e.target.type!=='range')return;
+  if(e.code==='Space'){e.preventDefault();S.playing?stop():play()}
+  else if(e.key==='ArrowRight'){stop();step(1)}else if(e.key==='ArrowLeft'){stop();step(-1)}
+  else if(e.key==='n'){nextEvent()}else if(e.key==='f'){setFlagMode(!S.flagMode)}});
+document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()));
+// link parameters: #day=2026-09-14&k=0.1&at=11:15 opens that day at that bar
+async function fromHash(){const h=new URLSearchParams(location.hash.slice(1));if(h.get('k'))$('k').value=h.get('k');
+  const day=h.get('day');if(!day)return;if(![...$('day').options].some(o=>o.value===day)){$('onlyTriple').checked=false;fillDays()}
+  $('day').value=day;await loadSession();const at=h.get('at');
+  if(S.R&&at){const i=S.R.bars.findIndex(b=>hm(b.end)>=at);if(i>=0)setCur(i)}
+  const evt=h.get('ev');if(S.R&&evt){const ev=S.R.events.find(e=>e.set==='REAL'&&hm(S.R.bars[e.i].t)===evt&&e.i<=S.cur);if(ev)select(ev)}}
+loadDays().then(fromHash).catch(e=>{$('status').textContent='Could not list study days: '+e.message});
+</script>
+</body></html>

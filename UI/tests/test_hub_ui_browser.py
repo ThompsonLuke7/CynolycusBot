@@ -88,6 +88,13 @@ def screenshot(page, name):
 def test_hub_filters_metrics_and_opt_in_previews(workspace):
     page, base, snapshot, _, errors = workspace
     ready(page, base)
+    assert page.locator("#trading-nav .nav-label").all_text_contents() == [
+        d["name"] for d in snapshot["dashboards"]
+        if d["key"] in {"spy", "swing", "htf", "momentum", "dealer", "dealer_ranker", "meta"}
+    ]
+    research_names = page.locator("#research-nav .nav-label").all_text_contents()
+    assert "Library" in research_names
+    assert "HTF Swing" not in research_names
     playwright.expect(page.locator("#equity")).to_have_text("$125,000")
     playwright.expect(page.locator("#upl")).to_have_text("−$245.50")
     assert page.locator("iframe").count() == 0
@@ -101,6 +108,10 @@ def test_hub_filters_metrics_and_opt_in_previews(workspace):
     page.locator("#module-search").fill("does not exist")
     playwright.expect(page.locator("#empty")).to_be_visible()
     page.locator("#reset-filters").click()
+    page.locator("#sidebar-toggle").click()
+    assert page.locator("body").evaluate("el => el.classList.contains('cyno-sidebar-collapsed')")
+    page.reload()
+    assert page.locator("body").evaluate("el => el.classList.contains('cyno-sidebar-collapsed')")
     page.locator("#previews-toggle").check()
     assert page.locator("iframe").count() == len(snapshot["dashboards"])
     page.locator("#previews-toggle").uncheck()

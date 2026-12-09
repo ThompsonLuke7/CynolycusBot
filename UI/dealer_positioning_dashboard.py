@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from core.calendar.us_market_calendar import is_market_holiday
 from strategies.dealer_positioning.config import DealerPositioningConfig
 
 logger = logging.getLogger(__name__)
@@ -221,7 +222,7 @@ class DealerDashboardApp:
     ) -> dict:
         """Fetch a one-off read-only option-chain grid for an arbitrary ticker."""
         from strategies.dealer_positioning.chain import parse_schwab_option_chain, trading_expiration_buckets
-        from strategies.dealer_positioning.levels import compute_gamma_levels
+        from strategies.dealer_positioning.levels import compute_gamma_levels, zero_gamma_level
         from strategies.dealer_positioning.schwab_adapter import SchwabDealerDataClient
 
         clean_symbol = "".join(ch for ch in str(symbol or "").upper().strip() if ch.isalnum() or ch in {".", "-"})
@@ -293,6 +294,7 @@ class DealerDashboardApp:
             magnet_quantile=config.magnet_quantile,
         )
         grid_rows = _ladder_grid_rows(ladder, levels.to_dict())
+        zero_gamma = zero_gamma_level(rows, spot=float(spot), now=now)
         return {
             "symbol": clean_symbol,
             "ref_date_et": ref_date.isoformat(),
@@ -306,6 +308,10 @@ class DealerDashboardApp:
             "available_expirations": list(available_expirations),
             "expirations": list(expirations),
             "levels": levels.to_dict(),
+            # Kept outside "levels": gamma_flip there is what the live modules and archives use.
+            "zero_gamma": zero_gamma,
+            # Also outside "rows", which the snapshot capture writes to disk key for key.
+            "volume_gex_by_strike": _volume_gex_by_strike(rows, float(spot)),
             "rows": grid_rows,
         }
 
@@ -330,6 +336,16 @@ class DealerDashboardApp:
 
     def _publish(self, event: dict) -> None:
         self.broker.publish(event)
+
+
+def _volume_gex_by_strike(rows, spot: float) -> dict[float, float]:
+    """Today's volume x gamma per strike, calls and puts added (no dealer side assumed)."""
+    out: dict[float, float] = {}
+    for row in rows:
+        value = float(row.volume) * float(row.gamma) * 100.0 * spot
+        if math.isfinite(value) and value > 0.0:
+            out[float(row.strike)] = out.get(float(row.strike), 0.0) + value
+    return out
 
 
 def _ladder_grid_rows(ladder, levels: dict[str, Any]) -> list[dict[str, Any]]:
@@ -431,10 +447,8 @@ def _select_expirations_for_scope(
         return tuple(d.isoformat() for d in selected)
 
     if scope == "daily_week":
-        target = _next_weekly_expiration(dates)
-        if target is None:
-            target = dates[0]
-        selected = [d for d in dates if d <= target]
+        week_end = _week_end(dates[0])
+        selected = [d for d in dates if d <= week_end]
         return tuple(d.isoformat() for d in selected)
 
     if scope == "through_month":
@@ -446,12 +460,9 @@ def _select_expirations_for_scope(
     raise ValueError(f"unsupported expiration scope: {scope}")
 
 
-def _next_weekly_expiration(expiration_dates: list[date]) -> date | None:
-    friday_non_monthly = [d for d in expiration_dates if d.weekday() == 4 and not _is_monthly_expiration(d)]
-    if friday_non_monthly:
-        return friday_non_monthly[0]
-    fridays = [d for d in expiration_dates if d.weekday() == 4]
-    return fridays[0] if fridays else None
+def _week_end(value: date) -> date:
+    """Friday of the Monday-Friday week holding ``value`` (an expiration date)."""
+    return value + timedelta(days=4 - value.weekday())
 
 
 def _next_monthly_expiration(expiration_dates: list[date]) -> date | None:
@@ -460,9 +471,11 @@ def _next_monthly_expiration(expiration_dates: list[date]) -> date | None:
 
 
 def _is_monthly_expiration(value: date) -> bool:
-    if value.weekday() != 4:
-        return False
-    return 15 <= value.day <= 21
+    """Third Friday, or the Thursday before it when that Friday is a market holiday."""
+    if value.weekday() == 3:
+        friday = value + timedelta(days=1)
+        return 15 <= friday.day <= 21 and is_market_holiday(friday)
+    return value.weekday() == 4 and 15 <= value.day <= 21
 
 
 def _parse_date(value: Any) -> date | None:

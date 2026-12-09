@@ -28,7 +28,8 @@ import pandas as pd
 
 from core.corporate_actions import recent_corporate_action
 from core.live_state import append_once
-from core.broker_fill_reconciliation import account_label_for_client, register_order_ownership
+from core.broker_fill_reconciliation import (account_label_for_client, current_decision, decision_scope,
+                                             register_order_ownership, rejection_summary)
 from core.symbol_changes import follow_symbol_changes
 from core.order_reconciliation import (observe_order, owned_quantity, number,
     read_evidence, save_evidence, recover_pending_exits, settlement_activity)
@@ -1441,7 +1442,7 @@ def execute_plan(
 
         except Exception as exc:  # noqa: BLE001
             print(f"  FAIL {side} {qty} {sym}: {exc}")
-            disp[str(sym)] = f"submit_failed:{type(exc).__name__}"
+            disp[str(sym)] = f"submit_failed:{rejection_summary(exc)}"
             failed.add(sym)
             if new_managed is not None and exit_context and sym in exit_context:
                 tkr, st = exit_context[sym]
@@ -2294,6 +2295,14 @@ def reconcile_pending_exit(client, *, module, ticker, symbol, state, bar,
     fully_filled = valid and q == requested and q > 0 and px is not None
     terminal = valid and (observation.terminal or fully_filled)
     result = "pending" if (observation.known and valid) else "unresolved"
+    # A whole-share exit cannot sell a fractional remainder (corporate actions leave
+    # e.g. 343.6 shares; the order is 343), and the runners read broker quantities
+    # through int(), so the leftover looked like a vanished position and the exit
+    # stayed "unresolved" forever (HTF ENHA, 2026-11-05..12-04, an ERROR every 5
+    # minutes). A complete fill that leaves under one share is a closed position;
+    # the remainder is recorded on the row and stays at the broker.
+    fractional_dust = (route == "equity" and full_exit and fully_filled
+                       and 0 < remaining < 1)
     row = None
     if terminal and qty > 0:
         row = closed_trade_record(
@@ -2306,10 +2315,17 @@ def reconcile_pending_exit(client, *, module, ticker, symbol, state, bar,
                 "decision_gain", state.get("unrealized_gain")))
         row.update(pending.get("ledger_context") or {})
         row.update(settle_outcome="exit_filled", exit_order_status=observation.status)
+        if fractional_dust:
+            row["fractional_remainder_left"] = round(remaining, 6)
         append_once(Path(root) / module / "closed_trades.jsonl", row, identity=f"{oid}:close")
     if terminal:
         if full_exit and remaining == 0:
             result = "closed"
+        elif fractional_dust:
+            result = "closed"
+            pending["fractional_remainder_left"] = round(remaining, 6)
+            logger.warning("%s %s exit %s filled %s of %s; closing with a %.6f-share fractional "
+                           "remainder left at the broker", module, symbol, oid, q, position_qty, remaining)
         elif held_qty is not None and held_qty <= 0 and remaining > 0:
             result = "unresolved"  # disappearance requires activity evidence
         else:
@@ -2533,6 +2549,9 @@ def defer_exits_if_opg_unavailable(module, bar, plan, limits, *, now=None,
                 # pattern-matching the reason string would be guesswork. A governed
                 # submitter needs it to record an EXIT rather than an ADJUSTMENT.
                 "full_exit": bool(exit_context and sym in exit_context),
+                # The pass that decided it, so the flush registers the order
+                # against that decision rather than the flush pass.
+                "decision_id": current_decision()[0],
             })
             # Keep claiming it until the exit actually fills.
             if new_managed is not None and exit_context and sym in exit_context:
@@ -2563,6 +2582,19 @@ def defer_exits_if_opg_unavailable(module, bar, plan, limits, *, now=None,
         print(f"\n{module}: deferred {len(deferred)} exit(s) to next open "
               f"({n_opt} option, {len(deferred) - n_opt} equity)")
     return kept
+
+
+def queued_decision_id(rec: dict) -> str | None:
+    """The decision that queued this order: its own ``decision_id``, else the run
+    id stamped on its signal audit (records queued before 2026-12-01), else None.
+    The flush registers the order against it, never against the flush pass."""
+    if rec.get("decision_id"):
+        return str(rec["decision_id"])
+    managed = rec.get("managed") if isinstance(rec.get("managed"), dict) else {}
+    for audit in (managed.get("signal_audit"), (managed.get("order_audit") or {}).get("signal_audit")):
+        if isinstance(audit, dict) and audit.get("decision_run_id"):
+            return str(audit["decision_run_id"])
+    return None
 
 
 def submit_pending_exit_orders(client, module, *, equity_tif_fn, pos_lookup=None,
@@ -2679,35 +2711,37 @@ def submit_pending_exit_orders(client, module, *, equity_tif_fn, pos_lookup=None
             skipped.append({**rec, "skip": "zero_qty"})
             continue
         try:
-            # Legacy queue entries predate `full_exit`; treat them as full exits.
-            # Both readings are only a label on the decision record, and a stop or
-            # horizon exit is far and away the common deferred sell.
-            full_exit = bool(rec.get("full_exit", True))
-            reason = rec.get("reason") or "exit"
-            if rec.get("route") == "option":
-                # Options are day-only: this is the first moment since the exit
-                # decision that a two-sided book exists. Price it off the mid via
-                # the shared ladder rather than firing a bare market order.
-                resp = submit_option_exit_with_ladder(client, symbol=sym, qty=qty,
-                                                      submit_fn=submit_fn,
-                                                      reason=reason, full_exit=full_exit)
-            elif submit_fn is not None:
-                resp = submit_fn(symbol=sym, side=rec.get("side", "sell"), qty=qty,
-                                 route="equity", limit=None,
-                                 reason=reason, full_exit=full_exit)
-            else:
-                resp = client.submit_order(symbol=sym, qty=qty, side=rec.get("side", "sell"),
-                                           order_type="market", time_in_force=equity_tif_fn())
-            tkr = _managed_key_for_symbol(managed, sym)
-            if tkr is None:
-                raise ValueError(f"Deferred exit {sym} has no owning state")
-            context = {sym: (tkr, managed[tkr])} if full_exit else {}
-            track_exit_submission(client, module=module,
-                item=(sym, rec.get("side", "sell"), qty, reason, rec.get("route", "option")),
-                resp=resp, new_managed=managed, exit_context=context,
-                pos_lookup=pos_lookup, bar=rec.get("bar"), ledger_root=ledger_root)
-            submitted.append({**rec, "qty": qty, "order_id": resp.get("id", "")})
-            print(f"  OK deferred-exit sell {qty} {sym}  id={resp.get('id', '?')}")
+            # Registered against the pass that queued it, not this flush.
+            with decision_scope(queued_decision_id(rec), module=module):
+                # Legacy queue entries predate `full_exit`; treat them as full exits.
+                # Both readings are only a label on the decision record, and a stop or
+                # horizon exit is far and away the common deferred sell.
+                full_exit = bool(rec.get("full_exit", True))
+                reason = rec.get("reason") or "exit"
+                if rec.get("route") == "option":
+                    # Options are day-only: this is the first moment since the exit
+                    # decision that a two-sided book exists. Price it off the mid via
+                    # the shared ladder rather than firing a bare market order.
+                    resp = submit_option_exit_with_ladder(client, symbol=sym, qty=qty,
+                                                          submit_fn=submit_fn,
+                                                          reason=reason, full_exit=full_exit)
+                elif submit_fn is not None:
+                    resp = submit_fn(symbol=sym, side=rec.get("side", "sell"), qty=qty,
+                                     route="equity", limit=None,
+                                     reason=reason, full_exit=full_exit)
+                else:
+                    resp = client.submit_order(symbol=sym, qty=qty, side=rec.get("side", "sell"),
+                                               order_type="market", time_in_force=equity_tif_fn())
+                tkr = _managed_key_for_symbol(managed, sym)
+                if tkr is None:
+                    raise ValueError(f"Deferred exit {sym} has no owning state")
+                context = {sym: (tkr, managed[tkr])} if full_exit else {}
+                track_exit_submission(client, module=module,
+                    item=(sym, rec.get("side", "sell"), qty, reason, rec.get("route", "option")),
+                    resp=resp, new_managed=managed, exit_context=context,
+                    pos_lookup=pos_lookup, bar=rec.get("bar"), ledger_root=ledger_root)
+                submitted.append({**rec, "qty": qty, "order_id": resp.get("id", "")})
+                print(f"  OK deferred-exit sell {qty} {sym}  id={resp.get('id', '?')}")
 
         except Exception as exc:  # noqa: BLE001
             skipped.append({**rec, "skip": f"submit_failed: {exc}"})
@@ -2793,6 +2827,7 @@ def defer_entries_if_market_closed(module, bar, plan, new_managed, limits, *,
                 "order_symbol": sym, "side": item[1], "qty": item[2], "route": route,
                 "limit": (limits or {}).get(sym), "ticker": tkr or sym, "bar": str(bar),
                 "managed": (new_managed or {}).get(tkr) if tkr else None,
+                "decision_id": current_decision()[0],
             })
             if tkr and new_managed is not None:
                 new_managed.pop(tkr, None)  # not placed -> don't track yet
@@ -3004,28 +3039,30 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
                 )
             rec = resized
         try:
-            lim = rec.get("limit")
-            if submit_fn is not None:
-                # The record's own ticker, not an OCC root guessed downstream.
-                resp = submit_fn(symbol=sym, side=rec["side"], qty=rec["qty"],
-                                 route=route, limit=lim, ticker=tkr)
-            elif route == "option":
-                resp = client.submit_option_order(symbol=sym, qty=rec["qty"], side=rec["side"],
-                          order_type="limit" if lim else "market", time_in_force="day", limit_price=lim)
-            else:
-                resp = client.submit_order(symbol=sym, qty=rec["qty"], side=rec["side"],
-                          order_type="market", time_in_force=equity_tif_fn())
-            logger.info("%s pending-open: submitted %s %s x%s id=%s",
-                        module, rec["side"], sym, rec["qty"], (resp or {}).get("id", "?"))
-            if tkr and rec.get("managed"):
-                # The same accepted-not-filled bookkeeping as every other entry
-                # path. Without it a flushed entry kept its planned size with no
-                # pending_fill flag, and was never registered: 2026-10-28..11-02
-                # the 09:35/09:37 flushes were the 4H modules' unattributed buys.
-                entry = {tkr: dict(rec["managed"])}
-                mark_entry_unconfirmed(entry, sym, resp, client=client, module=module,
-                                       ledger_root=ledger_root)
-                submitted[tkr] = entry[tkr]
+            # Registered against the pass that queued it, not this flush.
+            with decision_scope(queued_decision_id(rec), module=module):
+                lim = rec.get("limit")
+                if submit_fn is not None:
+                    # The record's own ticker, not an OCC root guessed downstream.
+                    resp = submit_fn(symbol=sym, side=rec["side"], qty=rec["qty"],
+                                     route=route, limit=lim, ticker=tkr)
+                elif route == "option":
+                    resp = client.submit_option_order(symbol=sym, qty=rec["qty"], side=rec["side"],
+                              order_type="limit" if lim else "market", time_in_force="day", limit_price=lim)
+                else:
+                    resp = client.submit_order(symbol=sym, qty=rec["qty"], side=rec["side"],
+                              order_type="market", time_in_force=equity_tif_fn())
+                logger.info("%s pending-open: submitted %s %s x%s id=%s",
+                            module, rec["side"], sym, rec["qty"], (resp or {}).get("id", "?"))
+                if tkr and rec.get("managed"):
+                    # The same accepted-not-filled bookkeeping as every other entry
+                    # path. Without it a flushed entry kept its planned size with no
+                    # pending_fill flag, and was never registered: 2026-10-28..11-02
+                    # the 09:35/09:37 flushes were the 4H modules' unattributed buys.
+                    entry = {tkr: dict(rec["managed"])}
+                    mark_entry_unconfirmed(entry, sym, resp, client=client, module=module,
+                                           ledger_root=ledger_root)
+                    submitted[tkr] = entry[tkr]
         except Exception as exc:  # noqa: BLE001
             # A retained entry retries every morning, so a failure that is never
             # logged loops forever invisibly. The deferred-EXIT flush has always

@@ -828,6 +828,11 @@ class SwingDashboardHandler(BaseHTTPRequestHandler):
             serve_theme_css(self)
             return
 
+        if parsed.path == "/static/lightweight-charts.js":
+            from UI.ui_chrome import serve_chart_lib
+            serve_chart_lib(self)
+            return
+
         if parsed.path == "/api/state":
             self._write_json(app.snapshot())
             return

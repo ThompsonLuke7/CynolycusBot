@@ -483,6 +483,7 @@ def _build_meta_agent(
     competition_swing_model_dir: str = "Data/models/ga_xgboost/10min/competition_20260619",
     swing_setup_probs_frame: pd.DataFrame | None = None,
     regime_probability_calibrator: RegimeProbabilityCalibrator | None = None,
+    incremental_tree_frame: bool = True,
 ) -> LiveIndependentMetaXGBAgent:
     del symbol
     return LiveIndependentMetaXGBAgent(
@@ -528,6 +529,7 @@ def _build_meta_agent(
         competition_swing_model_dir=competition_swing_model_dir,
         swing_setup_probs_frame=swing_setup_probs_frame,
         regime_probability_calibrator=regime_probability_calibrator,
+        incremental_tree_frame=bool(incremental_tree_frame),
     )
 
 

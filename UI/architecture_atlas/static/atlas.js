@@ -82,6 +82,8 @@
     hudNodes: document.getElementById("hud-nodes"),
     hudRoutes: document.getElementById("hud-routes"),
     hudDepth: document.getElementById("hud-depth"),
+    runtimeOnline: document.getElementById("runtime-online"),
+    runtimeActive: document.getElementById("runtime-active"),
     validationState: document.getElementById("validation-state"),
     validationDetail: document.getElementById("validation-detail"),
     validationReadout: document.querySelector(".validation-readout"),
@@ -105,8 +107,21 @@
     showResearch: true,
     cy: null,
     visibleIds: [],
-    hudValues: {nodes: 0, routes: 0, depth: 0}
+    hudValues: {nodes: 0, routes: 0, depth: 0},
+    runtimeByModule: new Map()
   };
+
+  const STRATEGY_MODULES = {
+    "strategy.spy": "spy",
+    "strategy.swing": "swing",
+    "strategy.htf": "htf",
+    "strategy.momentum": "momentum",
+    "strategy.meta": "meta",
+    "strategy.dealer": "dealer",
+    "strategy.dealer_ranker": "dealer_ranker",
+    "strategy.structure": "intraday_structure"
+  };
+  const ORDER_MODULES = new Set(["spy", "swing", "htf", "momentum", "dealer", "dealer_ranker", "meta"]);
 
   const LARGE_DISPLAY_QUERY = "(min-width: 2560px) and (min-height: 1080px)";
   const LARGE_DISPLAY_STORAGE_KEY = "cynolycus-atlas-large-display";
@@ -311,6 +326,12 @@
     return nodePublic(node).label || node.id;
   }
 
+  function graphNodeLabel(node, runtimeLabel) {
+    const metadata = nodePublic(node);
+    const subtitle = titleCase(node.kind) + (metadata.mode ? " · " + titleCase(metadata.mode) : "");
+    return formatGraphLabel(nodeLabel(node), 18) + "\n" + subtitle + (runtimeLabel || "");
+  }
+
   function titleCase(value) {
     return String(value || "unknown")
       .replace(/[-_]/g, " ")
@@ -407,13 +428,18 @@
   function graphElements(scope) {
     const nodeElements = scope.nodes.map(function (node) {
       const position = graphPosition(node);
+      const moduleKey = STRATEGY_MODULES[node.id];
+      const runtime = moduleKey ? state.runtimeByModule.get(moduleKey) : null;
+      const runtimeState = runtime ? (runtime.up ? String(runtime.state || "ready").toLowerCase() : "down") : "";
+      const runtimeLabel = runtime ? "\n" + (runtime.up ? String(runtime.state || "ready").toUpperCase() : "API OFFLINE") : "";
       return {
         group: "nodes",
         data: {
           id: node.id,
-          label: formatGraphLabel(nodeLabel(node), 18),
+          label: graphNodeLabel(node, runtimeLabel),
           kind: node.kind,
           role: node.edge_color_role || node.kind,
+          runtimeState: runtimeState,
           maturity: nodePublic(node).maturity || "",
           mode: nodePublic(node).mode || "",
           expandable: hasChildren(node.id) ? "yes" : "no",
@@ -437,6 +463,46 @@
       };
     });
     return nodeElements.concat(edgeElements);
+  }
+
+  function updateRuntimeGraph() {
+    if (!state.cy) return;
+    state.cy.nodes().forEach(function (cyNode) {
+      const node = state.nodesById.get(cyNode.id());
+      const moduleKey = STRATEGY_MODULES[cyNode.id()];
+      if (!node || !moduleKey) return;
+      const runtime = state.runtimeByModule.get(moduleKey);
+      const runtimeState = runtime ? (runtime.up ? String(runtime.state || "ready").toLowerCase() : "down") : "";
+      const runtimeLabel = runtime ? "\n" + (runtime.up ? String(runtime.state || "ready").toUpperCase() : "API OFFLINE") : "";
+      cyNode.data("runtimeState", runtimeState);
+      cyNode.data("label", graphNodeLabel(node, runtimeLabel));
+    });
+  }
+
+  async function refreshRuntimeStatus() {
+    try {
+      const response = await fetch("/api/state", {cache: "no-store"});
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const snapshot = await response.json();
+      if (!Array.isArray(snapshot.dashboards)) throw new Error("Invalid module status snapshot");
+      state.runtimeByModule = new Map(snapshot.dashboards.map(function (item) { return [item.key, item]; }));
+      const connected = snapshot.dashboards.filter(function (item) { return item.up; }).length;
+      const active = snapshot.dashboards.filter(function (item) {
+        return ORDER_MODULES.has(item.key) && item.up && ["running", "warming", "stopping"].includes(String(item.state || "").toLowerCase());
+      }).length;
+      if (els.runtimeOnline) els.runtimeOnline.textContent = connected + " / " + snapshot.dashboards.length;
+      if (els.runtimeActive) els.runtimeActive.textContent = active + " sessions active (API reported) · checked " + new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+      const runtimeHud = document.querySelector(".runtime-hud");
+      if (runtimeHud) runtimeHud.classList.toggle("unavailable", connected === 0);
+      updateRuntimeGraph();
+    } catch (_) {
+      if (els.runtimeOnline) els.runtimeOnline.textContent = "— / —";
+      if (els.runtimeActive) els.runtimeActive.textContent = "Hub status unavailable";
+      const runtimeHud = document.querySelector(".runtime-hud");
+      if (runtimeHud) runtimeHud.classList.add("unavailable");
+      state.runtimeByModule = new Map();
+      updateRuntimeGraph();
+    }
   }
 
   function cyStyle() {
@@ -535,6 +601,26 @@
           "shadow-opacity": 0.34,
           "underlay-opacity": 0.12,
           "underlay-padding": 9 * edgeScale
+        }
+      },
+      {
+        selector: "node[runtimeState = 'running']",
+        style: {
+          "border-color": "#91ddc5",
+          "border-width": 2.7 * edgeScale,
+          "shadow-color": "#91ddc5",
+          "shadow-opacity": 0.28,
+          "shadow-blur": 25 * edgeScale
+        }
+      },
+      {
+        selector: "node[runtimeState = 'error'], node[runtimeState = 'down']",
+        style: {
+          "border-color": "#f49b9b",
+          "border-width": 2.4 * edgeScale,
+          "shadow-color": "#f49b9b",
+          "shadow-opacity": 0.22,
+          "shadow-blur": 20 * edgeScale
         }
       },
       {
@@ -1168,6 +1254,8 @@
     renderScope();
     if (window.innerWidth <= 760) openOutline();
     if (initialSelected) selectNode(initialSelected, false);
+    refreshRuntimeStatus();
+    window.setInterval(refreshRuntimeStatus, 15000);
   }
 
   boot();

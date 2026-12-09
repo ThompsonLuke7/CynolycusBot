@@ -1,0 +1,22 @@
+2026-07-29: 530 contracts, expiries [datetime.date(2026, 7, 29), datetime.date(2026, 7, 30), datetime.date(2026, 7, 31)], OI records 100%, IV at 09:45 solved 84%
+2026-08-05: 476 contracts, expiries [datetime.date(2026, 8, 5), datetime.date(2026, 8, 6), datetime.date(2026, 8, 7)], OI records 90%, IV at 09:45 solved 84%
+2026-09-10: 542 contracts, expiries [datetime.date(2026, 9, 10), datetime.date(2026, 9, 11), datetime.date(2026, 9, 14)], OI records 73%, IV at 09:45 solved 83%
+2026-09-25: 542 contracts, expiries [datetime.date(2026, 9, 25), datetime.date(2026, 9, 28), datetime.date(2026, 9, 29)], OI records 100%, IV at 09:45 solved 82%
+2026-09-30: 544 contracts, expiries [datetime.date(2026, 9, 30), datetime.date(2026, 10, 1), datetime.date(2026, 10, 2)], OI records 100%, IV at 09:45 solved 83%
+
+60 comparisons over 5 days
+spot: live - SIP median |diff| $0.060
+open interest identical per strike: calls 100.0%, puts 100.0%; strikes matched 99.8%; call IV median |diff| 2.84 vol pts
+minute: call wall 98%, put wall 92%, nearest magnet 92%, vega wall 93%, flip within $1 95%, magnet-set Jaccard 0.93, net GEX corr 0.999
+        pass rule (>=80% on CW, PW, magnet, flip): PASS
+open  : call wall 90%, put wall 93%, nearest magnet 87%, vega wall 88%, flip within $1 93%, magnet-set Jaccard 0.88, net GEX corr 0.992
+        pass rule (>=80% on CW, PW, magnet, flip): PASS
+
+per day (open mode exact-match share: cw, pw, mag):
+              cw    pw   mag
+day                         
+2026-07-29  0.83  0.83  1.00
+2026-08-05  0.92  0.83  0.50
+2026-09-10  1.00  1.00  0.92
+2026-09-25  0.92  1.00  0.92
+2026-09-30  0.83  1.00  1.00

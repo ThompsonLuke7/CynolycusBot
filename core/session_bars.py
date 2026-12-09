@@ -15,7 +15,10 @@ Bars on non-trading days or outside 04:00..close+4h are dropped and counted in `
 Regular-session bars use explicit split times (`CLOCKS`): bars run [09:30, b1), [b1, b2), ...,
 [bn, close), and split times at or after the close are ignored (early closes). The presets nest,
 so every coarser decision time is also a finer one:
-  1h: 09:30-11:00, 11-12, 12-13, 13-14, 14-15, 15-16    (first bar absorbs the opening half hour)
+  1h: 09:30-10:00, 10-11, 11-12, 12-13, 13-14, 14-15, 15-16
+      (user 2026-12-01: "9:30 to 4 split using 1hr". The opening half hour is its own bar, so the first
+       decision is at 10:00; hourly history is stored on the clock hour, so exact 09:30-10:30 hours would
+       need a 30-minute history of the whole universe. Rows carry `bar_end`, so its length is explicit.)
   2h: 09:30-12:00, 12-14, 14-16
   4h: 09:30-14:00, 14-16                                 (the live 4H split, now with 09:30-10:00
                                                           and without the 16:00-17:00 after-hours)
@@ -48,12 +51,12 @@ SIP_FREE_DELAY = timedelta(minutes=16)
 
 SEGMENTS = ("pre", "rth", "post")
 CLOCKS: dict[str, tuple[time, ...]] = {
-    "1h": (time(11), time(12), time(13), time(14), time(15)),
+    "1h": (time(10), time(11), time(12), time(13), time(14), time(15)),
     "2h": (time(12), time(14)),
     "4h": (time(14),),
     "1d": (),
 }
-CLOCK_VERSION = "session-bars@1"
+CLOCK_VERSION = "session-bars@2"   # @2 (2026-12-01): the 1h clock splits at 10:00
 
 
 def _minutes(t: time) -> int:

@@ -10,6 +10,7 @@ import json
 import urllib.error
 from decimal import Decimal
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -80,6 +81,30 @@ def _patch(monkeypatch: pytest.MonkeyPatch, transport: _Transport) -> None:
     monkeypatch.setattr(
         "core.API.Alpaca_API.options.options_api.urllib.request.urlopen", transport
     )
+
+
+def test_historical_stock_bars_send_explicit_interval_range_and_feed(client, monkeypatch) -> None:
+    transport = _Transport({"bars": {"QQQ": []}})
+    _patch(monkeypatch, transport)
+
+    client.get_stock_bars(
+        symbols="QQQ",
+        timeframe="1Min",
+        start="2026-12-01T14:30:00+00:00",
+        end="2026-12-01T14:31:00+00:00",
+        feed="iex",
+        adjustment="raw",
+        limit=10000,
+        sort="asc",
+    )
+
+    query = parse_qs(urlparse(transport.last.full_url).query)
+    assert urlparse(transport.last.full_url).path == "/v2/stocks/bars"
+    assert query["symbols"] == ["QQQ"]
+    assert query["timeframe"] == ["1Min"]
+    assert query["feed"] == ["iex"]
+    assert query["adjustment"] == ["raw"]
+    assert query["sort"] == ["asc"]
 
 
 # --------------------------------------------------------------------------

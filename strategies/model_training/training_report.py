@@ -126,7 +126,7 @@ def plot_price_window(price: pd.DataFrame, pred: pd.DataFrame, threshold: float,
     plot_candles_from_frame(ax_p, p, compressed=True)
     x = np.arange(len(p))
     lab = p["label"].to_numpy() == 1
-    sig = (p["signal"].fillna(False).to_numpy(bool) if "signal" in p.columns
+    sig = (p["signal"].eq(True).to_numpy() if "signal" in p.columns
            else p["score"].to_numpy() >= threshold)
     rng = (p["high"] - p["low"]).median()
     ax_p.scatter(x[lab], p["low"].to_numpy()[lab] - 0.6 * rng, marker="^", s=60, color="#2E8B57", label="true label", zorder=4)

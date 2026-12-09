@@ -1,0 +1,28 @@
+
+spreads at levels:
+  all                                  n= 493 days=61 win  89% $  +9.0 [  +1.7, +16.4] total $+4,458 worst -185
+  kept (no break yet on that side)     n= 344 days=61 win  90% $ +10.3 [  +2.4, +18.2] total $+3,543 worst -185
+  skipped (that side already broke)    n= 149 days=36 win  87% $  +6.1 [  -9.2, +21.5] total $+914 worst -179
+  kept - skipped: +4.2 [-12.8, +21.2]
+                      count  mean
+day_type after_break             
+chop     False          145  20.8
+         True            46  26.0
+middle   False          118   8.5
+         True            50   5.6
+trend    False           81  -6.0
+         True            53 -10.6
+
+random-minute controls:
+  all                                  n=1039 days=50 win  79% $  -6.8 [ -18.4,  +4.7] total $-7,104 worst -189
+  kept (no break yet on that side)     n= 622 days=48 win  77% $  -9.2 [ -29.1, +10.7] total $-5,715 worst -188
+  skipped (that side already broke)    n= 417 days=28 win  82% $  -3.3 [ -19.4, +12.7] total $-1,389 worst -189
+  kept - skipped: -5.9 [-35.3, +23.5]
+                      count  mean
+day_type after_break             
+chop     False          305  -8.9
+         True           116  19.5
+middle   False          115 -23.4
+         True           137  -2.8
+trend    False          202  -1.5
+         True           164 -19.9

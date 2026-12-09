@@ -1,0 +1,73 @@
+day types: {'chop': 21, 'trend': 21, 'middle': 19}  trend-ratio tercile edges: [0.3, 0.57]
+range states at entry clocks available for 61 of 61 sessions
+
+=== Credit spreads at levels ($ per spread): n=493, sessions=61 ===
+  ex post chop day                   n= 191 days=21 win  98%  $  +22.1 [  +16.9,  +27.3]  worst -93
+  ex post middle day                 n= 168 days=19 win  88%  $   +7.7 [   -5.6,  +20.9]  worst -185
+  ex post trend day                  n= 134 days=21 win  79%  $   -7.8 [  -23.0,   +7.3]  worst -185
+    chop, away from the day's move   n=  90 days=21 win  97%  $  +20.5 [  +16.0,  +24.9]  worst -0
+    chop, into the day's move        n= 101 days=20 win  99%  $  +23.5 [  +17.1,  +29.9]  worst -93
+    middle, away from the day's move n=  78 days=17 win  99%  $  +22.0 [  +15.9,  +28.2]  worst -0
+    middle, into the day's move      n=  90 days=18 win  78%  $   -4.8 [  -30.0,  +20.4]  worst -185
+    trend, away from the day's move  n=  52 days=15 win 100%  $  +31.8 [  +20.0,  +43.5]  worst +3
+    trend, into the day's move       n=  82 days=21 win  66%  $  -32.9 [  -65.8,   -0.1]  worst -185
+  ex ante splits (difference, session-clustered 95% range):
+  F1 calm                            n= 404 days=54 win  90%  $   +9.2 [   +2.1,  +16.3]  worst -185
+  F1 not calm                        n=  89 days=12 win  84%  $   +8.1 [  -16.7,  +33.0]  worst -179
+    F1 calm - busy: +1.1 [-23.8, +26.0]
+  F2 away                            n= 171 days=48 win  88%  $   +6.5 [   -7.0,  +20.0]  worst -185
+  F2 not away                        n= 322 days=61 win  90%  $  +10.4 [   +1.5,  +19.3]  worst -185
+    F2 away - into: -3.9 [-20.4, +12.5]
+  F3 gex_pos                         n= 220 days=39 win  86%  $   +1.7 [   -9.9,  +13.3]  worst -185
+  F3 not gex_pos                     n= 239 days=37 win  92%  $  +14.2 [   +4.6,  +23.7]  worst -179
+    F3 GEX+ - GEX-: -12.5 [-27.3, +2.2]
+
+=== Matched controls, random minutes ($ per spread): n=1039, sessions=50 ===
+  ex post chop day                   n= 421 days=16 win  81%  $   -1.1 [  -20.6,  +18.5]  worst -188
+  ex post middle day                 n= 252 days=13 win  79%  $  -12.2 [  -32.2,   +7.9]  worst -189
+  ex post trend day                  n= 366 days=21 win  76%  $   -9.8 [  -29.9,  +10.4]  worst -189
+    chop, away from the day's move   n= 188 days=16 win  80%  $   -5.9 [  -39.4,  +27.5]  worst -188
+    chop, into the day's move        n= 233 days=15 win  82%  $   +2.8 [  -18.8,  +24.5]  worst -188
+    middle, away from the day's move n= 111 days=11 win  97%  $  +11.3 [   +7.3,  +15.3]  worst -0
+    middle, into the day's move      n= 141 days=12 win  65%  $  -30.6 [  -66.0,   +4.7]  worst -189
+    trend, away from the day's move  n= 141 days=15 win  96%  $  +29.3 [   +9.7,  +48.9]  worst -1
+    trend, into the day's move       n= 225 days=21 win  64%  $  -34.3 [  -68.7,   +0.2]  worst -189
+  ex ante splits (difference, session-clustered 95% range):
+  F1 calm                            n= 813 days=44 win  80%  $  -10.5 [  -23.6,   +2.7]  worst -189
+  F1 not calm                        n= 226 days=10 win  76%  $   +6.2 [  -12.8,  +25.2]  worst -189
+    F1 calm - busy: -16.7 [-38.9, +5.6]
+  F2 away                            n= 529 days=44 win  74%  $  -11.1 [  -33.2,  +10.9]  worst -189
+  F2 not away                        n= 510 days=47 win  84%  $   -2.4 [  -16.5,  +11.7]  worst -189
+    F2 away - into: -8.8 [-37.9, +20.4]
+  F3 gex_pos                         n= 449 days=31 win  72%  $  -21.7 [  -46.2,   +2.8]  worst -189
+  F3 not gex_pos                     n= 533 days=27 win  84%  $   +4.9 [   -3.0,  +12.7]  worst -189
+    F3 GEX+ - GEX-: -26.6 [-52.9, -0.2]
+
+=== Fades at levels, study race ($ per 100 shares; F2 'away' = with the day): n=495, sessions=61 ===
+  ex post chop day                   n= 192 days=21 win  70%  $  +12.2 [   +0.7,  +23.6]  worst -246
+  ex post middle day                 n= 168 days=19 win  65%  $   -3.6 [  -15.5,   +8.3]  worst -367
+  ex post trend day                  n= 135 days=21 win  61%  $   -2.4 [  -25.9,  +21.2]  worst -248
+    chop, away from the day's move   n=  91 days=21 win  78%  $  +21.5 [  +10.3,  +32.7]  worst -246
+    chop, into the day's move        n= 101 days=20 win  62%  $   +3.8 [  -12.6,  +20.2]  worst -192
+    middle, away from the day's move n=  78 days=17 win  74%  $   +3.1 [  -16.1,  +22.3]  worst -367
+    middle, into the day's move      n=  90 days=18 win  58%  $   -9.3 [  -21.8,   +3.1]  worst -207
+    trend, away from the day's move  n=  52 days=15 win  79%  $  +27.8 [   -1.9,  +57.5]  worst -248
+    trend, into the day's move       n=  83 days=21 win  51%  $  -21.2 [  -46.7,   +4.2]  worst -245
+  ex ante splits (difference, session-clustered 95% range):
+  F1 calm                            n= 406 days=54 win  66%  $   +4.6 [   -3.7,  +12.8]  worst -245
+  F1 not calm                        n=  89 days=12 win  65%  $   -4.8 [  -37.1,  +27.6]  worst -367
+    F1 calm - busy: +9.3 [-23.0, +41.6]
+  F2 away                            n= 171 days=48 win  65%  $   +3.1 [  -10.2,  +16.5]  worst -248
+  F2 not away                        n= 324 days=61 win  66%  $   +2.7 [   -7.1,  +12.6]  worst -367
+    F2 away - into: +0.4 [-13.4, +14.1]
+  F3 gex_pos                         n= 222 days=39 win  65%  $   +2.8 [   -8.4,  +14.0]  worst -246
+  F3 not gex_pos                     n= 239 days=37 win  67%  $   +2.2 [  -13.1,  +17.6]  worst -367
+    F3 GEX+ - GEX-: +0.5 [-19.1, +20.1]
+
+worst sessions for spreads at levels ($, summed):
+  2026-09-30    -798  day middle trend ratio 0.55 range 7.21
+  2026-09-03    -460  day trend  trend ratio 0.81 range 6.58
+  2026-06-17    -447  day trend  trend ratio 0.79 range 12.93
+  2026-07-29    -441  day trend  trend ratio 0.77 range 13.58
+  2026-08-03    -220  day trend  trend ratio 0.84 range 9.78
+  2026-09-21    -218  day trend  trend ratio 0.82 range 8.86

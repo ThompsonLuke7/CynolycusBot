@@ -5,6 +5,12 @@
   1h, 2h, 4h or once a day?
 - Do we need a model per timeframe? The higher-timeframe context is already in the features.
 
+**User decision 2026-12-01 (before any result):** "use 9:30 am to 4 split using 1hr". The higher-timeframe
+models train on the **1h clock**: 09:30-10:00, then hourly to 16:00 (`session-bars@2`; the first decision is
+at 10:00). Hourly history is stored on the clock hour, so exact 09:30-10:30 hours would need a 30-minute
+history of the whole universe. Arm C's 2h/4h/1d numbers are scorings of that same 1h model at coarser
+times; they are reported for information and do not gate the 1h choice.
+
 **Written before any result.** None of the inputs below exist yet: the 1-minute store is backfilling and
 the session bars and features are not built. Nothing here may be changed after the first result,
 except to fix a bug, which is then reported in the results file.
@@ -22,7 +28,7 @@ Clock split times (a 16:00 close; early closes drop splits at or after 13:00):
 
 | Clock | Bars | Decision times (bar ends) |
 |---|---|---|
-| 1h | 09:30-11:00, 11-12, 12-13, 13-14, 14-15, 15-16 | 11:00, 12:00, 13:00, 14:00, 15:00, 16:00 |
+| 1h | 09:30-10:00, 10-11, 11-12, 12-13, 13-14, 14-15, 15-16 | 10:00, 11:00, 12:00, 13:00, 14:00, 15:00, 16:00 |
 | 2h | 09:30-12:00, 12-14, 14-16 | 12:00, 14:00, 16:00 |
 | 4h | 09:30-14:00, 14-16 (today's split, plus the open, minus after-hours) | 14:00, 16:00 |
 | 1d | 09:30-16:00 | 16:00 |

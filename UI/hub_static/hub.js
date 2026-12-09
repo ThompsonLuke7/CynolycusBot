@@ -4,13 +4,13 @@
   const meta = {
     spy: ['SP', 'Intraday · execution', '#8fb6ee', 'trading'],
     swing: ['SW', '30 minute · execution', '#a8b9ec', 'trading'],
-    htf: ['HT', 'Higher timeframe · signals', '#bea4e3', 'trading'],
+    htf: ['HT', 'Higher timeframe · scheduled execution', '#bea4e3', 'trading'],
     momentum: ['MO', 'Momentum · execution', '#91ddc5', 'trading'],
     amethyst: ['AM', 'Dealer intelligence', '#bba2e4', 'research'],
-    dealer: ['DP', 'Positioning · analytics', '#e2bc89', 'research'],
+    dealer: ['DP', 'Positioning · configurable orders', '#e2bc89', 'trading'],
     dealer_ranker: ['DR', 'Dealer · ranking', '#d8b88f', 'trading'],
-    meta: ['MR', 'Governed · ranking', '#94c8d2', 'trading'],
-    intraday_structure: ['IS', 'Intraday · structure', '#b6cda2', 'trading'],
+    meta: ['MR', 'Governed · scheduled execution', '#94c8d2', 'trading'],
+    intraday_structure: ['IS', 'Intraday · paper-only setups', '#b6cda2', 'research'],
     library: ['LI', 'Research · library', '#a4bbc8', 'research'],
     trades: ['TR', 'Execution · journal', '#a4bbc8', 'research'],
     personal: ['PF', 'Personal · Schwab read-only', '#e7c38c', 'research'],
@@ -99,18 +99,23 @@
     dashboards.forEach(updateCard);
     for (const [key, card] of cards) if (!dashboards.some(d => d.key === key)) { card.remove(); cards.delete(key); }
     dashboards.forEach(d => {
-      let a = navLinks.get(d.key);
+      let a = navLinks.get(d.key), info = description(d);
       if (!a) {
         a = document.createElement('a'); a.target = '_blank'; a.rel = 'noopener';
-        a.append(document.createElement('span'), document.createElement('span'));
-        navLinks.set(d.key, a); $('module-nav').append(a);
+        a.innerHTML = '<span class="nav-symbol" aria-hidden="true"></span><span class="nav-label"></span><i class="nav-dot"></i>';
+        navLinks.set(d.key, a);
       }
+      const parent = info[3] === 'trading' ? $('trading-nav') : $('research-nav');
+      if (a.parentElement !== parent) parent.append(a);
       a.href = moduleURL(d);
-      a.firstChild.className = 'nav-dot' + (snapshot && !d.up ? ' down' : '');
-      a.lastChild.textContent = d.name;
+      a.title = d.name + ' · ' + (d.up ? (d.state || 'ready') : 'unavailable');
+      a.querySelector('.nav-symbol').textContent = info[0];
+      a.querySelector('.nav-label').textContent = d.name;
+      a.querySelector('.nav-dot').className = 'nav-dot' + (snapshot && !d.up ? ' down' : '');
     });
     for (const [key, a] of navLinks) if (!dashboards.some(d => d.key === key)) { a.remove(); navLinks.delete(key); }
-    $('directory-count').textContent = dashboards.length;
+    $('trading-count').textContent = dashboards.filter(d => description(d)[3] === 'trading').length;
+    $('research-count').textContent = dashboards.filter(d => description(d)[3] !== 'trading').length;
     const totals = snapshot?.totals || {}, anyReporting = dashboards.some(d => d.up);
     $('equity').textContent = money(totals.equity, 0);
     $('positions').textContent = format(anyReporting ? totals.open_positions : null);
@@ -134,9 +139,9 @@
       const data = await response.json();
       if (!Array.isArray(data.dashboards) || !data.totals) throw new Error('Invalid snapshot');
       snapshot = data; dashboards = data.dashboards; stale = false; lastUpdated = new Date();
-      $('connection').textContent = 'Connected · 5s refresh'; $('connection').className = 'connection good';
+      $('connection').textContent = 'Connected · 10s status poll'; $('connection').className = 'connection good';
       $('stale-notice').hidden = true;
-      $('updated').textContent = 'Updated ' + lastUpdated.toLocaleTimeString('en-US') + ' · refreshes every 5s';
+      $('updated').textContent = 'Status checked ' + lastUpdated.toLocaleTimeString('en-US', {timeZone: 'America/New_York'}) + ' ET · 10s poll';
     } catch (_) {
       stale = true; $('connection').textContent = 'Connection interrupted'; $('connection').className = 'connection bad';
       $('stale-notice').hidden = false;
@@ -177,6 +182,22 @@
   $('previews-toggle').checked = showPreviews;
   $('previews-toggle').addEventListener('change', event => { showPreviews = event.target.checked; save('cyno-hub-previews-v2', showPreviews); render(); });
   $('refresh').addEventListener('click', tick);
+  function readSidebarPreference() {
+    const match = document.cookie.match(/(?:^|; )cyno-sidebar-collapsed=([01])/);
+    return match ? match[1] : null;
+  }
+  function setSidebarCollapsed(value, persist) {
+    document.body.classList.toggle('cyno-sidebar-collapsed', value);
+    const button = $('sidebar-toggle');
+    button.textContent = value ? '›' : '‹';
+    button.setAttribute('aria-expanded', String(!value));
+    button.setAttribute('aria-label', value ? 'Expand navigation' : 'Collapse navigation');
+    button.title = value ? 'Expand navigation' : 'Collapse navigation';
+    if (persist) document.cookie = 'cyno-sidebar-collapsed=' + (value ? '1' : '0') + '; Max-Age=31536000; Path=/; SameSite=Lax';
+  }
+  const sidebarPreference = readSidebarPreference();
+  setSidebarCollapsed(sidebarPreference === null ? innerWidth <= 760 : sidebarPreference === '1', false);
+  $('sidebar-toggle').addEventListener('click', () => setSidebarCollapsed(!document.body.classList.contains('cyno-sidebar-collapsed'), true));
   $('module-search').addEventListener('input', applyFilters);
   document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => {
     filter = button.dataset.filter;
@@ -185,5 +206,5 @@
   $('reset-filters').addEventListener('click', () => { $('module-search').value = ''; document.querySelector('[data-filter="all"]').click(); });
   document.addEventListener('keydown', event => { if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) { event.preventDefault(); $('module-search').focus(); } });
   const updateClock = () => { $('clock').textContent = new Date().toLocaleString('en-US', {timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' ET'; };
-  updateClock(); setInterval(updateClock, 30000); render(); tick(); setInterval(tick, 5000);
+  updateClock(); setInterval(updateClock, 30000); render(); tick(); setInterval(tick, 10000);
 })();

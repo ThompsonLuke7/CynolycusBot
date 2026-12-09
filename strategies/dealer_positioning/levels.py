@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Iterable
+from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
+from core.calendar.us_market_calendar import session_close_time
 from strategies.dealer_positioning.models import GammaLevels, GammaStructure, OptionContractRow
 from strategies.dealer_positioning.topology import EXPIRY_BUCKETS, expiry_bucket_shares
 
+
+_ET = ZoneInfo("America/New_York")
 
 LADDER_COLUMNS = [
     "timestamp",
@@ -423,6 +428,64 @@ def _gamma_flip(ladder: pd.DataFrame, spot: float) -> float | None:
         if (prev < 0 < cur) or (prev > 0 > cur):
             return float(ordered.loc[i, "strike"])
     return None
+
+
+def zero_gamma_level(
+    rows: Iterable[OptionContractRow] | pd.DataFrame,
+    *,
+    spot: float,
+    now: datetime,
+    span_pct: float = 0.08,
+    step_pct: float = 0.0005,
+) -> float | None:
+    """Underlying price where total net GEX changes sign, repricing every contract's gamma.
+
+    ``gamma_flip`` in ``compute_gamma_levels`` is a sign change between neighbouring
+    strikes at today's gamma. This instead moves the underlying over a price grid and
+    recomputes Black-Scholes gamma at each price (IV held fixed per contract, no rates
+    or dividends), under the same calls-positive / puts-negative convention. Returns
+    the crossing nearest ``spot``, or None if total GEX keeps one sign over the grid.
+    """
+    frame = rows_to_frame(rows) if not isinstance(rows, pd.DataFrame) else rows.copy()
+    if frame.empty or not float(spot) > 0.0:
+        return None
+    seconds = {}
+    for expiration in frame["expiration"].dropna().unique():
+        try:
+            day = date.fromisoformat(str(expiration)[:10])
+        except ValueError:
+            continue
+        close = datetime.combine(day, session_close_time(day), tzinfo=_ET)
+        left = (close - now).total_seconds()
+        if left > 0.0:
+            # Floor at 10 minutes: gamma diverges at the bell and would dominate the sum.
+            seconds[expiration] = max(left, 600.0)
+    years = frame["expiration"].map(seconds) / (365.0 * 86400.0)
+    iv = pd.to_numeric(frame["iv"], errors="coerce") / 100.0  # Schwab quotes IV in percent
+    oi = pd.to_numeric(frame["open_interest"], errors="coerce")
+    strike = pd.to_numeric(frame["strike"], errors="coerce")
+    usable = (years > 0) & (iv > 0.01) & (iv < 5.0) & (oi > 0) & (strike > 0)
+    if not usable.any():
+        return None
+    sign = np.where(frame.loc[usable, "option_type"].astype(str).str.upper().str[0] == "P", -1.0, 1.0)
+    k = strike[usable].to_numpy(dtype=float)
+    weight = sign * oi[usable].to_numpy(dtype=float)
+    vol = iv[usable].to_numpy(dtype=float) * np.sqrt(years[usable].to_numpy(dtype=float))
+
+    prices = float(spot) * (1.0 + np.arange(-span_pct, span_pct + step_pct / 2.0, step_pct))
+    totals = np.empty(len(prices))
+    for i, price in enumerate(prices):
+        d1 = (np.log(price / k) + 0.5 * vol * vol) / vol
+        # OI * gamma * 100 * price; price cancels gamma's 1/price, constants do not move the root.
+        totals[i] = float(np.sum(weight * np.exp(-0.5 * d1 * d1) / vol))
+    crossings = [
+        prices[i] + (prices[i + 1] - prices[i]) * totals[i] / (totals[i] - totals[i + 1])
+        for i in range(len(prices) - 1)
+        if (totals[i] < 0 < totals[i + 1]) or (totals[i] > 0 > totals[i + 1])
+    ]
+    if not crossings:
+        return None
+    return float(min(crossings, key=lambda value: abs(value - float(spot))))
 
 
 def _air_gap_score(ladder: pd.DataFrame, spot: float, magnet: float | None, threshold: float, side: str) -> float:

@@ -100,3 +100,35 @@ def test_earnings_snapshot_falls_back_to_earnings_dates_after_a_report(monkeypat
 
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=FakeTicker))
     assert pd.Timestamp(_fetch_one_earnings_calendar("NVDA")).normalize() == nxt
+
+
+def test_earnings_mode_default_is_date_and_asof_is_opt_in(monkeypatch, tmp_path):
+    """Live Meta keeps the date definition its deployed model learned; only the retrain asks for asof."""
+    import signals.meta_context.build_meta_ranker_matrix as B
+    from signals.events import yahoo_earnings as ye
+
+    cal = pd.DataFrame({"ticker": ["AAA", "AAA"], "date": [_ts("2023-11-01"), _ts("2024-02-01")]})
+    monkeypatch.setattr(B, "_load_earnings_events", lambda: (earnings_events_from_calendar(cal), "cal"))
+    spine = pd.DataFrame({"ticker": ["AAA"], "date": [_ts("2024-02-01")],
+                          "timestamp": [pd.Timestamp("2024-02-01 16:00", tz="America/New_York")]})
+    out, src = B._join_earnings_features(spine.copy())
+    assert src == "cal" and out.loc[0, "days_since_earnings"] == 0 and out.loc[0, "days_to_earnings"] == 0
+
+    raw = pd.DataFrame([{"ticker": "AAA", "companyshortname": "A", "startdatetime": t, "startdatetimetype": "TAS",
+                         "epsestimate": 1.0, "epsactual": 1.0, "epssurprisepct": 0.0} for t in
+                        ("2023-11-15T21:05:00.000Z", "2024-02-01T21:05:00.000Z")])
+    raw["query_day"], raw["observed_at"] = pd.Timestamp("2024-02-01"), pd.Timestamp("2026-12-02T05:00:00Z")
+    path = tmp_path / "ev.parquet"
+    ye.normalize(raw).to_parquet(path)
+    monkeypatch.setattr(B, "YAHOO_EARNINGS_EVENTS", path)
+    monkeypatch.setattr(B, "EARNINGS_CALENDAR_CANDIDATES", [])      # no untimed fill in this test
+    out, src = B._join_earnings_features(spine.copy(), mode="asof")
+    assert src == str(path) and out.loc[0, "days_to_earnings"] == 0 and out.loc[0, "days_since_earnings"] == 78
+
+    with pytest.raises(ValueError):
+        B._join_earnings_features(spine.drop(columns="timestamp"), mode="asof")
+    with pytest.raises(ValueError):
+        B._join_earnings_features(spine.copy(), mode="hourly")
+    monkeypatch.setattr(B, "YAHOO_EARNINGS_EVENTS", tmp_path / "missing.parquet")
+    with pytest.raises(FileNotFoundError):
+        B._join_earnings_features(spine.copy(), mode="asof")

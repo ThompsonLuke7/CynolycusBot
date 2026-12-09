@@ -78,6 +78,9 @@ EARNINGS_CALENDAR_CANDIDATES = [
     REPO / "signals/news/data/processed/fmp_earnings_calendar.parquet",
     REPO / "drive-download-20260613T045727Z-3-001/fmp_earnings_calendar.parquet",
 ]
+# Report-time-aware earnings events (signals/events/yahoo_earnings.py), used by earnings_mode="asof".
+YAHOO_EARNINGS_EVENTS = REPO / "signals/news/data/processed/yahoo_earnings_events.parquet"
+EARNINGS_MODES = ("date", "asof")
 ECONOMIC_CALENDAR_CANDIDATES = [
     REPO / "signals/news/data/processed/economic_calendar.parquet",
     REPO / "signals/news/data/processed/fmp_economic_calendar.parquet",
@@ -348,7 +351,43 @@ def _load_earnings_events() -> tuple[pd.DataFrame, str | None]:
         return pd.DataFrame(columns=["ticker", "event_date"]), str(path)
 
 
-def _join_earnings_features(spine: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+def _join_earnings_features_asof(spine: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Earnings proximity as of each row's decision ``timestamp`` from Yahoo report times.
+
+    An after-close report on the decision day is still pending at a 16:00 decision; a
+    before-open one has happened (see yahoo_earnings.earnings_features_asof). Fails rather
+    than writing empty columns when the event table or the timestamps are missing.
+    """
+    from signals.events.yahoo_earnings import earnings_features_asof, load_yahoo_earnings, supplement_events
+
+    if "timestamp" not in spine.columns:
+        raise ValueError("earnings_mode='asof' needs the decision 'timestamp' column on the spine")
+    if not YAHOO_EARNINGS_EVENTS.exists():
+        raise FileNotFoundError(f"{YAHOO_EARNINGS_EVENTS} missing: run python -m signals.events.yahoo_earnings "
+                                "--backfill --start 2004-01-01")
+    events = load_yahoo_earnings(YAHOO_EARNINGS_EVENTS)
+    # Yahoo keeps only the latest report for a few tickers; fill from the shared calendar's
+    # report HISTORY (not its nightly next-date snapshots) as untimed events.
+    cal_path = _first_existing(EARNINGS_CALENDAR_CANDIDATES)
+    if cal_path is not None:
+        cal = pd.read_parquet(cal_path)
+        if "snapshot_date" in cal.columns:
+            cal = cal[cal["snapshot_date"].isna()]
+        history = earnings_events_from_calendar(cal.drop(columns=["next_earnings_date"], errors="ignore"))
+        events = supplement_events(events, history, source="shared_calendar_history")
+    feats = earnings_features_asof(spine, events, max_days=MAX_EARNINGS_DISTANCE_DAYS)
+    for col in feats.columns:
+        spine[col] = feats[col]
+    return spine, str(YAHOO_EARNINGS_EVENTS) + (f" + {cal_path} (untimed fill)" if cal_path else "")
+
+
+def _join_earnings_features(spine: pd.DataFrame, mode: str = "date") -> tuple[pd.DataFrame, str | None]:
+    """mode "date" (what live Meta and its deployed model use): same-day calendar dates.
+    mode "asof": report-time aware, for models trained on it (meta-ranker-retrain@2)."""
+    if mode not in EARNINGS_MODES:
+        raise ValueError(f"earnings mode must be one of {EARNINGS_MODES}, got {mode!r}")
+    if mode == "asof":
+        return _join_earnings_features_asof(spine)
     events, source = _load_earnings_events()
     for col in ["days_to_earnings", "days_since_earnings"]:
         spine[col] = np.nan
@@ -600,8 +639,9 @@ def _join_regime_panel(spine: pd.DataFrame) -> tuple[pd.DataFrame, list[str], st
     return spine, cols, str(REGIME_PANEL)
 
 
-def _join_calendar_macro_features(spine: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str | None]]:
-    spine, earnings_source = _join_earnings_features(spine)
+def _join_calendar_macro_features(spine: pd.DataFrame, earnings_mode: str = "date"
+                                  ) -> tuple[pd.DataFrame, dict[str, str | None]]:
+    spine, earnings_source = _join_earnings_features(spine, mode=earnings_mode)
     spine, economic_source = _join_economic_features(spine)
     spine, treasury_source = _join_treasury_features(spine)
     return spine, {

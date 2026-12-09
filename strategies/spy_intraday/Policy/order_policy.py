@@ -2878,21 +2878,51 @@ class OptionOrderPolicy:
         *,
         verify_result: dict[str, Any] | None,
         logger: Callable[[str], None],
-    ) -> None:
+    ) -> dict[str, Any] | None:
+        """Cancel a timed-out order before a retry; return the order as it stands after.
+
+        None means no cancel was needed. Otherwise the caller must read the
+        returned order before resubmitting, because a cancel can lose the race to
+        a fill. On 2026-12-03 and 12-04 a close filled while the verify poll still
+        read `new`; the cancel then failed 422 "order is already in filled state",
+        that was logged as a warning, and the retry sold the same contract again
+        (403 "not eligible to trade uncovered option contracts" -- on an account
+        allowed naked options that opens a short call). Neither close was booked.
+        """
         if not self.cfg.submit_orders:
-            return
+            return None
         if not isinstance(verify_result, dict):
-            return
+            return None
         if not bool(verify_result.get("cancel_required")):
-            return
+            return None
         order_id = str(verify_result.get("order_id", "")).strip()
         if not order_id:
-            return
+            return None
         try:
             self._client.cancel_order(order_id)
             logger(f"[order_policy] ORDER CANCELED order_id={order_id} before retry")
         except Exception as exc:
             logger(f"[order_policy] cancel warning order_id={order_id}: {exc}")
+        return self._read_order_after_cancel(order_id, logger=logger)
+
+    def _read_order_after_cancel(self, order_id: str, *, logger: Callable[[str], None]) -> dict[str, Any]:
+        """Poll briefly until the order is filled or dead; {} when it cannot be read."""
+        poll_sec = max(0.2, float(self.cfg.verify_poll_sec))
+        last: dict[str, Any] = {}
+        for attempt in range(5):
+            if attempt:
+                time_mod.sleep(poll_sec)
+            try:
+                current = self._client.get_order(order_id)
+            except Exception as exc:  # noqa: BLE001
+                logger(f"[order_policy] post-cancel read warning order_id={order_id}: {exc}")
+                continue
+            if isinstance(current, dict):
+                last = current
+                status = self._status_key(current.get("status"))
+                if self._order_is_success(status) or self._order_is_terminal_fail(status):
+                    break
+        return last
 
     def _select_contract(
         self,
@@ -3394,7 +3424,53 @@ class OptionOrderPolicy:
                         f"status={verify_result.get('status')} last_limit={limit_price:.2f} "
                         f"next_limit={next_limit:.2f}"
                     )
-                    self._cancel_order_if_needed(verify_result=verify_result, logger=logger)
+                    after = self._cancel_order_if_needed(verify_result=verify_result, logger=logger)
+                    if after is not None:
+                        after_status = self._status_key(after.get("status"))
+                        after_qty = _as_float(after.get("filled_qty"))
+                        if self._order_is_success(after_status) or (
+                            self._order_is_terminal_fail(after_status)
+                            and math.isfinite(after_qty) and after_qty > 0.0
+                        ):
+                            # It filled before the cancel took: that IS the order.
+                            logger(
+                                "[order_policy] ORDER FILLED BEFORE CANCEL "
+                                f"intent={intent_key} symbol={symbol} order_id={oid or 'n/a'} "
+                                f"status={after_status} filled_qty={after.get('filled_qty')}; not resubmitting"
+                            )
+                            return {
+                                "simulated": False,
+                                "intent": intent_key,
+                                "response": resp,
+                                "verification": {**verify_result, "verified": True, "status": after_status,
+                                                 "via": "cancel_race", "retryable": False, "order": after},
+                                "side": side_key,
+                                "qty": order_qty,
+                                "symbol": symbol,
+                            }
+                        if not self._order_is_terminal_fail(after_status):
+                            # Neither filled nor provably dead: a resubmit could
+                            # double the order. Leave it to the broker reconcile.
+                            pending_verify = {**verify_result, "status": after_status or "unknown",
+                                              "via": "cancel_unconfirmed", "order": after}
+                            self._mark_pending_broker_reconcile(
+                                symbol=symbol,
+                                intent=intent_key,
+                                side=side_key,
+                                qty=order_qty,
+                                verify_result=pending_verify,
+                                logger=logger,
+                            )
+                            return {
+                                "simulated": False,
+                                "intent": intent_key,
+                                "response": resp,
+                                "verification": pending_verify,
+                                "side": side_key,
+                                "qty": order_qty,
+                                "symbol": symbol,
+                                "pending_broker_reconcile": True,
+                            }
                     continue
 
                 if (

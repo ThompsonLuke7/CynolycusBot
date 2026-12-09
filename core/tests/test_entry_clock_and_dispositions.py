@@ -188,7 +188,8 @@ def test_a_failed_submission_names_the_failure(monkeypatch, tmp_path):
                  limits={}, submit=True, equity_tif_fn=lambda: "day",
                  new_managed={"ABC": {"route": "equity", "symbol": "ABC"}},
                  module="m", bar="b", ledger_root=str(tmp_path), dispositions=disp)
-    assert disp["ABC"] == "submit_failed:RuntimeError"
+    # The reason is kept, not just the type (2026-12-01).
+    assert disp["ABC"] == "submit_failed:RuntimeError: 403 uncovered"
 
 
 def test_the_audit_record_carries_the_disposition_per_symbol():

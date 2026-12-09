@@ -101,6 +101,8 @@ def test_hybrid_source_uses_competition_long_and_active_short() -> None:
     agent._swing_setup_probs_frame = None
     agent._swing_setup_annotated_cache = None
     agent._swing_setup_annotated_cache_key = None
+    agent._tree_frame_used = False
+    agent._setup_score_cache = None
     agent._build_setup_feature_frame = lambda **_: base
 
     result = agent._annotate_swing_setup_probs(df_1m=pd.DataFrame(), base_frame=base)

@@ -25,3 +25,13 @@ def test_ace_candidate_tape_defaults_on_and_is_owned_by_launcher() -> None:
     assert '-m scripts.discord_ledger.capture_ace_candidate_tape' in launcher
     assert 'ACE_TAPE_OWNED=1' in launcher
     assert 'kill "$ACE_TAPE_PID"' in launcher
+
+
+def test_schwab_book_recorder_defaults_on_and_survives_server_shutdown() -> None:
+    launcher = (REPO_ROOT / "scripts/run_live_server.sh").read_text()
+    assert 'SCHWAB_BOOK_RECORDER:-1' in launcher
+    assert '-m scripts.stream_recorder.schwab_book_recorder' in launcher
+    assert '--pid-file "$BOOK_RECORDER_PID_FILE"' in launcher
+    cleanup = launcher[launcher.index("cleanup() {"):launcher.index("trap cleanup")]
+    # A server restart must not leave a gap in the only depth history we have.
+    assert "BOOK_RECORDER" not in cleanup

@@ -346,6 +346,17 @@ fi
   if [ "$GROUP_STATE_STATUS" -ne 0 ]; then
     echo "[$(ts)] WARNING: group-state shadow log failed (exit=$GROUP_STATE_STATUS); research only, readiness unaffected"
   fi
+  # Level-fade shadow trader (strategies/level_fade_shadow/README.md, rule levelfade@1): replays the
+  # completed session's QQQ dealer + session levels and prices each signal in TQQQ/SQQQ and QQQ
+  # options from OPRA prints. Research only: no orders, no account access. Forward sessions are
+  # written once to Data/research/level_fade_shadow/forward/; missed sessions are filled next run.
+  run_timed "post: level-fade shadow trader" \
+    "${READINESS_LEVEL_FADE_TIMEOUT_SECONDS:-2400}" \
+    "$PYTHON" -u -m strategies.level_fade_shadow.run --auto
+  LEVEL_FADE_STATUS=$?
+  if [ "$LEVEL_FADE_STATUS" -ne 0 ]; then
+    echo "[$(ts)] WARNING: level-fade shadow trader failed (exit=$LEVEL_FADE_STATUS); research only, readiness unaffected"
+  fi
   echo "[$(ts)] nightly_data_readiness.sh complete status=$STATUS"
 } >> "$LOG_FILE" 2>&1
 

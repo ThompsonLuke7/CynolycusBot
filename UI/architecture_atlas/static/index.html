@@ -96,6 +96,7 @@
         <div><span>IN VIEW</span><strong id="hud-nodes">000</strong></div>
         <div><span>RELATIONSHIPS</span><strong id="hud-routes">000</strong></div>
         <div><span>DEPTH</span><strong id="hud-depth">00</strong></div>
+        <div class="runtime-hud"><span>SERVER APIS</span><strong id="runtime-online">— / —</strong><small id="runtime-active">Waiting for hub status</small></div>
       </div>
       <button id="back-button" class="back-button" type="button" hidden>
         <span aria-hidden="true">←</span>
@@ -191,7 +192,7 @@
         <li>Large display text turns on automatically for 4K and ultrawide screens; use Aa to override it.</li>
         <li>Use ◈ or P for presentation mode. Use H to toggle the optional ambient backdrop.</li>
         <li>Public is presentation-safe. Local Full adds internal technical context.</li>
-        <li>The atlas is read-only and never connects to market or brokerage APIs.</li>
+        <li>The atlas is read-only. When opened from the combined server, its status panel reads module health from the local hub API; it never connects to market or brokerage APIs.</li>
       </ul>
     </aside>
 

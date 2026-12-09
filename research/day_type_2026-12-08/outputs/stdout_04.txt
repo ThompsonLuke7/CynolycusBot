@@ -1,0 +1,48 @@
+
+Narrow initial balance -> trend (IB / 20-day avg)  [ib_rel at 10:30]  predicted -  -> does not hold
+  2016-2025 rest trend ratio rho +0.004 [-0.035,+0.044] | rest move +0.231 [+0.193,+0.268] | day trend ratio +0.057
+  2026      rest trend ratio rho +0.013 [-0.129,+0.154] | rest move +0.255 [+0.118,+0.383] | day trend ratio +0.024
+
+Open drive -> trend (first 30 min trend ratio >= 0.8)  [open_drive at 10:00]  predicted +  -> does not hold
+  2016-2025 rest trend ratio diff -0.001 [-0.035,+0.032] | rest move -0.012 [-0.064,+0.039] | day trend ratio +0.087  trend days 51% vs 37%, chop 24% vs 31% (n 263 vs 2208)
+  2026      rest trend ratio diff +0.041 [-0.043,+0.124] | rest move +0.084 [-0.055,+0.223] | day trend ratio +0.160  trend days 66% vs 30%, chop 17% vs 34% (n 29 vs 163)
+
+Inside opening range until 11:00 -> range day  [inside_or_11 at 11:00]  predicted -  -> does not hold
+  2016-2025 rest trend ratio diff -0.004 [-0.049,+0.041] | rest move -0.040 [-0.095,+0.014] | day trend ratio -0.051  trend days 30% vs 39%, chop 34% vs 30% (n 146 vs 2325)
+  2026      rest trend ratio diff -0.029 [-0.192,+0.134] | rest move -0.027 [-0.206,+0.152] | day trend ratio +0.018  trend days 42% vs 35%, chop 33% vs 32% (n 12 vs 180)
+
+One side of VWAP 09:30-11:00 -> trend  [vwap_one_sided_11 at 11:00]  predicted +  -> does not hold
+  2016-2025 rest trend ratio diff -0.003 [-0.028,+0.022] | rest move +0.024 [-0.014,+0.061] | day trend ratio +0.120  trend days 54% vs 35%, chop 20% vs 33% (n 539 vs 1932)
+  2026      rest trend ratio diff -0.041 [-0.129,+0.047] | rest move -0.038 [-0.141,+0.065] | day trend ratio +0.140  trend days 51% vs 31%, chop 15% vs 36% (n 41 vs 151)
+
+Prior day NR7 -> trend  [nr7_prev at 10:00]  predicted +  -> does not hold
+  2016-2025 rest trend ratio diff -0.008 [-0.037,+0.020] | rest move -0.079 [-0.121,-0.037] | day trend ratio +0.021  trend days 42% vs 38%, chop 27% vs 31% (n 410 vs 2061)
+  2026      rest trend ratio diff +0.024 [-0.080,+0.128] | rest move -0.067 [-0.162,+0.028] | day trend ratio +0.017  trend days 36% vs 35%, chop 30% vs 32% (n 33 vs 159)
+
+Prior day NR4 -> trend  [nr4_prev at 10:00]  predicted +  -> does not hold
+  2016-2025 rest trend ratio diff +0.002 [-0.021,+0.026] | rest move -0.053 [-0.089,-0.018] | day trend ratio +0.015  trend days 41% vs 38%, chop 28% vs 31% (n 683 vs 1788)
+  2026      rest trend ratio diff -0.001 [-0.085,+0.083] | rest move -0.046 [-0.142,+0.049] | day trend ratio -0.025  trend days 36% vs 35%, chop 36% vs 30% (n 55 vs 137)
+
+Prior day inside day -> trend  [inside_prev at 10:00]  predicted +  -> does not hold
+  2016-2025 rest trend ratio diff -0.008 [-0.041,+0.026] | rest move -0.014 [-0.062,+0.034] | day trend ratio -0.006  trend days 39% vs 39%, chop 30% vs 30% (n 257 vs 2214)
+  2026      rest trend ratio diff +0.031 [-0.109,+0.172] | rest move +0.121 [-0.067,+0.309] | day trend ratio +0.023  trend days 36% vs 35%, chop 29% vs 32% (n 14 vs 178)
+
+Intraday momentum (last 30 minutes, 15:30-16:00)
+  2016-2020 r_first   slope +0.050 (t +3.82) R2 1.18% same-sign 47.5% n=1226 | big first moves: slope +0.054 (t +2.72) n=414
+  2016-2020 r_to_1530 slope +0.031 (t +3.33) R2 0.90% same-sign 48.7% n=1226
+  2021-2025 r_first   slope -0.027 (t -2.54) R2 0.52% same-sign 48.4% n=1245 | big first moves: slope -0.037 (t -2.72) n=389
+  2021-2025 r_to_1530 slope +0.001 (t +0.07) R2 0.00% same-sign 49.3% n=1245
+  2026      r_first   slope +0.004 (t +0.23) R2 0.03% same-sign 46.9% n=192 | big first moves: slope -0.002 (t -0.12) n=67
+  2026      r_to_1530 slope -0.010 (t -0.71) R2 0.27% same-sign 44.3% n=192
+
+Scheduled releases 2016-2026 (excl. Oct-Nov 2026): averages per day type
+          event  days  day_range_atr  rest_move_atr_from_10  gap_atr  trend_share  chop_share
+           FOMC    84          1.193                  0.589    0.258        0.357       0.298
+            PCE   126          0.981                  0.495    0.358        0.405       0.238
+            GDP   125          0.990                  0.484    0.338        0.416       0.272
+            NFP   125          1.008                  0.464    0.423        0.384       0.288
+            PPI   133          0.943                  0.460    0.332        0.444       0.218
+    RetailSales   134          0.860                  0.414    0.337        0.470       0.291
+no listed event  1763          0.881                  0.405    0.351        0.385       0.310
+            CPI   132          0.928                  0.399    0.425        0.356       0.318
+          JOLTS   129          0.879                  0.365    0.315        0.326       0.372

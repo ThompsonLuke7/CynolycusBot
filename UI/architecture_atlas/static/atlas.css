@@ -48,7 +48,7 @@ body {
   overflow:hidden;
   background:var(--bg);
   color:var(--text);
-  font:13px/1.55 var(--font-display);
+  font:14px/1.55 var(--font-display);
 }
 
 [hidden] {
@@ -380,6 +380,46 @@ body.side-panel-open .scope-label {
   font-weight:400;
   font-variant-numeric:tabular-nums;
   letter-spacing:-.5px;
+}
+
+.runtime-hud {
+  min-width:126px;
+}
+
+.runtime-hud>span {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+.runtime-hud>span:before {
+  content:"";
+  display:inline-block;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--cyan);
+  box-shadow:0 0 10px var(--cyan);
+  animation:runtime-pulse 1.8s ease-in-out infinite;
+}
+
+.runtime-hud.unavailable>span:before {
+  background:var(--red);
+  box-shadow:0 0 8px var(--red);
+  animation:none;
+}
+
+.runtime-hud small {
+  display:block;
+  margin-top:2px;
+  color:var(--muted);
+  font-size:12px;
+  white-space:nowrap;
+}
+
+@keyframes runtime-pulse {
+  0%,100% { opacity:.5; transform:scale(.85); }
+  50% { opacity:1; transform:scale(1.12); }
 }
 
 .system-readout {

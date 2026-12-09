@@ -1,0 +1,34 @@
+=== Part 11: fundamentals arms on the top-20 momentum sleeve (liquid-300, PIT, 4 offsets) ===
+decisions 2019-01-04..2026-04-24, prices to 2026-04-30; plain top-20 picks with QMJ known 80%, cyclical flag known 99%
+names changed per rebalance vs the plain top 20: F1_junk_out 9.0, F2_cyc_peak_out 0.4, F3_lossy_pump_pit 1.4
+  F1_junk_out: plain top-20 picks it drops 44.9%; most frequent: MSTR(132), CVNA(93), RIOT(83), HOOD(76), MARA(75), TSLA(73), AMD(64), RKLB(59), QBTS(53), GME(53), COIN(52), VRT(51)
+  F2_cyc_peak_out: plain top-20 picks it drops 2.2%; most frequent: MPC(38), VLO(29), MRO(25), MOS(20), CF(13), AR(13), FANG(9), UAL(9), STLD(4), CLF(4), FCX(3), MU(2)
+  F3_lossy_pump_pit: plain top-20 picks it drops 6.9%; most frequent: QBTS(27), MARA(26), PLUG(25), OKLO(24), RIOT(20), GME(20), NVAX(19), RGTI(19), MRNA(17), WKHS(15), MSTR(15), RKLB(13)
+
+--- VALIDATION 2019-2024 (verdict) ---
+arm                     CAGR med Sharpe med  MDD med / worst     vs own baseline /yr [95% CI]
+base                      +31.5%       0.88  -52.8% / -57.3%        +0.0% [ +0.0%,  +0.0%]
+F1_junk_out               +21.6%       0.76  -43.6% / -44.6%       -10.1% [-17.3%,  +1.2%]
+F2_cyc_peak_out           +32.0%       0.89  -51.7% / -56.6%        +0.2% [ -0.8%,  +1.3%]
+F3_lossy_pump_pit         +31.8%       0.92  -52.2% / -54.4%        -0.2% [ -4.2%,  +2.8%]
+
+b_base                    +22.0%       0.97  -33.8% / -33.9%        +0.0% [ +0.0%,  +0.0%]
+b_F1_junk_out             +18.7%       0.90  -33.9% / -34.3%        -3.1% [ -5.3%,  +0.4%]
+b_F2_cyc_peak_out         +22.1%       0.98  -33.8% / -33.9%        +0.1% [ -0.2%,  +0.4%]
+b_F3_lossy_pump_pit       +22.2%       0.99  -33.6% / -33.8%        -0.0% [ -1.0%,  +0.8%]
+
+SPY                       +16.5%       0.88  -33.8%
+
+--- TEST 2025-01..2026-04 (read once; 21-session blocks) ---
+arm                     CAGR med Sharpe med  MDD med / worst     vs own baseline /yr [95% CI]
+base                      +92.9%       1.41  -41.6% / -42.4%        +0.0% [ +0.0%,  +0.0%]
+F1_junk_out               +52.0%       1.29  -31.7% / -32.7%       -33.7% [-74.8%, +17.4%]
+F2_cyc_peak_out           +95.2%       1.43  -40.4% / -41.9%        +0.8% [ -0.9%,  +3.9%]
+F3_lossy_pump_pit        +107.5%       1.60  -39.0% / -40.3%        +5.7% [ -6.6%, +27.0%]
+
+b_base                    +40.2%       1.34  -25.6% / -26.0%        +0.0% [ +0.0%,  +0.0%]
+b_F1_junk_out             +28.0%       1.20  -22.8% / -22.9%       -10.1% [-22.7%,  +5.4%]
+b_F2_cyc_peak_out         +40.6%       1.35  -25.3% / -25.4%        +0.2% [ -0.2%,  +1.1%]
+b_F3_lossy_pump_pit       +42.6%       1.44  -24.9% / -25.6%        +1.8% [ -1.6%,  +8.0%]
+
+SPY                       +18.0%       1.00  -18.8%

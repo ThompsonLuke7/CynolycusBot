@@ -18,7 +18,8 @@ Two mechanisms:
 2. **Repeat collapse** — any log record repeated within ``--window`` seconds is
    counted rather than printed, and the count is reported when the pattern next
    surfaces. This is what turns 535 identical warnings into roughly one line
-   every five minutes, *without* hiding the first occurrence.
+   every five minutes, *without* hiding the first occurrence. A hidden record's
+   traceback is hidden with it (it would otherwise print with no header).
 
 Anything not recognised is passed through unchanged: the failure mode is
 "too much output", never "silently swallowed".
@@ -73,6 +74,21 @@ MODEL_WARNING_NOTICE = (
     "[console] model artifact version warnings (xgboost/sklearn) suppressed — see log"
 )
 
+#: A traceback is written as plain lines after its log record, so the repeat
+#: collapse used to hide the header and print the traceback orphaned (2026-12-08:
+#: a second broker-timeout traceback appeared under an unrelated websocket line).
+#: Only a block that *starts* with this line right after a hidden record is hidden.
+TRACEBACK_START = "Traceback (most recent call last):"
+#: Lines inside a traceback: indented frames/source/carets, blank lines, chain
+#: separators, and the final ``module.ExceptionName: message`` line.
+_TRACEBACK_BODY = re.compile(
+    r"^(?:\s|$"
+    r"|Traceback \(most recent call last\):"
+    r"|During handling of the above exception"
+    r"|The above exception was the direct cause"
+    r"|[A-Za-z_][\w.]*(?::\s|:?$))"
+)
+
 #: Digits, hex ids and quoted payloads vary between otherwise-identical records;
 #: normalise them so repeats collapse onto one signature.
 _NUMBERS = re.compile(r"\d+")
@@ -93,6 +109,9 @@ class ConsoleFilter:
         self._last_emit: dict[str, float] = {}
         self._suppressed: dict[str, int] = {}
         self._model_warning_seen = False
+        # Traceback of a hidden record: "after" = the record was just hidden,
+        # "inside" = its traceback is being hidden, None = show everything.
+        self._hidden_traceback: str | None = None
 
     def __call__(self, line: str) -> str | None:
         """Return the text to print, or ``None`` to suppress this line."""
@@ -107,10 +126,15 @@ class ConsoleFilter:
 
         for pattern, _reason in DROP_PATTERNS:
             if pattern.search(stripped):
+                # Dropped chatter never carries a traceback; one that follows it is
+                # someone else's (a 2026-12-04 shutdown KeyboardInterrupt) and shows.
+                self._hidden_traceback = None
                 return None
 
         match = LOG_RECORD.match(stripped)
         if match is None:
+            if self._continues_hidden_traceback(stripped):
+                return None
             # Banner text, subprocess stdout, blank lines: always pass through.
             return stripped
 
@@ -119,14 +143,30 @@ class ConsoleFilter:
         last = self._last_emit.get(key)
         if last is not None and (now - last) < self.window:
             self._suppressed[key] = self._suppressed.get(key, 0) + 1
+            self._hidden_traceback = "after"
             return None
 
+        self._hidden_traceback = None
         self._last_emit[key] = now
         held = self._suppressed.pop(key, 0)
         if held:
             mins = int(self.window // 60)
             return f"{stripped}   [+{held} identical suppressed in the last ~{mins}m]"
         return stripped
+
+    def _continues_hidden_traceback(self, line: str) -> bool:
+        """Is this non-record line part of the traceback of a record just hidden?
+
+        Fails open: the first line that is not traceback-shaped ends the state and
+        is shown, so an unrelated print can at worst follow, never be eaten.
+        """
+        if self._hidden_traceback == "after" and line == TRACEBACK_START:
+            self._hidden_traceback = "inside"
+            return True
+        if self._hidden_traceback == "inside" and _TRACEBACK_BODY.match(line):
+            return True
+        self._hidden_traceback = None
+        return False
 
 
 def main() -> int:

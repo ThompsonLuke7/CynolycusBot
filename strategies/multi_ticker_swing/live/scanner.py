@@ -42,6 +42,7 @@ class Signal:
     features: dict[str, Any] = field(default_factory=dict)
     catalyst_score: float = float("nan")   # recency-weighted live catalyst strength (NaN = none)
     catalyst_count: int = 0                 # fresh catalyst records in the lookback window
+    decision_run_id: str | None = None      # decision-state run_id of the scan that produced it
 
 
 class SwingScanner:

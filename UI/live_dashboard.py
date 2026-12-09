@@ -17,12 +17,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TYPE_CHECKING, Callable
+import urllib.error
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 from core.API.Alpaca_API.market_data.bar_aggregator import OhlcvAggregator
+from core.broker_fill_reconciliation import decision_scope
 from core.API.Alpaca_API.market_data.bar_buffer import BarRingBuffer
 from strategies.spy_intraday.Policy.execution_latch import DirectionExecutionLatch
 from strategies.spy_intraday.Policy.order_policy import PHASE4_SWING_SETUP_BODYCLOSE_BODYCLOSE_V1
@@ -86,6 +88,19 @@ if TYPE_CHECKING:
     )
     from core.API.Alpaca_API.market_data.live_stream import AlpacaBarStreamer
     from strategies.spy_intraday.Policy.order_policy import OptionOrderPolicy
+
+
+def _is_connection_error(exc: BaseException) -> bool:
+    """True for a failure that never got an HTTP response (timeout, refused, reset).
+
+    Idle broker maintenance retries on its next cycle, so for these the log needs one
+    line, not a 50-line urllib traceback (2026-12-08: two Alpaca connect timeouts put
+    ~100 traceback lines on the console). An HTTPError did get a response — a 401/403/5xx
+    can be a real fault — so it keeps its traceback.
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
 
 
 def _ts_iso(ts: Any) -> str | None:
@@ -3597,9 +3612,11 @@ class LiveSession:
                 thresholds = inference.last_thresholds() if inference is not None else None
                 # Decision-state archive (core.decision_state_archive): the exact
                 # feature row the models scored, probabilities, thresholds and the
-                # latch outcome. Never raises; the bar handler carries on.
+                # latch outcome. Never raises; the bar handler carries on. The run id
+                # is kept: orders the policy places for this bar carry it below.
+                decision_run_id = lr.new_run_id()
                 lr.archive_spy_decision(
-                    inference=inference, symbol=symbol, bar15=bar15, run_id=lr.new_run_id(),
+                    inference=inference, symbol=symbol, bar15=bar15, run_id=decision_run_id,
                     score=lr._spy_signal_score(probs or {}, raw_action_pos),
                     raw_action=action_raw, raw_pos=raw_action_pos, exec_pos=selected_action_class,
                     gate_status=gate_status, probs=probs or {}, thresholds=thresholds or {},
@@ -3710,13 +3727,16 @@ class LiveSession:
                     return
 
                 policy = order_policies[symbol]
-                result = _timed_phase(
-                    "policy.on_decision", symbol, policy.on_decision,
-                    action=float(selected_action),
-                    closed_bar=bar_payload,
-                    update_bar_state=False,
-                    logger=self._policy_logger(symbol),
-                )
+                # Orders placed (or refused) while acting on this bar are registered
+                # against its archived decision (core.broker_fill_reconciliation).
+                with decision_scope(decision_run_id, module="spy_day_trader"):
+                    result = _timed_phase(
+                        "policy.on_decision", symbol, policy.on_decision,
+                        action=float(selected_action),
+                        closed_bar=bar_payload,
+                        update_bar_state=False,
+                        logger=self._policy_logger(symbol),
+                    )
                 policy_state = policy.snapshot_state()
                 self._store.set_policy_state(symbol, policy_state)
                 event_key = str(result.get("event", "")).strip().lower()
@@ -4500,9 +4520,11 @@ class LiveSession:
                                     self._audit("order_policy", reconcile_event)
                                 _snapshot_broker_state(symbol, policy, force=True)
                             except Exception as exc:
+                                # Connection errors: one line (retried next cycle; the
+                                # traceback still goes to the audit event below).
                                 logger.warning(
                                     "[%s] idle broker maintenance failed: %s",
-                                    symbol, exc, exc_info=True,
+                                    symbol, exc, exc_info=not _is_connection_error(exc),
                                 )
                                 policy_state = policy.snapshot_state()
                                 error_traceback = traceback.format_exc(limit=8)

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from strategies.dealer_positioning.chain import parse_schwab_option_chain, trading_expiration_buckets
 from strategies.dealer_positioning.config import DealerPositioningConfig
 from strategies.dealer_positioning.execution import DealerTradeExecutor
-from strategies.dealer_positioning.levels import compute_gamma_levels
+from strategies.dealer_positioning.levels import compute_gamma_levels, zero_gamma_level
 from strategies.dealer_positioning.models import GammaLevels
 from strategies.dealer_positioning.schwab_adapter import SchwabDealerDataClient
 from strategies.dealer_positioning.signals import DealerSignalEngine, DealerTradeSimulator, PriceCandle
@@ -23,6 +23,11 @@ from strategies.dealer_positioning.storage import DealerPositioningWriter
 logger = logging.getLogger(__name__)
 _ET = ZoneInfo("America/New_York")
 _RTH_START = _time(9, 30)
+#: Longest single wait while the market is closed. One long wait runs on a monotonic
+#: clock that stops while the host sleeps (Windows under WSL), so a wait set at 02:00
+#: for 09:30 fired ~09:52-10:10 on winter mornings and the first ladder came late.
+#: Re-checking the wall clock every minute starts polling at the open.
+_MAX_CLOSED_WAIT_SECONDS = 60.0
 EventSink = Callable[[str, dict[str, Any]], None]
 
 #: Schwab's response when the refresh token has expired or been revoked. This is
@@ -66,6 +71,7 @@ class DealerPositioningRunner:
         self._last_candle: dict[str, PriceCandle] = {}
         self._poll_count = 0
         self._last_expiration_finalize_date = None
+        self._closed_notice_for: datetime | None = None
         #: Set once the Schwab credential is known dead. Polling then stops for
         #: the life of the process instead of reissuing a request that cannot
         #: succeed — on 2026-07-30 this loop logged 535 identical failures across
@@ -111,15 +117,17 @@ class DealerPositioningRunner:
                 self._finalize_expired_trades(now_et)
                 next_open_et = _next_market_open(now_et)
                 sleep_seconds = max(1.0, (next_open_et - now_et).total_seconds())
-                self._emit(
-                    "market_closed",
-                    {
-                        "now_et": now_et.isoformat(),
-                        "next_open_et": next_open_et.isoformat(),
-                        "sleep_seconds": sleep_seconds,
-                    },
-                )
-                self._stop.wait(sleep_seconds)
+                if self._closed_notice_for != next_open_et:      # once per closed period, not every minute
+                    self._closed_notice_for = next_open_et
+                    self._emit(
+                        "market_closed",
+                        {
+                            "now_et": now_et.isoformat(),
+                            "next_open_et": next_open_et.isoformat(),
+                            "sleep_seconds": sleep_seconds,
+                        },
+                    )
+                self._stop.wait(min(sleep_seconds, _MAX_CLOSED_WAIT_SECONDS))
                 continue
             if self._auth_dead_reason is None:
                 for symbol in self.config.symbols:
@@ -211,6 +219,7 @@ class DealerPositioningRunner:
             spot = self._data_client.get_quote_price(symbol)
         if spot is None:
             raise RuntimeError("missing spot price from option chain and quote")
+        chain_rows = rows          # every strike of the fetched expirations, for the repriced flip
         rows = [
             row for row in rows
             if abs(float(row.strike) - float(spot)) <= float(spot) * float(self.config.strike_window_pct)
@@ -252,10 +261,18 @@ class DealerPositioningRunner:
                 self._writer.append_trade(trade)
                 self._emit("trade_opened", trade.to_dict())
 
+        # Archive extras (research only; nothing live reads them): the repriced zero-gamma level the
+        # Amethyst page shows as its gamma flip, from the chain already fetched (no extra request).
+        archive_extra: dict[str, Any] = {"spot": float(spot), "chain_rows": len(chain_rows), "window_rows": len(rows)}
+        try:
+            archive_extra["zero_gamma"] = zero_gamma_level(chain_rows, spot=float(spot), now=now)
+        except Exception as exc:  # noqa: BLE001 - an archive extra must never stop the poll
+            archive_extra["zero_gamma_error"] = str(exc)
         self._writer.write_snapshot(
             symbol=symbol,
             ladder=ladder,
             levels=levels,
+            archive_extra=archive_extra,
             open_trades=[t for t in self._trade_engine.open_trades if t.symbol == symbol],
             closed_trades=[t for t in self._trade_engine.closed_trades if t.symbol == symbol],
         )

@@ -48,6 +48,9 @@ from strategies.dealer_positioning.scripts.capture_historical_snapshots import (
 
 _ET = ZoneInfo("America/New_York")
 OUT_ROOT = REPO / "Data" / "dealer_positioning" / "iv_surface"
+# The shared universe is stocks only. These ETFs are streamed live (scripts/stream_recorder) and traded intraday,
+# so their per-contract open interest and volume are archived too (added 2026-12-05; no history before).
+EXTRA_TICKERS = ("SPY", "QQQ", "IWM", "DIA", "GLD", "SLV", "TLT")
 # Same window UI.dealer_positioning_dashboard.chain_grid requests.
 CHAIN_HORIZON_DAYS = 120
 CONTRACT_KEY = ["symbol", "expiration", "strike", "option_type"]
@@ -147,6 +150,8 @@ def main() -> int:
     parser.add_argument("--universe", default=str(UNIVERSE))
     parser.add_argument("--output-root", default=str(OUT_ROOT))
     parser.add_argument("--tickers", nargs="*", default=None)
+    parser.add_argument("--extra-tickers", nargs="*", default=list(EXTRA_TICKERS),
+                        help="always added to the universe (default: the streamed ETFs); ignored with --tickers")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--sleep-seconds", type=float, default=0.25)
     parser.add_argument("--min-adv", type=float, default=DEFAULT_MIN_ADV)
@@ -164,6 +169,8 @@ def main() -> int:
         min_market_cap=float(args.min_market_cap),
         limit=args.limit,
     )
+    if not args.tickers:
+        symbols = list(dict.fromkeys(symbols + [t.strip().upper() for t in args.extra_tickers if t.strip()]))
     if not symbols:
         raise SystemExit("no symbols selected")
 

@@ -6,8 +6,10 @@ import json
 import os
 import queue
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from typing import Callable, Iterable
 
 import pandas as pd
@@ -925,82 +927,70 @@ def fetch_fmp_earnings_transcripts(
     min_interval_s: float = 0.4,
     timeout: int = 30,
 ) -> pd.DataFrame:
-    """Pull earnings call transcripts from financialmodelingprep.com.
-
-    Free tier: 250 calls/day, no per-minute throttle. Set FMP_API_KEY in .env
-    or pass api_key=. Each transcript becomes a record with the full
-    prepared-remarks + Q&A text in body.
-    """
+    """Read full calls from FMP Stable with a first-observed timestamp per response."""
     load_env_file()
     key = api_key or os.getenv("FMP_API_KEY")
     if not key:
-        return records_from_frame(pd.DataFrame(), source="fmp_transcripts")
+        raise ValueError("FMP transcripts were requested but FMP_API_KEY is missing")
+
+    last_request = 0.0
+
+    def request(endpoint: str, **params) -> list[dict]:
+        nonlocal last_request
+        delay = min_interval_s - (time.monotonic() - last_request)
+        if delay > 0:
+            time.sleep(delay)
+        query = urllib.parse.urlencode({**params, "apikey": key})
+        try:
+            data = _json_url(f"https://financialmodelingprep.com/stable/{endpoint}?{query}", timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"FMP transcript {endpoint} HTTP {exc.code}. Check API access and quotas.") from None
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise RuntimeError(f"FMP transcript {endpoint} could not be fetched or decoded") from None
+        finally:
+            last_request = time.monotonic()
+        if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
+            raise RuntimeError(f"Unexpected FMP response from {endpoint}. Check transcript entitlement.")
+        return data
 
     rows: list[dict] = []
-    last_request = 0.0
     for ticker in _clean_tickers(tickers):
-        elapsed = time.monotonic() - last_request
-        if elapsed < min_interval_s:
-            time.sleep(min_interval_s - elapsed)
-        # First list available transcripts for the ticker
-        list_url = f"https://financialmodelingprep.com/api/v4/earning_call_transcript?symbol={ticker}&apikey={key}"
-        try:
-            req = urllib.request.Request(list_url)
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                listing = json.loads(resp.read())
-        except Exception:
-            listing = []
-        last_request = time.monotonic()
-        if not isinstance(listing, list) or not listing:
-            continue
-        # listing items shape: [year, quarter, date]
-        selected = listing[:max_per_ticker]
-        for entry in selected:
+        listing = request("earning-call-transcript-dates", symbol=ticker)
+        periods = set()
+        for entry in listing:
             try:
-                yr = int(entry[0])
-                qt = int(entry[1])
-                date_str = str(entry[2])
-            except Exception:
-                continue
-            if year is not None and yr != year:
-                continue
-            if quarter is not None and qt != quarter:
-                continue
-            elapsed = time.monotonic() - last_request
-            if elapsed < min_interval_s:
-                time.sleep(min_interval_s - elapsed)
-            t_url = (
-                f"https://financialmodelingprep.com/api/v3/earning_call_transcript/"
-                f"{ticker}?year={yr}&quarter={qt}&apikey={key}"
-            )
-            try:
-                req = urllib.request.Request(t_url)
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    data = json.loads(resp.read())
-            except Exception:
-                data = []
-            last_request = time.monotonic()
-            if not isinstance(data, list) or not data:
-                continue
-            t = data[0]
-            content = str(t.get("content") or "")
-            if not content:
-                continue
-            ts = pd.to_datetime(t.get("date") or date_str, utc=True, errors="coerce")
-            if pd.isna(ts):
-                continue
-            rows.append(
-                {
-                    "ticker": ticker,
-                    "timestamp": ts,
-                    "headline": f"{ticker} Q{qt} {yr} Earnings Call Transcript",
-                    "summary": content[:600],
-                    "body": content[:30000],
-                    "url": "",
-                    "source": "fmp_transcripts",
-                    "source_id": f"{ticker}-{yr}-Q{qt}",
-                }
-            )
+                yr = int(entry["fiscalYear"] if "fiscalYear" in entry else entry["year"])
+                qt = int(entry["quarter"])
+            except (KeyError, TypeError, ValueError):
+                raise RuntimeError("FMP transcript listing is missing a fiscal year or quarter") from None
+            if (year is None or yr == year) and (quarter is None or qt == quarter):
+                periods.add((yr, qt))
+        for yr, qt in sorted(periods, reverse=True)[:max_per_ticker]:
+            data = request("earning-call-transcript", symbol=ticker, year=yr, quarter=qt)
+            observed = datetime.now(timezone.utc)
+            for transcript in data:
+                content = str(transcript.get("content") or "").strip()
+                if not content:
+                    continue
+                if str(transcript.get("symbol", ticker)).upper() != ticker:
+                    raise RuntimeError(f"FMP transcript symbol mismatch for {ticker} Q{qt} {yr}")
+                event_time = pd.to_datetime(transcript.get("date"), utc=True, errors="coerce")
+                if pd.isna(event_time):
+                    raise RuntimeError(f"FMP transcript call date missing for {ticker} Q{qt} {yr}")
+                rows.append(
+                    {
+                        "ticker": ticker,
+                        "timestamp": event_time,
+                        "observed_at": observed,
+                        "available_at": observed,
+                        "headline": f"{ticker} Q{qt} {yr} Earnings Call Transcript",
+                        "summary": content[:600],
+                        "body": content,
+                        "url": "",
+                        "source": "fmp_transcripts",
+                        "source_id": f"{ticker}-{yr}-Q{qt}",
+                    }
+                )
     return records_from_frame(pd.DataFrame(rows), source="fmp_transcripts")
 
 

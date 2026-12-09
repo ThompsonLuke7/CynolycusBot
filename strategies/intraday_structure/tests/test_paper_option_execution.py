@@ -139,6 +139,44 @@ def test_new_positions_per_session_are_capped(tmp_path):
     assert len(client.orders) == 3
 
 
+def _clocked_executor(tmp_path, clock, client, **over):
+    kwargs = {"enabled": True, "target_notional": 1000.0, "max_concurrent_positions": 99,
+              "max_new_positions_per_session": 2, "state_path": str(tmp_path / "open.json")}
+    kwargs.update(over)
+    return IntradayOptionExecutor(client, ExecutionPolicy(**kwargs), select_option_fn=_contract,
+                                  ledger_root=str(tmp_path), now_fn=lambda: clock["now"])
+
+
+def test_the_session_cap_resets_when_the_process_runs_into_the_next_session(tmp_path):
+    """2026-12-01: the server ran from 11-30 into 12-01 and the counter, reset only by
+    a restart, opened 12-01 already at the cap, so the module placed nothing."""
+    clock = {"now": _at(10, 0, day=3)}
+    client = _Client()
+    ex = _clocked_executor(tmp_path, clock, client)
+    for i in range(4):
+        ex.on_entry(_setup(f"A{i}:long:x", f"A{i}"))
+    assert len(client.orders) == 2
+    clock["now"] = _at(9, 45, day=4)                     # same process, next session
+    for i in range(4):
+        ex.on_entry(_setup(f"B{i}:long:x", f"B{i}"))
+    assert len(client.orders) == 4
+
+
+def test_the_session_cap_survives_a_mid_session_restart(tmp_path):
+    clock = {"now": _at(10, 0)}
+    client = _Client()
+    ex = _clocked_executor(tmp_path, clock, client)
+    for i in range(2):
+        ex.on_entry(_setup(f"A{i}:long:x", f"A{i}"))
+    revived = _clocked_executor(tmp_path, clock, client)  # same state_path, same day
+    revived.on_entry(_setup("C0:long:x", "C0"))
+    assert len(client.orders) == 2
+    clock["now"] = _at(9, 45, day=8)                     # a restart on a later session
+    fresh = _clocked_executor(tmp_path, clock, client)
+    fresh.on_entry(_setup("D0:long:x", "D0"))
+    assert len(client.orders) == 3
+
+
 def test_the_same_setup_is_not_bought_twice(tmp_path):
     client = _Client()
     ex = _executor(tmp_path, client)

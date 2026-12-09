@@ -50,7 +50,8 @@ from core.live_4h_exec import (
     reconcile_pending_exit,
     submit_option_exit_with_ladder,
 )
-from core.broker_fill_reconciliation import account_label_for_client, register_order_ownership
+from core.broker_fill_reconciliation import (account_label_for_client, decision_scope,
+                                             register_order_ownership)
 from strategies.intraday_structure.config import ExecutionPolicy
 from strategies.intraday_structure.models import SetupRecord
 
@@ -117,7 +118,13 @@ class IntradayOptionExecutor:
         self._now = now_fn or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
         self._open: dict[str, dict[str, Any]] = {}
+        # The per-session cap counts entries for ONE ET session date. It used to be
+        # a bare int reset only by `reset_session()`, which nothing called, so a
+        # server that ran across midnight started the next session already at the
+        # cap (2026-12-01: 0 orders on 703 closed setups). It is persisted with the
+        # open positions so a mid-session restart does not hand out a fresh 20.
         self._opened_this_session = 0
+        self._opened_session: str | None = None
         self._state_path = Path(policy.state_path)
         self._dte_cutoff = _hhmm(getattr(policy, "dte_cutoff_hhmm", None))
         self._expiring_exit = _hhmm(getattr(policy, "expiring_exit_hhmm", None))
@@ -149,6 +156,10 @@ class IntradayOptionExecutor:
                 raw = json.loads(self._state_path.read_text(encoding="utf-8"))
                 self._open = dict(raw.get("open") or {})
                 logger.info("intraday execution restored %d open position(s)", len(self._open))
+                counter = raw.get("opened_session") or {}
+                if counter.get("date") == self._session_key():
+                    self._opened_session = str(counter["date"])
+                    self._opened_this_session = int(counter.get("count") or 0)
         except Exception:  # noqa: BLE001
             logger.exception("intraday execution: could not restore open positions")
             self._open = {}
@@ -173,12 +184,24 @@ class IntradayOptionExecutor:
         try:
             self._state_path.parent.mkdir(parents=True, exist_ok=True)
             self._state_path.write_text(
-                json.dumps({"updated": self._now().isoformat(), "open": self._open},
+                json.dumps({"updated": self._now().isoformat(), "open": self._open,
+                            "opened_session": {"date": self._opened_session,
+                                               "count": self._opened_this_session}},
                            default=str, indent=1),
                 encoding="utf-8",
             )
         except Exception:  # noqa: BLE001
             logger.exception("intraday execution: could not persist open positions")
+
+    def _session_key(self) -> str:
+        """ET calendar date of now: the session the per-session cap counts."""
+        return self._now().astimezone(ET).date().isoformat()
+
+    def _roll_session_counter(self) -> None:
+        key = self._session_key()
+        if key != self._opened_session:
+            self._opened_session = key
+            self._opened_this_session = 0
 
     # -- broker truth --------------------------------------------------------
 
@@ -303,6 +326,7 @@ class IntradayOptionExecutor:
             return False, "ticker_direction_already_open"
         if len(self._open) >= int(self._policy.max_concurrent_positions):
             return False, "max_concurrent_positions"
+        self._roll_session_counter()
         if self._opened_this_session >= int(self._policy.max_new_positions_per_session):
             return False, "max_new_positions_per_session"
         return True, ""
@@ -407,10 +431,13 @@ class IntradayOptionExecutor:
             setup.metadata["execution_skip"] = "insufficient_options_buying_power"
             return None
 
-        resp = self._client.submit_option_order(
-            symbol=occ, qty=qty, side="buy", order_type="limit",
-            time_in_force="day", limit_price=premium,
-        )
+        # The setup is this module's decision unit (the archive's x__setup_id),
+        # so a refused entry is recorded against it too.
+        with decision_scope(setup_id, module=LEDGER_MODULE):
+            resp = self._client.submit_option_order(
+                symbol=occ, qty=qty, side="buy", order_type="limit",
+                time_in_force="day", limit_price=premium,
+            )
         # Exits register through track_exit_submission; entries did not, so every
         # intraday buy was an unattributed broker fill (5 of 7 on 2026-11-24).
         try:
@@ -420,7 +447,8 @@ class IntradayOptionExecutor:
                 order_id=(resp or {}).get("id"), module=LEDGER_MODULE, symbol=occ, side="buy",
                 qty=float(qty), route="option", reason="entry",
                 root=self._ledger_root or DEFAULT_LEDGER_ROOT,
-                account_label=account_label_for_client(self._client))
+                account_label=account_label_for_client(self._client),
+                decision_id=setup_id)
         except Exception as exc:  # noqa: BLE001 - bookkeeping must not break the entry
             logger.warning("intraday entry %s not registered: %s", occ, exc)
         # A submit response is not a fill. Reading `filled_avg_price` straight
@@ -473,6 +501,7 @@ class IntradayOptionExecutor:
             "setup_type": str(getattr(setup.setup_type, "value", setup.setup_type)),
         }
         self._open[setup_id] = rec
+        self._roll_session_counter()
         self._opened_this_session += 1
         setup.metadata["execution_occ"] = occ
         setup.metadata["execution_entry_order_id"] = rec["entry_order_id"]
@@ -752,10 +781,11 @@ class IntradayOptionExecutor:
             # rejected outright outside 09:30-16:00 ET for options
             # ("options market orders are only allowed during market hours"),
             # which is what turned every after-hours retry into a hard failure.
-            resp = submit_option_exit_with_ladder(
-                self._client, symbol=occ, qty=qty,
-                reason=exit_reason, full_exit=True,
-            ) or {}
+            with decision_scope(setup_id, module=LEDGER_MODULE):
+                resp = submit_option_exit_with_ladder(
+                    self._client, symbol=occ, qty=qty,
+                    reason=exit_reason, full_exit=True,
+                ) or {}
         except Exception as exc:  # noqa: BLE001
             self._record_exit_failure(pos, occ, exc)
             self._persist()
@@ -768,11 +798,12 @@ class IntradayOptionExecutor:
             "u_exit": u_exit, "modelled_entry_price": modelled_entry,
             "modelled_exit_price": modelled_exit, "urgent_exit": bool(urgent),
         }
-        _, record = track_exit_submission(self._client, module=LEDGER_MODULE,
-            item=(occ, "sell", qty, exit_reason, "option"), resp=resp,
-            new_managed=self._open, exit_context={occ: (setup_id, pos)},
-            pos_lookup={occ: {"avg_entry": _f(pos.get("entry_fill_price")) or _f(pos.get("limit_price"))}},
-            bar=self._now().isoformat(), ledger_root=self._ledger_root, ledger_context=context)
+        with decision_scope(setup_id, module=LEDGER_MODULE):
+            _, record = track_exit_submission(self._client, module=LEDGER_MODULE,
+                item=(occ, "sell", qty, exit_reason, "option"), resp=resp,
+                new_managed=self._open, exit_context={occ: (setup_id, pos)},
+                pos_lookup={occ: {"avg_entry": _f(pos.get("entry_fill_price")) or _f(pos.get("limit_price"))}},
+                bar=self._now().isoformat(), ledger_root=self._ledger_root, ledger_context=context)
         self._persist()
         return record
 

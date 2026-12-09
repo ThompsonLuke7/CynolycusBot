@@ -1,0 +1,77 @@
+SPY corrections >= 10% (validation):
+  peak 2018-01-26  trough 2018-02-08  decline 10.0%
+  peak 2018-09-20  trough 2018-12-24  decline 19.3%
+  peak 2020-02-19  trough 2020-03-23  decline 33.8%
+  peak 2022-01-03  trough 2022-10-12  decline 24.5%
+
+C1: per-episode Spearman IC with peak->trough excess return (recovery = trough -> +126 sessions)
+  2018-01-26 (791 names, features from 2017-12-29): qmj +0.10, buffett +0.17, value +0.05, gpa +0.09, cfoa -0.00, altman_z -0.01, fscore -0.05, beta -0.19, lev +0.09, vol_1y -0.18, mom_12_1 -0.03
+  2018-09-20 (787 names, features from 2018-08-31): qmj +0.17, buffett +0.30, value -0.01, gpa +0.04, cfoa +0.01, altman_z -0.06, fscore -0.04, beta -0.41, lev +0.13, vol_1y -0.43, mom_12_1 -0.14
+  2020-02-19 (790 names, features from 2020-01-31): qmj +0.18, buffett +0.05, value -0.28, gpa +0.17, cfoa +0.29, altman_z +0.32, fscore +0.06, beta -0.14, lev +0.01, vol_1y -0.12, mom_12_1 +0.17
+  2022-01-03 (807 names, features from 2021-12-31): qmj +0.11, buffett +0.33, value +0.31, gpa -0.12, cfoa +0.03, altman_z -0.27, fscore +0.04, beta -0.26, lev +0.03, vol_1y -0.32, mom_12_1 +0.02
+  mean over episodes (t-interval over episodes):
+    qmj       peak->trough  +0.140  [+0.087, +0.194]  expected-sign episodes 4/4
+    qmj       recovery 6m   +0.029  [-0.074, +0.132]  expected-sign episodes 2/4
+    buffett   peak->trough  +0.210  [+0.031, +0.389]  expected-sign episodes 4/4
+    buffett   recovery 6m   -0.114  [-0.276, +0.048]  expected-sign episodes 1/4
+    value     peak->trough  +0.021  [-0.315, +0.357]  expected-sign episodes 2/4
+    value     recovery 6m   -0.124  [-0.291, +0.042]  expected-sign episodes 1/4
+    gpa       peak->trough  +0.046  [-0.128, +0.220]  expected-sign episodes 3/4
+    gpa       recovery 6m   +0.099  [-0.021, +0.218]  expected-sign episodes 3/4
+    cfoa      peak->trough  +0.082  [-0.110, +0.273]  expected-sign episodes 3/4
+    cfoa      recovery 6m   +0.081  [-0.033, +0.194]  expected-sign episodes 3/4
+    altman_z  peak->trough  -0.005  [-0.340, +0.331]  expected-sign episodes 1/4
+    altman_z  recovery 6m   +0.096  [+0.040, +0.152]  expected-sign episodes 4/4
+    fscore    peak->trough  +0.001  [-0.075, +0.077]  expected-sign episodes 2/4
+    fscore    recovery 6m   +0.025  [-0.076, +0.126]  expected-sign episodes 2/4
+    beta      peak->trough  -0.251  [-0.415, -0.087]  expected-sign episodes 4/4
+    beta      recovery 6m   +0.102  [-0.110, +0.314]  expected-sign episodes 1/4
+    lev       peak->trough  +0.066  [-0.010, +0.141]  expected-sign episodes 0/4
+    lev       recovery 6m   +0.075  [+0.038, +0.112]  expected-sign episodes 0/4
+    vol_1y    peak->trough  -0.261  [-0.458, -0.065]  expected-sign episodes 4/4
+    vol_1y    recovery 6m   +0.042  [-0.167, +0.252]  expected-sign episodes 2/4
+    mom_12_1  peak->trough  +0.007  [-0.172, +0.185]  expected-sign episodes 2/4
+    mom_12_1  recovery 6m   +0.020  [-0.071, +0.111]  expected-sign episodes 2/4
+
+C2: IC(feature, next-month excess) in SPY down months vs up months (28 down / 95 months)
+  qmj (sign-adjusted) down months                              +0.076 [+0.032, +0.132]  t +3.0  MDE 0.072  n 28
+  qmj (sign-adjusted) up months                                +0.024 [-0.007, +0.049]  t +1.6  MDE 0.040  n 67
+      qmj down - up: +0.053  (SE ~ 0.029)
+  buffett (sign-adjusted) down months                          +0.109 [+0.048, +0.176]  t +3.4  MDE 0.091  n 28
+  buffett (sign-adjusted) up months                            -0.026 [-0.067, +0.007]  t -1.4  MDE 0.053  n 67
+      buffett down - up: +0.135  (SE ~ 0.038)
+  value (sign-adjusted) down months                            +0.004 [-0.088, +0.083]  t +0.1  MDE 0.127  n 28
+  value (sign-adjusted) up months                              +0.005 [-0.028, +0.038]  t +0.3  MDE 0.048  n 67
+      value down - up: -0.001  (SE ~ 0.048)
+  gpa (sign-adjusted) down months                              +0.031 [-0.002, +0.068]  t +1.7  MDE 0.051  n 28
+  gpa (sign-adjusted) up months                                +0.022 [+0.002, +0.039]  t +2.3  MDE 0.026  n 67
+      gpa down - up: +0.009  (SE ~ 0.021)
+  cfoa (sign-adjusted) down months                             +0.041 [+0.000, +0.091]  t +1.7  MDE 0.067  n 28
+  cfoa (sign-adjusted) up months                               +0.022 [-0.001, +0.042]  t +2.0  MDE 0.031  n 67
+      cfoa down - up: +0.019  (SE ~ 0.027)
+  altman_z (sign-adjusted) down months                         +0.020 [-0.041, +0.086]  t +0.6  MDE 0.091  n 28
+  altman_z (sign-adjusted) up months                           +0.018 [-0.011, +0.046]  t +1.2  MDE 0.041  n 67
+      altman_z down - up: +0.002  (SE ~ 0.036)
+  fscore (sign-adjusted) down months                           +0.027 [+0.001, +0.065]  t +1.6  MDE 0.048  n 28
+  fscore (sign-adjusted) up months                             +0.002 [-0.021, +0.024]  t +0.2  MDE 0.032  n 67
+      fscore down - up: +0.025  (SE ~ 0.020)
+  beta (sign-adjusted) down months                             +0.169 [+0.093, +0.249]  t +4.2  MDE 0.113  n 28
+  beta (sign-adjusted) up months                               -0.073 [-0.122, -0.031]  t -3.2  MDE 0.065  n 67
+      beta down - up: +0.243  (SE ~ 0.047)
+  lev (sign-adjusted) down months                              -0.014 [-0.049, +0.015]  t -0.8  MDE 0.047  n 28
+  lev (sign-adjusted) up months                                +0.005 [-0.009, +0.018]  t +0.7  MDE 0.019  n 67
+      lev down - up: -0.019  (SE ~ 0.018)
+  vol_1y (sign-adjusted) down months                           +0.160 [+0.081, +0.238]  t +3.9  MDE 0.113  n 28
+  vol_1y (sign-adjusted) up months                             -0.032 [-0.083, +0.014]  t -1.3  MDE 0.069  n 67
+      vol_1y down - up: +0.191  (SE ~ 0.047)
+  mom_12_1 (sign-adjusted) down months                         +0.100 [+0.041, +0.169]  t +3.0  MDE 0.093  n 28
+  mom_12_1 (sign-adjusted) up months                           -0.033 [-0.076, +0.006]  t -1.6  MDE 0.058  n 67
+      mom_12_1 down - up: +0.133  (SE ~ 0.039)
+
+C3: distressed stop within 12 months (month-end rows 2017-2023, top-1000 universe)
+  lowest Altman Z decile                   distressed     5/   3118 = 0.160% [0.069%, 0.375%]   any stop 4.68%
+  Altman Z other deciles                   distressed     7/  28416 = 0.025% [0.012%, 0.051%]   any stop 2.66%
+  negative FCF + leverage above median     distressed     6/   3686 = 0.163% [0.075%, 0.355%]   any stop 2.17%
+  everyone else with FCF and leverage      distressed    25/  40112 = 0.062% [0.042%, 0.092%]   any stop 2.20%
+  all rows                                 distressed    47/  67679 = 0.069% [0.052%, 0.092%]   any stop 2.22%
+  distinct securities with a distressed stop: 8; examples: MDR, CRC, LK, SIVB, BBBY, FRC, RDBX, FSR

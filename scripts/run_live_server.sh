@@ -51,6 +51,8 @@ SERVER_LOG="$LOG_DIR/server_${DATESTAMP}.log"
 WATCHDOG_LOG="$LOG_DIR/watchdog_${DATESTAMP}.log"
 ACE_TAPE_LOG="$LOG_DIR/ace_candidate_tape_${DATESTAMP}.log"
 ACE_TAPE_PID_FILE="/tmp/cynolycus_ace_candidate_tape.pid"
+BOOK_RECORDER_LOG="$LOG_DIR/schwab_book_recorder_${DATESTAMP}.log"
+BOOK_RECORDER_PID_FILE="/tmp/cynolycus_schwab_book_recorder.pid"
 
 # --- glibc allocator tuning (read once at process start; must be exported here) ---
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
@@ -155,6 +157,27 @@ if [ "${ACE_CANDIDATE_TAPE:-1}" = "1" ]; then
     ACE_TAPE_OWNED=1
     echo "$ACE_TAPE_PID" > "$ACE_TAPE_PID_FILE"
     log "ACE candidate tape started (PID $ACE_TAPE_PID, log $ACE_TAPE_LOG)"
+  fi
+fi
+
+# --- Schwab order-book recorder (on by default; read-only market data) ---------
+# Records Schwab's multi-venue book montage, Level-1 equities, index internals ($TICK $ADD $VIX ...),
+# Level-1 futures (27 roots + /ES /NQ front and next; scripts/stream_recorder/futures.py) and options
+# to Data/stream_recordings/schwab (scripts/stream_recorder/schwab_book_recorder.py).
+# It is deliberately NOT stopped with the server: a server restart must not leave a
+# gap in the only depth history we have. Stop it with
+#   kill "$(cat /tmp/cynolycus_schwab_book_recorder.pid)"
+# Set SCHWAB_BOOK_RECORDER=0 to skip starting it for a launch.
+if [ "${SCHWAB_BOOK_RECORDER:-1}" = "1" ]; then
+  if [ -f "$BOOK_RECORDER_PID_FILE" ] && kill -0 "$(cat "$BOOK_RECORDER_PID_FILE")" 2>/dev/null; then
+    log "Schwab book recorder already running (PID $(cat "$BOOK_RECORDER_PID_FILE"))"
+  else
+    rm -f "$BOOK_RECORDER_PID_FILE"
+    # setsid: its own session, so Ctrl-C at this terminal does not stop recording. setsid may fork,
+    # so $! is not the recorder; the recorder writes its own PID file.
+    setsid nohup "$PYTHON" -u -m scripts.stream_recorder.schwab_book_recorder \
+      --pid-file "$BOOK_RECORDER_PID_FILE" >> "$BOOK_RECORDER_LOG" 2>&1 < /dev/null &
+    log "Schwab book recorder started (log $BOOK_RECORDER_LOG; PID in $BOOK_RECORDER_PID_FILE)"
   fi
 fi
 

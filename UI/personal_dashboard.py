@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlparse
 
 from core.personal_portfolio import analysis, data, trade_analysis, trade_bars, trade_chart, trade_history, trade_timing
 from core.personal_portfolio.holdings import fetch_holdings
-from UI.ui_chrome import NAV_HTML, THEME_LINK, serve_theme_css
+from UI.ui_chrome import CHART_LIB_SCRIPT, CHART_LIB_URL, NAV_HTML, THEME_LINK, serve_chart_lib, serve_theme_css
 
 logger = logging.getLogger(__name__)
 DEFAULT_PORT = 8778
@@ -277,7 +277,7 @@ class PersonalDashboardApp:
 
 PAGE = r'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Personal Portfolio — Cynolycus</title>__THEME__
-<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+__CHARTLIB__
 <style>
 main{max-width:1500px;margin:auto;padding:18px 16px}h1{margin:0;font-size:24px}h2{font-size:15px;margin:0}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
@@ -563,15 +563,15 @@ function hRender(){let rep=H.rep;if(!rep)return;let all=hFilter(true),res=all.fi
 }
 let PC=null,TC=null;
 const chartOpts=()=>({autoSize:true,layout:{background:{type:'solid',color:'#11191e'},textColor:'#94a4a9'},grid:{vertLines:{color:'rgba(148,164,169,.07)'},horzLines:{color:'rgba(148,164,169,.07)'}},rightPriceScale:{borderColor:'#263238'},timeScale:{borderColor:'#263238',timeVisible:true,secondsVisible:false},crosshair:{mode:0}});
-function pnlCurve(res){if(!window.LightweightCharts){$('#pnlchart').innerHTML='<div class=small>Chart library did not load (needs internet for unpkg.com).</div>';return}
- if(!PC){let c=LightweightCharts.createChart($('#pnlchart'),{...chartOpts(),timeScale:{borderColor:'#263238'}});PC={c,s:c.addBaselineSeries({baseValue:{type:'price',price:0},topLineColor:'#26a69a',bottomLineColor:'#ef5350',topFillColor1:'rgba(38,166,154,.25)',topFillColor2:'rgba(38,166,154,.02)',bottomFillColor1:'rgba(239,83,80,.02)',bottomFillColor2:'rgba(239,83,80,.25)',priceFormat:{type:'price',precision:0,minMove:1}})}}
+function pnlCurve(res){if(!window.LightweightCharts){$('#pnlchart').innerHTML='<div class=small>Chart library did not load.</div>';return}
+ if(!PC){let c=LightweightCharts.createChart($('#pnlchart'),{...chartOpts(),timeScale:{borderColor:'#263238'}});PC={c,s:c.addSeries(LightweightCharts.BaselineSeries,{baseValue:{type:'price',price:0},topLineColor:'#26a69a',bottomLineColor:'#ef5350',topFillColor1:'rgba(38,166,154,.25)',topFillColor2:'rgba(38,166,154,.02)',bottomFillColor1:'rgba(239,83,80,.02)',bottomFillColor2:'rgba(239,83,80,.25)',priceFormat:{type:'price',precision:0,minMove:1}})}}
  let byDay={};res.forEach(e=>{byDay[e.close_date]=(byDay[e.close_date]||0)+e.pnl});let cum=0,pts=Object.keys(byDay).sort().map(d=>({time:d,value:(cum+=byDay[d])}));
  PC.s.setData(pts);PC.c.timeScale().fitContent()}
 function tcFresh(){if(TC){TC.c.remove();TC=null}let c=LightweightCharts.createChart($('#tradechart'),chartOpts());
- let candles=c.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350',priceLineVisible:false});
- let vol=c.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});c.priceScale('vol').applyOptions({scaleMargins:{top:.86,bottom:0}});
- let pt=col=>c.addLineSeries({color:col,lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false});
- TC={c,candles,vol,entry:pt('#26a69a'),exit:pt('#ef5350')};return TC}
+ let candles=c.addSeries(LightweightCharts.CandlestickSeries,{upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350',priceLineVisible:false});
+ let vol=c.addSeries(LightweightCharts.HistogramSeries,{priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});c.priceScale('vol').applyOptions({scaleMargins:{top:.86,bottom:0}});
+ let pt=col=>c.addSeries(LightweightCharts.LineSeries,{color:col,lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:5,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false});
+ TC={c,candles,marks:LightweightCharts.createSeriesMarkers(candles,[]),vol,entry:pt('#26a69a'),exit:pt('#ef5350')};return TC}
 function reviewHtml(e){let c=e.ctx||{},L=[],M=v=>v==null?'—':sgn(v),P=(v,d=1)=>spct(v,d);
  if(c.feature_note)return '<span class=small>Timing review unavailable: '+esc(c.feature_note)+'.</span>';
  if(c.entry_style!=null||c.entry_pctile!=null)L.push('<b>Entry</b> ('+esc(c.entry_style||'—')+'): in the '+(c.entry_pctile==null?'—':num(c.entry_pctile*100,0))+'th percentile of the ±5-session range (0 = the low); within 5 sessions it went '+P(c.entry_wait_5d)+' against/for you at its best; the stock had already moved '+P(c.entry_prerun_5d)+' off its 5-session extreme. 10-session move before entry '+P(c.ret_10d_dir)+(c.days_to_earnings!=null?'; next earnings '+c.days_to_earnings+'d away':'')+'.');
@@ -585,12 +585,12 @@ async function hChart(){document.querySelectorAll('#ct_tf button').forEach(b=>b.
  $('#ct_title').textContent=ep&&H.tf!=='ticker'?(ep.kind==='option'?ep.underlying+' '+ep.expiry+' '+ep.strike+' '+ep.put_call:ep.symbol):H.ticker+': all trades';
  $('#ct_sub').innerHTML=ep&&H.tf!=='ticker'?esc(ep.open_date)+' → '+esc(ep.close_date||'open')+' · '+(ep.pnl!=null?sgn(ep.pnl)+' ('+pct(ep.return_pct,0,true)+')':ep.unrealized!=null?'<i>'+sgn(ep.unrealized)+' unrealized</i>':'P&L unknown')+(ep.kind==='option'?' · bars: '+esc(ep.chart_symbol):''):'Loading…';
  $('#ct_notes').textContent='Loading bars…';$('#ct_fills').innerHTML='';$('#ct_review').innerHTML='';
- if(!window.LightweightCharts){$('#ct_notes').textContent='Chart library did not load (needs internet for unpkg.com).';return}
+ if(!window.LightweightCharts){$('#ct_notes').textContent='Chart library did not load.';return}
  try{let resp=await fetch(url,{cache:'no-store'}),d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');
   let t=tcFresh();if(d.error){$('#ct_notes').textContent=d.error;return}
   t.candles.setData(d.bars.map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close})));
   t.vol.setData(d.bars.map(b=>({time:b.time,value:b.volume,color:b.close>=b.open?'rgba(38,166,154,.28)':'rgba(239,83,80,.28)'})));
-  t.candles.setMarkers(d.markers||[]);t.entry.setData((d.points||{}).entry||[]);t.exit.setData((d.points||{}).exit||[]);
+  t.marks.setMarkers(d.markers||[]);t.entry.setData((d.points||{}).entry||[]);t.exit.setData((d.points||{}).exit||[]);
   (d.price_lines||[]).forEach(p=>t.candles.createPriceLine({price:p.price,color:p.color,lineWidth:1,lineStyle:p.style,axisLabelVisible:true,title:p.title}));
   if(d.visible)t.c.timeScale().setVisibleRange(d.visible);else t.c.timeScale().fitContent();
   if(H.tf==='ticker')$('#ct_sub').textContent=(d.n_episodes||0)+' trade(s) on '+d.symbol+' · daily bars, raw prices';
@@ -654,8 +654,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/static/cynolycus_theme.css":
             serve_theme_css(self)
             return
+        if url.path == CHART_LIB_URL:
+            serve_chart_lib(self)
+            return
         if url.path == "/":
-            self._send(PAGE.replace("__NAV__", NAV_HTML).replace("__THEME__", THEME_LINK).encode(),
+            self._send(PAGE.replace("__NAV__", NAV_HTML).replace("__THEME__", THEME_LINK).replace("__CHARTLIB__", CHART_LIB_SCRIPT).encode(),
                        ctype="text/html; charset=utf-8")
             return
         try:

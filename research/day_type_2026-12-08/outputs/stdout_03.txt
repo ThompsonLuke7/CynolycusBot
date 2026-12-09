@@ -1,0 +1,83 @@
+sessions with news: 90  (a |rho| above ~0.21 is distinguishable from zero)
+               feature  n  rho_rest_tr  rho_rest_move_atr  rho_day_tr
+          on_n_all_rel 26       -0.353             -0.396      -0.135
+on_kw_trade_tariff_rel 26       -0.349             -0.384      -0.215
+        on_n_index_rel 26       -0.386             -0.369      -0.045
+        on_n_macro_rel 26       -0.330             -0.287      -0.147
+    on_kw_ai_chips_rel 26       -0.276             -0.272      -0.032
+    on_kw_trade_tariff 90       -0.169             -0.230      -0.134
+              on_n_all 90       -0.133             -0.196      -0.086
+            on_n_index 90       -0.130             -0.192      -0.069
+        on_kw_ai_chips 90       -0.139             -0.190      -0.087
+     on_kw_geopolitics 90       -0.151             -0.186      -0.069
+            on_n_macro 90       -0.134             -0.184      -0.087
+       on_kw_fed_rates 90       -0.131             -0.165      -0.118
+   on_kw_fed_rates_rel 26       -0.267             -0.129      -0.277
+       on_kw_inflation 90       -0.068             -0.101      -0.112
+   on_kw_inflation_rel 25       -0.132             -0.078      -0.254
+ on_kw_geopolitics_rel 26       -0.237             -0.064       0.169
+            on_kw_jobs 90       -0.080             -0.056      -0.019
+       econ_in_session 90        0.035              0.044       0.119
+         econ_pre_open 90       -0.054             -0.031       0.025
+
+features past the noise line on any target: 9 of 19 (about 3 expected by chance)
+               feature  n  rho_rest_tr  rho_rest_move_atr  rho_day_tr
+          on_n_all_rel 26       -0.353             -0.396      -0.135
+on_kw_trade_tariff_rel 26       -0.349             -0.384      -0.215
+        on_n_index_rel 26       -0.386             -0.369      -0.045
+        on_n_macro_rel 26       -0.330             -0.287      -0.147
+    on_kw_ai_chips_rel 26       -0.276             -0.272      -0.032
+    on_kw_trade_tariff 90       -0.169             -0.230      -0.134
+   on_kw_fed_rates_rel 26       -0.267             -0.129      -0.277
+   on_kw_inflation_rel 25       -0.132             -0.078      -0.254
+ on_kw_geopolitics_rel 26       -0.237             -0.064       0.169
+
+high-importance releases and day type:
+            rest_move_atr       rest_tr       day_tr      
+                    count  mean   count  mean  count  mean
+has_release                                               
+False                  40  0.30      40  0.43     40  0.39
+True                   50  0.41      50  0.45     50  0.50
+day_type     chop  middle  trend
+has_release                     
+False          16      14     10
+True           13      17     20
+
+X3 trend days and chop days: biggest overnight stories (by copies across tickers/sources)
+  TREND 2026-08-03 trend ratio 0.84 spreads $-220 | releases: ISM Manufacturing PMI
+  TREND 2026-08-05 trend ratio 0.83 spreads $-105 | releases: ISM Services PMI
+  TREND 2026-08-04 trend ratio 0.82 spreads $-153 | releases: JOLTs Job Openings
+  TREND 2026-09-21 trend ratio 0.82 spreads $-218 | releases: -
+         - The Hidden Winners Inside SCHD - September 2026
+         - Higher For Longer And Longer
+         - Bitcoin Tops $80,000, S&P 500 Slips as Yields Reclaim 5%: Stock Market Today
+  TREND 2026-09-03 trend ratio 0.81 spreads $-460 | releases: ISM Services PMI
+         - Nvidia Jumps On AI Bid, Software Stocks Dip: Stock Market Today
+         - Exchange-Traded Funds, Equity Futures Mixed Pre-Bell Wednesday Amid Escalating US-Iran Tensions
+         - EXCLUSIVE: Top 12 Most-Searched Tickers in August on Benzinga Pro – SpaceX, Nebius Climb, Palantir Returns
+  TREND 2026-06-17 trend ratio 0.79 spreads $-447 | releases: FOMC Economic Projections; Fed Interest Rate Decision; Fed Press Conference; Retail Sales MoM
+  TREND 2026-07-29 trend ratio 0.77 spreads $-441 | releases: Fed Interest Rate Decision; Fed Press Conference
+  TREND 2026-09-23 trend ratio 0.77 spreads $+48 | releases: -
+         - Nasdaq 100 Rallies, Intel Soars 14%: Stock Market Today
+         - September Stagnation Marked By Record-Low Yields, High Duration Risk And High Valuations
+         - Meta's Muse Sends the Nasdaq to a Record and Rekindles the AI Trade
+  CHOP  2026-06-23 trend ratio 0.01 spreads $+194 | releases: -
+  CHOP  2026-07-24 trend ratio 0.05 spreads $+395 | releases: -
+  CHOP  2026-09-10 trend ratio 0.05 spreads $+238 | releases: Existing Home Sales; PPI MoM
+         - ValuEngine Weekly Commentary: Advancing Nuclear Energy And Evaluating Its Current Place Within Dynamic Asset Strategies
+         - Oil Tops $100, Meta and Cloudflare Jump On AI Breakthroughs: Stock Market Today
+         - ​From Apple To NVIDIA: Big Tech's Volatility Calendar Is Loaded
+  CHOP  2026-09-01 trend ratio 0.07 spreads $+196 | releases: ISM Manufacturing PMI; JOLTs Job Openings
+         - Why The Fed Might Raise Rates Despite August Job Declines
+         - Oil Jumps Near $90 On Iran Risk, California Utilities Crater: Stock Market Today
+         - A Clearer Policy Path
+  CHOP  2026-08-25 trend ratio 0.09 spreads $+61 | releases: -
+         - Memory Stocks Slide as Trump Threatens 50% Tariffs on Canadian Autos, Steel in 2027: Stock Market Today
+         - The Economically Sensitive Materials Sector Is Breaking Out
+         - Trump’s 50% Canada Auto Tariff Shock: These ETFs Could Be in the Crosshairs
+  CHOP  2026-06-12 trend ratio 0.09 spreads $+747 | releases: Michigan Consumer Sentiment Prel
+  CHOP  2026-07-15 trend ratio 0.09 spreads $+109 | releases: Fed Chair Warsh Testimony; PPI MoM
+  CHOP  2026-08-21 trend ratio 0.10 spreads $+74 | releases: -
+         - Bessent's Bond Rescue Fizzles, Walmart Craters 9%: Stock Market Today
+         - Moderna Doubles, Gold Rallies To $4,500 As Dollar Sinks: Stock Market Today
+         - Exchange-Traded Funds Lower, Equity Futures Mixed Pre-Bell Thursday Amid Renewed Inflation Concerns

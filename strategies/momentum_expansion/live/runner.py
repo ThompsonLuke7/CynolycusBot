@@ -34,6 +34,7 @@ from strategies.momentum_expansion.data.bars import (
     fetch_universe_bars,
 )
 from core.live_state import module_state_lock, load_state, save_state
+from core.broker_fill_reconciliation import decision_scope
 from core.governed_plan_execution import submit_plan_via_router
 from core.live_4h_exec import (
     ExecPolicy,
@@ -573,7 +574,7 @@ class MomentumLiveRunner:
         # it cannot explain, so the scored frame is the evidence, not a nicety.
         self._last_gate = {"targets": targets, "entry_ok": entry_ok,
                            "signal_audits": sa_map, "bar": ts_used,
-                           "ranked": ranked}
+                           "ranked": ranked, "run_id": run_id}
         return emitted
 
     # ---- exit management ----
@@ -726,7 +727,11 @@ class MomentumLiveRunner:
         signal_audits = gate["signal_audits"] if gate else {}
         entry_ok = gate["entry_ok"] if gate else {}
 
-        with module_state_lock("momentum_expansion") as acquired:
+        # Every order this pass places (and every refusal) is labelled with its
+        # decision. No ranking this pass means no decision id: exits of held
+        # names are then recorded unlinked rather than tied to a stale run.
+        with decision_scope((gate or {}).get("run_id"), module="momentum_expansion"), \
+                module_state_lock("momentum_expansion") as acquired:
             if not acquired:
                 logger.warning("momentum_expansion state transaction already running; skipping pass")
                 return {"skipped": "state_locked"}

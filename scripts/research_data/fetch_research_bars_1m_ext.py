@@ -157,13 +157,13 @@ def _client():
 
 
 def _get_bars(client, symbols: list[str], timeframe, start: datetime, end: datetime,
-              adjustment: str = ADJUSTMENT) -> pd.DataFrame:
+              adjustment: str = ADJUSTMENT, feed: str = "sip") -> pd.DataFrame:
     """One multi-symbol request (all pages) with retry on rate limits / transient errors."""
     from alpaca.data.enums import Adjustment, DataFeed
     from alpaca.data.requests import StockBarsRequest
 
     req = StockBarsRequest(symbol_or_symbols=symbols, timeframe=timeframe, start=start, end=end,
-                           adjustment=Adjustment(adjustment), feed=DataFeed.SIP, limit=None)
+                           adjustment=Adjustment(adjustment), feed=DataFeed(feed), limit=None)
     for attempt in range(1, 7):
         try:
             df = client.get_stock_bars(req).df

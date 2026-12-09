@@ -36,6 +36,10 @@ JOINS. ``run_id`` is also stamped onto each pick's signal audit
 (``stamp_run_id``) as ``decision_run_id``. Order-plan audits and order audits
 embed the signal audit, so the contract chosen, the quote at decision and the
 order outcome join back to the archived row by ``(decision_run_id, ticker)``.
+Since 2026-12-01 every registered order and every refused submission also
+carries ``decision_id`` (``core.broker_fill_reconciliation.decision_scope``), so
+``decision_orders`` joins a decision to its orders, broker fills and rejection
+reasons by id.
 
 SAFETY. Archiving must never stop a trading run. ``archive_decision_state``
 logs and returns ``None`` on any failure unless ``strict=True`` (tests).
@@ -47,6 +51,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -558,6 +563,62 @@ def order_plan_actions(audit_log: str | Path) -> pd.DataFrame:
                     "disposition": plan.get("disposition"),
                 })
     return pd.DataFrame(rows)
+
+
+_OCC = re.compile(r"^([A-Z.]{1,6})\d{6}[CP]\d{8}$")
+
+
+def _underlying(symbol: Any) -> str:
+    text = str(symbol or "").upper()
+    match = _OCC.match(text)
+    return match.group(1) if match else text
+
+
+def decision_orders(*, account_label: str = "paper", root: str | Path | None = None) -> pd.DataFrame:
+    """Every order a decision produced, with what the broker did with it.
+
+    One row per registered order (``status`` filled / partial / unfilled, with
+    filled qty, VWAP fill price and fill times from the broker FILL journal) and
+    one per refused or failed submission (``status`` rejected / error, with the
+    HTTP status, broker code and message). ``ticker`` is the underlying of an
+    option symbol.
+
+    Join to the archive on ``run_id == decision_id`` and ``ticker``; for
+    intraday structure the decision id is the setup id (``x__setup_id``). Rows
+    with no ``decision_id`` were placed before 2026-12-01 or outside any
+    decision (a risk-pass stop, a reconcile). The fill journal only reaches the
+    last reconciliation, so ``unfilled`` can mean "not reconciled yet": refresh
+    with ``python -m core.broker_fill_reconciliation`` first.
+    """
+    from core.broker_fill_reconciliation import order_fills, order_rejections
+
+    rows: list[dict[str, Any]] = []
+    for r in order_fills(account_label=account_label, root=root):
+        rows.append({
+            "decision_id": r.get("decision_id"), "module": r.get("module"),
+            "ticker": _underlying(r.get("symbol")), "symbol": r.get("symbol"),
+            "side": r.get("side"), "route": r.get("route"), "reason": r.get("reason"),
+            "status": r.get("status"), "recorded_at": r.get("registered_at"),
+            "order_id": r.get("order_id"), "ordered_qty": r.get("ordered_qty"),
+            "filled_qty": r.get("filled_qty"), "avg_fill_price": r.get("avg_fill_price"),
+            "first_fill_at": r.get("first_fill_at"), "last_fill_at": r.get("last_fill_at"),
+            "http_status": None, "reject_code": None, "reject_message": None,
+        })
+    for r in order_rejections(account_label=account_label, root=root):
+        rows.append({
+            "decision_id": r.get("decision_id"), "module": r.get("module"),
+            "ticker": _underlying(r.get("symbol")), "symbol": r.get("symbol"),
+            "side": r.get("side"), "route": r.get("route"), "reason": r.get("reason"),
+            "status": r.get("outcome"), "recorded_at": r.get("recorded_at"),
+            "order_id": None, "ordered_qty": r.get("qty"),
+            "filled_qty": 0.0, "avg_fill_price": None, "first_fill_at": None, "last_fill_at": None,
+            "http_status": r.get("http_status"), "reject_code": r.get("code"),
+            "reject_message": r.get("message"),
+        })
+    columns = ["decision_id", "module", "ticker", "symbol", "side", "route", "reason", "status",
+               "recorded_at", "order_id", "ordered_qty", "filled_qty", "avg_fill_price",
+               "first_fill_at", "last_fill_at", "http_status", "reject_code", "reject_message"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 # --------------------------------------------------------------------------- intraday structure

@@ -6,13 +6,25 @@ import json
 import pytest
 
 from UI.hub_dashboard import HubDashboardApp, _Dash, _json_safe
-from UI.ui_chrome import NAV_HTML
+from UI.ui_chrome import NAV_HTML, NAV_SECTIONS
 
 pytestmark = pytest.mark.safe
 
 
 def test_shared_navigation_includes_intraday_structure_dashboard():
     assert '"Intraday Structure",8774' in NAV_HTML
+
+
+def test_shared_navigation_groups_order_routes_separately_from_read_only_pages():
+    grouped = {name: {item[0] for item in items} for name, items in NAV_SECTIONS}
+
+    assert grouped["Trading"] == {
+        "SPY Intraday", "Swing", "HTF Swing", "Momentum", "Dealer Positioning",
+        "Dealer Ranker", "Meta Ranker"
+    }
+    assert {"Library", "Trade Library", "Intraday Structure", "Amethyst"} <= grouped["Research & data"]
+    assert 'id="cyno-nav-toggle"' in NAV_HTML
+    assert "cyno-sidebar-collapsed" in NAV_HTML
 
 
 def test_json_safe_replaces_nonfinite_values():

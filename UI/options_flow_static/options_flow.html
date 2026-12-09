@@ -1,0 +1,384 @@
+<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Options Flow — Cynolycus</title>__THEME__
+<style>
+[hidden]{display:none!important}
+.wrap{padding:14px 18px 40px;margin:0 auto;max-width:1680px}
+h1{margin:4px 0 2px}
+.sub{color:var(--muted);margin:0 0 10px;max-width:1100px}
+.status{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted);margin:6px 0 12px}
+.status b{color:var(--text);font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:#55636a;vertical-align:middle}
+.dot.ok{background:var(--green)}.dot.warn{background:var(--yellow)}.dot.bad{background:var(--red)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--muted);padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+.tabs button.on{color:var(--text);background:var(--panel);border-color:var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px}
+.bar .lbl{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.preset{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:4px 10px;border-radius:14px;cursor:pointer;font-size:13px}
+.preset.on{border-color:var(--green);color:var(--green)}
+.bar input[type=search],.bar select{background:var(--panel);border:1px solid var(--line);color:var(--text);padding:4px 8px;border-radius:6px;font-size:13px}
+.chk{display:inline-flex;gap:5px;align-items:center;font-size:13px;cursor:pointer;user-select:none}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin:0 0 14px}
+.section h2{margin:0 0 2px}
+.section .when{color:var(--muted);font-size:13px;margin:0 0 10px}
+.tbl{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#0f171b;color:var(--muted);font-weight:600;text-align:right;padding:7px 8px;white-space:nowrap;cursor:pointer;user-select:none;border-bottom:1px solid var(--line);z-index:1}
+th[title]{text-decoration:underline dotted #4b5a60;text-underline-offset:3px}
+th.l,td.l{text-align:left}
+th.sorted{color:var(--text)}
+td{text-align:right;padding:5px 8px;border-bottom:1px solid #18232a;white-space:nowrap}
+tr:hover td{background:#142027}
+td a.sym{font-weight:700;color:var(--text)}
+td a.sym:hover{color:var(--green)}
+.pos{color:var(--green)}.neg{color:var(--red)}.hot{color:var(--yellow);font-weight:700}.dim{color:#61737a}
+.C{color:var(--green)}.P{color:var(--red)}
+.split{display:inline-block;width:52px;height:6px;border-radius:3px;background:var(--red);vertical-align:middle;margin-right:6px;overflow:hidden}
+.split i{display:block;height:100%;background:var(--green)}
+.tag{display:inline-block;padding:1px 6px;margin:0 3px 0 0;border-radius:9px;font-size:11px;font-weight:700;letter-spacing:.3px;border:1px solid var(--line);color:var(--muted)}
+.tag.open{color:var(--green);border-color:#2f6b5a}.tag.closed{color:var(--red);border-color:#6b2f2f}
+.tag.rep{color:var(--yellow);border-color:#6b5a2f}.tag.er{color:#b9a7ff;border-color:#4b3f80}
+.tag.big{color:var(--text);border-color:#55636a}
+.tag.div{color:#7fd1e8;border-color:#2f5a6b}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0;max-width:1150px}
+.note b{color:var(--text)}
+.warnbox{background:#2a2412;border:1px solid #5a4a1c;color:var(--yellow);padding:7px 11px;border-radius:6px;font-size:13px;margin:0 0 10px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:1300px){.cols2{grid-template-columns:1fr}}
+.names{font:13px ui-monospace,monospace;line-height:1.7;color:var(--text)}
+.count{color:var(--muted);font-size:12px;margin-left:6px}
+</style></head><body>
+__NAV__
+<div class=wrap>
+<h1>Options Flow</h1>
+<p class=sub>What traded, what opened new positions, and what looks unusual in options, for every name we record. Display only: none of these numbers has passed a test as a trading signal here (see <i>What the evidence says</i> on the Coverage tab).</p>
+<div class=status id=status>Loading…</div>
+<div class=tabs id=tabs>
+  <button data-tab=live class=on>Live today</button>
+  <button data-tab=hot>Hottest names</button>
+  <button data-tab=opened>Positions opened</button>
+  <button data-tab=unusual>Unusual contracts</button>
+  <button data-tab=coverage>Coverage &amp; notes</button>
+</div>
+
+<div data-pane=live>
+  <div class=warnbox id=liveWarn hidden></div>
+  <div class=section>
+    <h2>Streamed names today</h2>
+    <div class=when id=liveWhen></div>
+    <div class=bar><span class=lbl>Rank by</span>
+      <button class=preset data-t=live data-k=premium data-d=1>Most premium</button>
+      <button class=preset data-t=live data-k=pace data-d=1>Heating up</button>
+      <button class=preset data-t=live data-k=lean data-d=1>Bullish lean</button>
+      <button class=preset data-t=live data-k=lean data-d=0>Bearish lean</button>
+      <button class=preset data-t=live data-k=unusual data-d=1>Most unusual</button>
+      <button class=preset data-t=live data-k=big_prints data-d=1>Most big trades</button>
+      <span class=lbl style="margin-left:10px">Window</span>
+      <select id=liveWindow><option value=15>15 min</option><option value=30 selected>30 min</option><option value=60>60 min</option></select>
+      <input type=search placeholder="Filter symbol" data-filter=live>
+    </div>
+    <div class=tbl id=t_live></div>
+    <p class=note>Premium covers each streamed contract's whole day volume: trades the stream saw count at their trade price, and volume it missed (before the first update, or during a recorder gap) counts at the current quote midpoint. <b>Lean</b> and <b>pace</b> come from recorded trades only, so they cover only the minutes the stream was up. Side (bought at the ask or sold at the bid) is read from the quote before each update. Schwab merges updates, so the side is an estimate and has not been checked against a true tape.</p>
+  </div>
+  <div class=section>
+    <h2>Unusual contracts today</h2>
+    <div class=when id=liveUWhen></div>
+    <div class=bar><input type=search placeholder="Filter symbol" data-filter=liveu>
+      <label class=chk><input type=checkbox id=fLive0 checked> Hide same-day expiry (0DTE)</label>
+      <label class=chk><input type=checkbox id=fLiveIdx> Hide index ETFs (SPY, QQQ, IWM, DIA)</label></div>
+    <div class=tbl id=t_liveu></div>
+  </div>
+</div>
+
+<div data-pane=hot hidden>
+  <div class=section>
+    <h2>Hottest names vs their own normal</h2>
+    <div class=when id=hotWhen></div>
+    <div class=bar><span class=lbl>Rank by</span>
+      <button class=preset data-t=hot data-k=volume_z data-d=1>Hottest vs normal</button>
+      <button class=preset data-t=hot data-k=volume_z data-d=0>Cooling off</button>
+      <button class=preset data-t=hot data-k=pcr_volume_z data-d=0>Call-heavy vs normal</button>
+      <button class=preset data-t=hot data-k=pcr_volume_z data-d=1>Put-heavy vs normal</button>
+      <button class=preset data-t=hot data-k=unusual_premium data-d=1>Most unusual premium</button>
+      <button class=preset data-t=hot data-k=total_premium data-d=1>Most premium</button>
+      <span class=lbl style="margin-left:6px">Min volume</span>
+      <select id=hotMin><option value=2000>2k</option><option value=10000 selected>10k</option><option value=50000>50k</option><option value=100000>100k</option></select>
+      <input type=search placeholder="Filter symbol" data-filter=hot>
+    </div>
+    <div class=tbl id=t_hot></div>
+    <p class=note>Every optionable name in the nightly chain archive that traded at least <span class=minvol>2,000</span> contracts. <b>z</b> compares the name with its own previous 20 archive nights (the current night excluded): +2 means about two standard deviations above its usual level. Volume carries no buyer or seller side.</p>
+  </div>
+</div>
+
+<div data-pane=opened hidden>
+  <div class=section>
+    <h2>New positions opened (open-interest confirmed)</h2>
+    <div class=when id=openWhen></div>
+    <div class=bar><span class=lbl>Rank by</span>
+      <button class=preset data-t=opened data-k=call_oi_net data-d=1>Most calls opened</button>
+      <button class=preset data-t=opened data-k=put_oi_net data-d=1>Most puts opened</button>
+      <button class=preset data-t=opened data-k=net_oi data-d=0>Most closed</button>
+      <button class=preset data-t=opened data-k=oi_growth data-d=1>Fastest OI growth</button>
+      <button class=preset data-t=opened data-k=pcr_open_z data-d=0>Call-heavy opening vs normal</button>
+      <button class=preset data-t=opened data-k=pcr_open_z data-d=1>Put-heavy opening vs normal</button>
+      <input type=search placeholder="Filter symbol" data-filter=opened>
+    </div>
+    <div class=tbl id=t_opened></div>
+    <p class=note>Open interest is counted overnight, so a day's opened positions are only known the next morning. We see them at the next evening's capture. A rise in open interest means new positions were created; it does not say whether the buyer or the seller opened them. A contract's rise counts only when that day's volume could have produced it. Contracts that expired that day can't be confirmed.</p>
+  </div>
+</div>
+
+<div data-pane=unusual hidden>
+  <div class=section>
+    <h2>Unusual contracts</h2>
+    <div class=when id=unWhen></div>
+    <div class=bar>
+      <span class=lbl>Night</span><select id=unNight></select>
+      <span class=lbl style="margin-left:6px">Rank by</span>
+      <button class=preset data-t=unusual data-k=premium data-d=1>Premium</button>
+      <button class=preset data-t=unusual data-k=delta_dollars data-d=1>Stock exposure (delta $)</button>
+      <button class=preset data-t=unusual data-k=vol_oi data-d=1>Volume / OI</button>
+      <button class=preset data-t=unusual data-k=repeat data-d=1>Repeat nights</button>
+      <input type=search placeholder="Filter symbol" data-filter=unusual>
+    </div>
+    <div class=bar>
+      <label class=chk><input type=checkbox id=fOpened> Opened only (OI confirmed)</label>
+      <label class=chk><input type=checkbox id=fDeep checked> Hide deep in-the-money (|Δ| ≥ 0.90)</label>
+      <label class=chk><input type=checkbox id=fDiv checked> Hide dividend plays</label>
+      <label class=chk><input type=checkbox id=fLotto> Hide lottery (≤ 7 days, |Δ| ≤ 0.25)</label>
+      <label class=chk><input type=checkbox id=fRepeat> Repeat only (2+ nights)</label>
+      <label class=chk><input type=checkbox id=fEr> Earnings before expiry only</label>
+      <span class=lbl style="margin-left:6px">Min premium</span>
+      <select id=fMin><option value=0>any</option><option value=100000>$100k</option><option value=250000 selected>$250k</option><option value=1000000>$1M</option><option value=5000000>$5M</option></select>
+    </div>
+    <div class=tbl id=t_unusual></div>
+    <p class=note><b>Unusual</b> = at least 500 contracts traded and at least 2× the day's starting open interest. Tags: <span class="tag open">OPENED</span> next morning's open interest rose by at least half the volume. <span class="tag closed">NOT OPENED</span> it didn't, so the volume was mostly closing or day trading. <span class="tag rep">REPEAT ×n</span> the same contract was unusual on n of the last 10 nights. <span class="tag er">ER</span> the next earnings report falls before expiry. <span class=tag>LOTTERY</span> short-dated and far out of the money, the profile the retail-trading papers find loses on average. <span class=tag>DEEP ITM</span> |Δ| ≥ 0.90: often dividend trades, conversions or stock replacement, not a directional bet. <span class="tag div">DIV PLAY</span> an in-the-money call traded on the last session before an ex-dividend date with less time value than the dividend: the early-exercise / dividend-capture trade, not a directional bet (dividends from Alpaca corporate actions). Premium uses the closing mark, so it is an estimate. The 400 largest contracts by premium are kept per night.</p>
+  </div>
+</div>
+
+<div data-pane=coverage hidden>
+  <div class=cols2>
+    <div class=section>
+      <h2>What we record</h2>
+      <div id=coverage class=note style="max-width:none"></div>
+    </div>
+    <div class=section>
+      <h2>What the evidence says</h2>
+      <div class=note style="max-width:none">
+        <p>From our literature review (<code>research/options_flow_literature_2026-12-05/README.md</code>):</p>
+        <ul>
+          <li><b>Opening trades with a known side</b> carry the most information. Opening call purchases are the strongest part (Pan &amp; Poteshman 2006; Ge, Lin &amp; Pearson 2016). We know opening (from next-day open interest) or side (live estimate) but not both for the same trade.</li>
+          <li><b>Single stocks over days to weeks</b>, not index ETFs over minutes. Option quotes add little to intraday stock price discovery (Muravyev, Pearson &amp; Broussard 2013).</li>
+          <li><b>Informed trading clusters before events</b> such as earnings and M&amp;A (Augustin &amp; Subrahmanyam 2020). Hence the ER tag.</li>
+          <li><b>Most option volume is retail, and retail loses on average.</b> Retail trading is mostly cheap weeklies (Bryzgalova, Pavlova &amp; Sikorskaya 2023). A big print is not smart money by itself.</li>
+        </ul>
+        <p><b>Not tested yet on our data:</b> none of these views has been checked for whether it predicts the stock. The swing design (opened positions × side × earnings window) is drafted in the review's addendum and must be pre-registered before it is run.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+'use strict';
+const S={tab:'live',live:null,daily:null,sort:{},filter:{},liveTimer:null,amethyst:'http://'+location.hostname+':8772/'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DASH='<span class=dim>–</span>';
+const nil=v=>v==null||Number.isNaN(v);
+function big(v,pre=''){if(nil(v))return DASH;const a=Math.abs(v),s=v<0?'-':'';
+  return s+pre+(a>=1e9?(a/1e9).toFixed(2)+'B':a>=1e6?(a/1e6).toFixed(a>=1e8?0:1)+'M':a>=1e3?(a/1e3).toFixed(a>=1e5?0:1)+'k':a.toFixed(0));}
+const usd=v=>big(v,'$');
+const sgn=(v,f)=>nil(v)?DASH:'<span class='+(v>0?'pos':v<0?'neg':'')+'>'+(v>0?'+':'')+f(v)+'</span>';
+const pct=v=>nil(v)?DASH:(v*100).toFixed(0)+'%';
+const z=v=>nil(v)?DASH:'<span class="'+(v>=2?'hot':v<=-2?'neg':'')+'">'+(v>0?'+':'')+v.toFixed(1)+'</span>';
+const zInv=v=>nil(v)?DASH:'<span class="'+(v<=-2?'pos':v>=2?'neg':'')+'">'+(v>0?'+':'')+v.toFixed(1)+'</span>';
+const split=v=>nil(v)?DASH:'<span class=split><i style="width:'+Math.round(v*100)+'%"></i></span>'+pct(v);
+const sym=s=>'<a class=sym target=_blank rel=noopener href="'+S.amethyst+'?symbol='+encodeURIComponent(s)+'" title="Open '+esc(s)+' in Amethyst">'+esc(s)+'</a>';
+const er=(d,n)=>!d?DASH:'<span title="'+esc(d)+'"'+(n!=null&&n<=14?' class=hot':'')+'>'+esc(d.slice(5))+(n!=null?' ('+n+'d)':'')+'</span>';
+const kind=t=>'<span class='+t+'>'+(t==='C'?'Call':'Put')+'</span>';
+const tm=iso=>iso?new Date(iso).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' ET':'–';
+
+const COLS={
+ live:[
+  {k:'symbol',l:'Symbol',c:'l',f:(v)=>sym(v)},
+  {k:'premium',l:'Premium today',f:usd,t:'Streamed contracts only: seen trades at their price, unseen volume at the quote midpoint'},
+  {k:'contracts',l:'Contracts',f:v=>big(v)},
+  {k:'call_share',l:'Calls % of premium',f:split},
+  {k:'lean',l:'Lean (est.)',f:v=>sgn(v,x=>(x*100).toFixed(0)+'%'),t:'(calls bought at ask − calls sold at bid) − (puts bought at ask − puts sold at bid), as a share of all side-classified premium. +100% = every sided dollar was call buying or put selling. Needs $50k of sided premium.'},
+  {k:'net_premium',l:'Net bullish $ (est.)',f:v=>sgn(v,usd),t:'The same difference in dollars'},
+  {k:'pace',l:'Pace',f:v=>nil(v)?DASH:'<span class="'+(v>=2?'hot':v<0.5?'dim':'')+'">'+v.toFixed(1)+'×</span>',t:'Premium per recorded minute in the window ÷ premium per recorded minute earlier today. 2.0× = twice the day\'s pace so far.'},
+  {k:'unusual',l:'Unusual',f:v=>v?'<b>'+v+'</b>':DASH,t:'Contracts with day volume ≥ 500 and ≥ 2× the starting open interest'},
+  {k:'big_prints',l:'Big trades',f:v=>v||DASH,t:'Recorded updates in this name\'s top 1% by premium today. A conflated update can merge several prints, so one count can include merged smaller trades. Checked against the tape on 2026-12-07: 91-98% of the top-1% prints (MU, NVDA, QQQ) arrived as one full-size update.'},
+  {k:'top_contract',l:'Top contract',c:'l',f:(v,r)=>v?esc(v)+' <span class=dim>'+usd(r.top_premium)+'</span>':DASH},
+  {k:'side_share',l:'Side read',f:pct,t:'Share of recorded premium traded at the bid or ask (the rest was between, side unknown)'},
+ ],
+ liveu:[
+  {k:'symbol',l:'Symbol',c:'l',f:v=>sym(v)},
+  {k:'expiry',l:'Expiry',c:'l',f:(v,r)=>esc(v)+' <span class=dim>'+r.dte+'d</span>'},
+  {k:'strike',l:'Strike',f:v=>(+v).toLocaleString()},
+  {k:'type',l:'Type',c:'l',f:kind},
+  {k:'day_volume',l:'Volume',f:v=>big(v)},
+  {k:'open_interest',l:'Open int.',f:v=>big(v),t:'Open interest at the start of the day'},
+  {k:'vol_oi',l:'Vol / OI',f:v=>nil(v)?DASH:v.toFixed(1)+'×'},
+  {k:'premium',l:'Premium',f:usd,t:'Seen trades at their price, unseen volume at the quote midpoint'},
+  {k:'ask_share',l:'At ask',f:v=>nil(v)?DASH:'<span class="'+(v>=0.65?'pos':v<=0.35?'neg':'')+'">'+pct(v)+'</span>',t:'Share of this contract\'s side-classified premium traded at the ask (bought). Below 50% = mostly sold at the bid.'},
+  {k:'mark',l:'Mark',f:v=>nil(v)?DASH:v.toFixed(2)},
+  {k:'seen_share',l:'Seen',f:pct,t:'Share of the day volume the stream saw trade by trade (the rest was before the first update or in a recorder gap)'},
+ ],
+ hot:[
+  {k:'symbol',l:'Symbol',c:'l',f:(v,r)=>sym(v)+exdiv(r)},
+  {k:'total_volume',l:'Volume',f:v=>big(v)},
+  {k:'volume_z',l:'Vol z',f:z,t:'Volume vs the name\'s own previous 20 nights (log scale)'},
+  {k:'total_premium',l:'Premium',f:usd},
+  {k:'call_share',l:'Calls % of premium',f:split},
+  {k:'pcr_volume',l:'Put share',f:pct,t:'Put contracts ÷ all contracts'},
+  {k:'pcr_volume_z',l:'Put share z',f:zInv,t:'Put share vs the name\'s normal: negative = more call-heavy than usual'},
+  {k:'delta_dollars_z',l:'Delta $ z',f:z,t:'Stock exposure traded (contracts × |delta| × 100 × spot) vs normal'},
+  {k:'lottery_share',l:'Lottery %',f:pct,t:'Share of volume in ≤ 7-day, |Δ| ≤ 0.25 contracts'},
+  {k:'unusual',l:'Unusual',f:v=>v||DASH},
+  {k:'unusual_premium',l:'Unusual $',f:v=>v?usd(v):DASH},
+  {k:'top_contract',l:'Top unusual',c:'l',f:(v,r)=>v?esc(v)+' <span class=dim>'+usd(r.top_premium)+'</span>':DASH},
+  {k:'er_days',l:'Next ER',f:(v,r)=>er(r.next_er,v)},
+ ],
+ opened:[
+  {k:'symbol',l:'Symbol',c:'l',f:(v,r)=>sym(v)+exdiv(r)},
+  {k:'call_oi_net',l:'Call OI change',f:v=>sgn(v,big),t:'Net change in call open interest across confirmable contracts'},
+  {k:'put_oi_net',l:'Put OI change',f:v=>sgn(v,big)},
+  {k:'net_oi',l:'Net OI change',f:v=>sgn(v,big)},
+  {k:'oi_growth',l:'OI growth',f:v=>sgn(v,x=>(x*100).toFixed(1)+'%'),t:'Net change ÷ the day\'s starting open interest'},
+  {k:'pcr_open',l:'Put % opened',f:pct,t:'Put contracts opened ÷ all contracts opened (rises only)'},
+  {k:'pcr_open_z',l:'Put % z',f:zInv,t:'Negative = call-heavier opening than this name\'s normal'},
+  {k:'opening_share',l:'Opened/vol',f:pct,t:'Positions opened ÷ confirmable volume'},
+  {k:'total_volume',l:'Volume',f:v=>big(v)},
+  {k:'confirmed_unusual',l:'Opened unusual',f:v=>v||DASH,t:'Unusual contracts whose open interest rose by at least half their volume'},
+  {k:'top_contract',l:'Top opened',c:'l',f:(v,r)=>v?esc(v)+' <span class=dim>'+usd(r.top_premium)+'</span>':DASH},
+  {k:'er_days',l:'Next ER',f:(v,r)=>er(r.next_er,v)},
+ ],
+ unusual:[
+  {k:'symbol',l:'Symbol',c:'l',f:v=>sym(v)},
+  {k:'expiration',l:'Expiry',c:'l',f:(v,r)=>esc(v)+' <span class=dim>'+Math.round(r.dte)+'d</span>'},
+  {k:'strike',l:'Strike',f:v=>(+v).toLocaleString()},
+  {k:'option_type',l:'Type',c:'l',f:kind},
+  {k:'moneyness',l:'vs spot',f:v=>nil(v)?DASH:(v>0?'+':'')+(v*100).toFixed(1)+'%',t:'Strike vs the underlying\'s price at the capture'},
+  {k:'delta',l:'Δ',f:v=>nil(v)?DASH:v.toFixed(2)},
+  {k:'volume',l:'Volume',f:v=>big(v)},
+  {k:'open_interest',l:'Open int.',f:v=>big(v)},
+  {k:'vol_oi',l:'Vol / OI',f:v=>nil(v)?DASH:v.toFixed(1)+'×'},
+  {k:'d_oi',l:'OI next day',f:v=>sgn(v,big),t:'Open interest change into the next session'},
+  {k:'premium',l:'Premium',f:usd},
+  {k:'delta_dollars',l:'Delta $',f:usd,t:'Contracts × |delta| × 100 × spot: the stock exposure traded'},
+  {k:'tags',l:'Tags',c:'l',f:(v,r)=>tags(r),s:false},
+ ],
+};
+const DEFAULT_SORT={live:['premium',1],liveu:['premium',1],hot:['volume_z',1],opened:['call_oi_net',1],unusual:['premium',1]};
+function exdiv(r){return r.ex_div_next?' <span class="tag div" title="Ex-dividend the next session ($'+(+r.ex_div_next).toFixed(2)+'): in-the-money call volume and open-interest drops that day are mostly dividend trades">EX-DIV</span>':'';}
+function tags(r){let h='';
+  if(r.confirmed===true)h+='<span class="tag open">OPENED</span>';else if(r.confirmed===false)h+='<span class="tag closed">NOT OPENED</span>';else h+='<span class=tag title="The next night is not in yet, or the contract expired that day">PENDING</span>';
+  if(r.repeat>=2)h+='<span class="tag rep">REPEAT ×'+r.repeat+'</span>';
+  if(r.er_before_expiry)h+='<span class="tag er" title="Next report '+esc(r.next_er)+'">ER '+esc((r.next_er||'').slice(5))+'</span>';
+  if(r.lottery)h+='<span class=tag>LOTTERY</span>';
+  if(Math.abs(r.delta||0)>=0.9)h+='<span class=tag>DEEP ITM</span>';
+  if(r.dividend_play)h+='<span class="tag div" title="Ex-dividend next session: $'+(+r.ex_div_next).toFixed(2)+'">DIV PLAY</span>';
+  else if(r.ex_div_next&&r.option_type==='C')h+='<span class=tag title="Ex-dividend next session: $'+(+r.ex_div_next).toFixed(2)+'">EX-DIV NEXT</span>';
+  if(r.premium>=1e6)h+='<span class="tag big">$1M+</span>';
+  return h;}
+function render(id,rows){
+  const cols=COLS[id],[k,d]=S.sort[id]||DEFAULT_SORT[id],q=(S.filter[id]||'').trim().toUpperCase();
+  let list=rows.filter(r=>!q||String(r.symbol).startsWith(q));
+  list.sort((a,b)=>{const x=a[k],y=b[k];if(nil(x)&&nil(y))return 0;if(nil(x))return 1;if(nil(y))return -1;
+    const c=typeof x==='string'?x.localeCompare(y):x-y;return d?-c:c;});
+  const head='<tr>'+cols.map(c=>'<th class="'+(c.c||'')+(c.k===k?' sorted':'')+'" data-k="'+c.k+'"'+(c.t?' title="'+esc(c.t)+'"':'')+'>'+esc(c.l)+(c.k===k?(d?' ▼':' ▲'):'')+'</th>').join('')+'</tr>';
+  const body=list.slice(0,500).map(r=>'<tr>'+cols.map(c=>'<td class="'+(c.c||'')+'">'+c.f(r[c.k],r)+'</td>').join('')+'</tr>').join('');
+  $('t_'+id).innerHTML='<table><thead>'+head+'</thead><tbody>'+(body||'<tr><td class=l colspan='+cols.length+'>Nothing to show.</td></tr>')+'</tbody></table>'
+    +(list.length>500?'<div class=note style="padding:6px 8px">Showing 500 of '+list.length+'.</div>':'');
+  $('t_'+id).querySelectorAll('th').forEach(th=>th.onclick=()=>{const key=th.dataset.k;if(COLS[id].find(c=>c.k===key).s===false)return;
+    const cur=S.sort[id]||DEFAULT_SORT[id];S.sort[id]=[key,cur[0]===key?1-cur[1]:1];render(id,rows);markPresets();});
+}
+function markPresets(){document.querySelectorAll('.preset').forEach(b=>{const s=S.sort[b.dataset.t]||DEFAULT_SORT[b.dataset.t];b.classList.toggle('on',s[0]===b.dataset.k&&String(s[1])===b.dataset.d);});}
+function unusualRows(){
+  const D=S.daily;if(!D)return[];const night=$('unNight').value,min=+$('fMin').value;
+  return D.contracts.filter(r=>r.flow_date===night&&r.premium>=min&&(!$('fOpened').checked||r.confirmed===true)
+    &&(!$('fDeep').checked||Math.abs(r.delta||0)<0.9)&&(!$('fDiv').checked||!r.dividend_play)&&(!$('fLotto').checked||!r.lottery)&&(!$('fRepeat').checked||r.repeat>=2)&&(!$('fEr').checked||r.er_before_expiry));
+}
+const INDEX_ETFS=new Set(['SPY','QQQ','IWM','DIA']);
+function liveContractRows(){
+  return S.live?S.live.contracts.filter(r=>(!$('fLive0').checked||r.dte>0)&&(!$('fLiveIdx').checked||!INDEX_ETFS.has(r.symbol))):[];
+}
+function renderAll(){
+  if(S.live){render('live',S.live.names);render('liveu',liveContractRows());}
+  if(S.daily){render('hot',S.daily.names.filter(r=>r.total_volume>=+$('hotMin').value));render('opened',S.daily.opened);render('unusual',unusualRows());}
+  markPresets();
+}
+function renderStatus(){
+  const L=S.live,D=S.daily;let h='';
+  if(L){const st=L.status||{},rec=st.recorder||{},lag=st.lag_seconds;
+    const open=marketHours(),cls=!rec.available||!rec.connected?'bad':open&&lag!=null&&lag>120?'warn':'ok';
+    h+='<span><span class="dot '+cls+'"></span>Live stream: <b>'+(rec.connected?'connected':'not connected')+'</b>'
+      +(rec.option_contracts?', '+(+rec.option_contracts).toLocaleString()+' contracts on '+L.names.length+' names':'')
+      +', data through <b>'+tm(st.through)+'</b>'+(open?'':' (market closed)')+(st.caught_up?'':' <span class=hot>(catching up on today\'s file…)</span>')+'</span>';}
+  if(D){const st=D.status||{};
+    h+='<span><span class="dot '+(st.error?'bad':'ok')+'"></span>Nightly archive: volumes through <b>'+(st.built_through||'–')+'</b>, opened positions through <b>'+(st.opening_through||'–')+'</b>'
+      +(st.rebuilding?' <span class=hot>(rebuilding with a newer night…)</span>':'')+(st.error?' <span class=neg>'+esc(st.error)+'</span>':'')+'</span>';}
+  $('status').innerHTML=h||'Loading…';
+}
+function renderLiveText(){
+  const L=S.live;if(!L)return;const st=L.status||{},rec=st.recorder||{};
+  const w=[];if(!rec.available)w.push('The recorder status file is missing: the Schwab book recorder may not be running.');
+  else if(!rec.connected)w.push('The recorder reports it is not connected to Schwab.');
+  if(!st.caught_up)w.push('Still reading today\'s recording ('+(st.lines||0).toLocaleString()+' messages so far); totals will grow until it catches up.');
+  if(!L.pace_available)w.push('Pace needs 30 recorded minutes before the window and the stream up for half of it; not available now.');
+  $('liveWarn').hidden=!w.length;$('liveWarn').innerHTML=w.map(esc).join('<br>');
+  $('liveWhen').textContent='Session '+(st.day||'–')+' · window = last '+L.window_minutes+' min to '+tm(L.window_end)+' · stream had trades in '+L.minutes_up+' minutes today ('+L.recent_minutes_up+' in the window). Near-the-money contracts only: the 16 core names ±10 strikes × 2 expiries, the others ±6 strikes × the nearest expiry.';
+  $('liveUWhen').textContent=(L.unusual_total>L.contracts.length?'The '+L.contracts.length+' largest by premium of '+L.unusual_total:L.contracts.length)+' contracts with day volume ≥ '+L.unusual_rule.min_volume+' and ≥ '+L.unusual_rule.volume_to_oi+'× open interest so far today. Open interest is the start-of-day figure from the subscription snapshot.';
+}
+function renderDailyText(){
+  const D=S.daily;if(!D)return;const st=D.status||{};
+  document.querySelectorAll('.minvol').forEach(e=>e.textContent=(D.rules.min_volume||0).toLocaleString());
+  $('hotWhen').textContent='Session '+(D.names_date||'–')+' · '+D.names.length+' of '+(st.names_on_night||0).toLocaleString()+' names in that night\'s capture traded at least '+(D.rules.min_volume||0).toLocaleString()+' contracts; the minimum-volume box narrows that further. Click a column to sort.';
+  $('openWhen').textContent=D.opened_date?'Positions opened on '+D.opened_date+' (seen at the next evening\'s capture) · '+D.opened.length+' names.':'No session with opened-position data yet.';
+  const sel=$('unNight'),cur=sel.value,known=st.opening_through||'';
+  sel.innerHTML=D.nights.slice().reverse().map(n=>'<option value="'+n+'">'+n+(n>known?' (opening pending)':'')+'</option>').join('');
+  const settled=D.nights.filter(n=>n<=known);
+  sel.value=D.nights.includes(cur)?cur:(settled.length?settled[settled.length-1]:D.nights[D.nights.length-1]);
+  $('unWhen').textContent='Opened/not opened is known for nights through '+(st.opening_through||'–')+'; later nights show PENDING.';
+}
+function renderCoverage(){
+  const L=S.live,D=S.daily,rec=(L&&L.status&&L.status.recorder)||{};
+  const fixed=rec.option_underlyings||[],ranked=rec.ranked_names||[],st=(D&&D.status)||{};
+  $('coverage').innerHTML='<p><b>Live (Schwab stream, real time, near the money).</b> '+(+(rec.option_contracts||0)).toLocaleString()+' contracts, re-chosen every 15 minutes so they follow price; Schwab allows 3,000 per stream.</p>'
+   +'<p>Core '+fixed.length+' (±10 strikes, 2 nearest expiries):<span class=count>'+fixed.length+' names</span></p><div class=names>'+fixed.map(esc).join(' ')+'</div>'
+   +'<p>Most active others (±6 strikes, nearest expiry; re-ranked each login by 5-day near-week option volume):<span class=count>'+ranked.length+' names</span></p><div class=names>'+ranked.map(esc).join(' ')+'</div>'
+   +'<p><b>Nightly chain archive (every optionable stock in the dealer capture; ETFs from 2026-12-07).</b> Every contract\'s day volume, open interest, delta and closing mark, captured each evening: '+(st.names_in_archive||0).toLocaleString()+' names since 2026-09-11. The Hottest, Opened and Unusual tabs come from this.</p>'
+   +'<p><b>Delayed full tape (Alpaca, 15 minutes late).</b> Every print with exchange condition codes, pulled on demand for one symbol and expiry in Amethyst\'s Flow panel (Tape source) and cached under <code>Data/option_prints/alpaca/</code>.</p>'
+   +'<p><b>Where it is saved.</b> Raw stream: <code>Data/stream_recordings/schwab/{date}/LEVELONE_OPTIONS.jsonl</code> (gzipped at rollover, never edited). Chain archive: <code>Data/dealer_positioning/iv_surface/{date}/iv_contracts.parquet</code>. Daily features and unusual contracts: <code>Data/options_flow/daily/</code>. Live unusual contracts are not saved separately; they are recomputed from the raw stream.</p>';
+}
+function marketHours(){  // weekday 09:30-16:15 ET; holidays show as open with a stale-data warning
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  const m=(+p.hour%24)*60+(+p.minute);return !['Sat','Sun'].includes(p.weekday)&&m>=570&&m<=975;}
+async function getJSON(url){const r=await fetch(url,{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;}
+async function loadLive(){
+  try{S.live=await getJSON('/api/live_overview?window='+$('liveWindow').value);renderLiveText();renderStatus();renderCoverage();
+    render('live',S.live.names);render('liveu',liveContractRows());markPresets();}
+  catch(e){$('liveWarn').hidden=false;$('liveWarn').textContent='Live overview failed: '+e.message;}
+}
+async function loadDaily(){
+  try{S.daily=await getJSON('/api/daily_overview');renderDailyText();renderStatus();renderCoverage();renderAll();}
+  catch(e){$('status').insertAdjacentHTML('beforeend','<span class=neg>Daily overview failed: '+esc(e.message)+'</span>');}
+}
+function scheduleLive(){clearTimeout(S.liveTimer);const caught=S.live&&S.live.status&&S.live.status.caught_up;
+  S.liveTimer=setTimeout(async()=>{if(!document.hidden&&S.tab==='live')await loadLive();scheduleLive();},caught?15000:4000);}
+function showTab(tab){if(!document.querySelector('[data-pane="'+tab+'"]'))tab='live';S.tab=tab;
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab===tab));
+  document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==tab);}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{showTab(b.dataset.tab);history.replaceState(null,'','#'+b.dataset.tab);
+  if(b.dataset.tab==='live')loadLive();});
+showTab(location.hash.slice(1));
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{S.sort[b.dataset.t]=[b.dataset.k,+b.dataset.d];renderAll();});
+document.querySelectorAll('[data-filter]').forEach(i=>i.oninput=()=>{S.filter[i.dataset.filter]=i.value;renderAll();});
+$('hotMin').onchange=()=>S.daily&&renderAll();
+['unNight','fOpened','fDeep','fDiv','fLotto','fRepeat','fEr','fMin'].forEach(id=>$(id).onchange=()=>S.daily&&render('unusual',unusualRows()));
+$('liveWindow').onchange=loadLive;
+['fLive0','fLiveIdx'].forEach(id=>$(id).onchange=()=>S.live&&render('liveu',liveContractRows()));
+loadLive().then(scheduleLive);loadDaily();setInterval(()=>{if(!document.hidden)loadDaily();},600000);
+</script></body></html>

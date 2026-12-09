@@ -43,6 +43,7 @@ from typing import Any
 import pandas as pd
 
 from core.live_state import module_state_lock, load_state, save_state
+from core.broker_fill_reconciliation import decision_scope, rejection_summary
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.decision_state_archive import (
     archive_decision_state,
@@ -653,7 +654,9 @@ def main() -> int:
     if illiquid:
         print(f"liquidity-gated OUT of new entries (20d $vol<{args.min_dollar_volume:,.0f}): {illiquid}")
 
-    with module_state_lock("meta_ranker") as acquired:
+    # Every order this pass places (and every refusal) is labelled with its decision.
+    with decision_scope(decision_run_id, module=AUDIT_MODULE), \
+            module_state_lock("meta_ranker") as acquired:
         if not acquired:
             logger.warning("meta_ranker state transaction already running; skipping pass")
             return
@@ -928,7 +931,7 @@ def _execute(
                                               pos_lookup=pos_lookup, bar=bar)
                 except Exception as exc:  # noqa: BLE001
                     print(f"  FAIL {side} {qty} {sym}: {exc}")
-                    planned_disposition[str(sym)] = f"submit_failed:{type(exc).__name__}"
+                    planned_disposition[str(sym)] = f"submit_failed:{rejection_summary(exc)}"
                     if sym in exit_context:
                         tkr, st = exit_context[sym]
                         new_managed.setdefault(tkr, st)

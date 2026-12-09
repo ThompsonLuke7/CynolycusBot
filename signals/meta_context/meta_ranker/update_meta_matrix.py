@@ -150,8 +150,7 @@ def complete_bars_only(panel: pd.DataFrame, *, fetched_through, now=None) -> pd.
     """
     if panel.empty:
         return panel
-    if fetched_through is None:
-        fetched_through = (now or datetime.now(timezone.utc)) - timedelta(minutes=20)
+    fetched_through = _complete_cutoff(fetched_through, now=now)
     starts = pd.DatetimeIndex(panel.index.get_level_values(0)).unique()
     ok = {ts for ts in starts if four_hour_bar_end(pd.Timestamp(ts).to_pydatetime()) <= fetched_through}
     dropped = [ts for ts in starts if ts not in ok]
@@ -161,12 +160,31 @@ def complete_bars_only(panel: pd.DataFrame, *, fetched_through, now=None) -> pd.
     return panel[panel.index.get_level_values(0).isin(list(ok))]
 
 
-def _latest_reference_bar_timestamp() -> pd.Timestamp | None:
+def _complete_cutoff(fetched_through, *, now=None):
+    """The instant a 4H bar must have ended by to count as complete (see complete_bars_only)."""
+    if fetched_through is None:
+        return (now or datetime.now(timezone.utc)) - timedelta(minutes=20)
+    return fetched_through
+
+
+def _latest_reference_bar_timestamp(*, fetched_through=None, now=None) -> pd.Timestamp | None:
+    """Newest reference-market (SPY/QQQ) 4H bar that was COMPLETE when the bars were fetched.
+
+    The forming bar must not count: complete_bars_only() holds it back, so measuring the
+    rebuild against it reported every 14:00-16:00 ET refresher cycle as a failed rebuild
+    after the matrix had been written (2026-12-04: 7 of 17 matrix steps "FAILED"), and each
+    of those cycles built ~13 minutes of features only to discard them.
+    """
+    cutoff = _complete_cutoff(fetched_through, now=now)
     latest: list[pd.Timestamp] = []
     for ticker in REFERENCE_BAR_TICKERS:
         bars = _read_bars(BARS_4H / f"{ticker}.parquet")
         if bars is not None and not bars.empty:
-            latest.append(pd.to_datetime(bars["timestamp"], utc=True).max())
+            stamps = pd.to_datetime(bars["timestamp"], utc=True)
+            done = [ts for ts in stamps.tail(8)
+                    if four_hour_bar_end(pd.Timestamp(ts).to_pydatetime()) <= cutoff]
+            if done:
+                latest.append(max(done))
     return max(latest) if latest else None
 
 
@@ -201,7 +219,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if covered_ts is not None and covered_ts != existing["timestamp"].max():
         print(f"  last fully-populated bar: {covered_ts} (resuming from there)")
 
-    latest_reference_ts = _latest_reference_bar_timestamp()
+    fetched_through = intraday_bars_fetched_through()
+    latest_reference_ts = _latest_reference_bar_timestamp(fetched_through=fetched_through)
     if latest_reference_ts is not None and max_ts >= latest_reference_ts:
         print(
             "no new reference-market 4H bar to add "
@@ -224,7 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if result.panel.empty:
         print("no new bars to add — matrix already current.")
         return
-    feat_idx = complete_bars_only(result.panel, fetched_through=intraday_bars_fetched_through())
+    feat_idx = complete_bars_only(result.panel, fetched_through=fetched_through)
     if feat_idx.empty:
         print("no COMPLETE new bars yet (the newest bar's hours are still being fetched) — "
               "matrix left as is.")
@@ -267,6 +286,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         spine = B._asof_prior_day_ticker(spine, ncs[["ticker", "date"] + avail].sort_values(["ticker", "date"]))
 
     # ---- calendar / macro / treasury ----
+    # Date-mode earnings: what the deployed Meta model was trained on. A model from the unified
+    # retrain (meta-ranker-retrain@2) needs earnings_mode="asof" here, with a decision timestamp.
     spine, _ = B._join_calendar_macro_features(spine)
     # Same regime panel the research builder joins. Research/live feature parity
     # is not optional (AGENTS.md): a model trained with these 24 columns must see

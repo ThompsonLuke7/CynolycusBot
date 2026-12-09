@@ -127,7 +127,7 @@ def test_a_failed_exit_keeps_the_position_claimed(tmp_path, isolated):
     assert new_managed == {"MSTR": held}
     assert isolated.saved["managed"] == {"MSTR": held}
     assert isolated.tracked == []
-    assert _audit_rows(tmp_path)[0]["planned"][0]["disposition"] == "submit_failed:RuntimeError"
+    assert _audit_rows(tmp_path)[0]["planned"][0]["disposition"] == "submit_failed:RuntimeError: broker rejected"
 
 
 def test_a_failed_entry_is_not_claimed(tmp_path, isolated):

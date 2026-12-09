@@ -272,3 +272,17 @@ def test_wednesday_deferred_entries_survive_to_friday_flush():
     wed_bar = "2026-11-25 14:00:00-05:00"
     assert not pending_entry_bar_is_stale(wed_bar, now=_et(HALF_DAY, 9, 35))
     assert pending_entry_bar_is_stale(wed_bar, now=_et(date(2026, 11, 30), 9, 35))
+
+
+def test_full_day_closures_match_the_exchange_record():
+    """Checked 2026-12-01 against Alpaca's /v2/calendar (2016-2027): Juneteenth only from 2022, plus the
+    national days of mourning."""
+    from datetime import date
+
+    from core.calendar import is_trading_day
+
+    for d in (date(2016, 6, 20), date(2017, 6, 19), date(2018, 6, 19), date(2019, 6, 19), date(2020, 6, 19),
+              date(2021, 6, 18)):
+        assert is_trading_day(d), d                       # open before NYSE adopted Juneteenth
+    for d in (date(2022, 6, 20), date(2023, 6, 19), date(2026, 6, 19), date(2018, 12, 5), date(2025, 1, 9)):
+        assert not is_trading_day(d), d

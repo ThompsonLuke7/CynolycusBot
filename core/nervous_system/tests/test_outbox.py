@@ -604,7 +604,7 @@ def test_the_matrix_job_returns_zero_for_a_genuine_no_op(monkeypatch) -> None:
         {"timestamp": [current], "ticker": ["AMD"], "close": [1.0]}
     ).set_index(["timestamp", "ticker"])
     monkeypatch.setattr(job.pd, "read_parquet", lambda *a, **kw: frame)
-    monkeypatch.setattr(job, "_latest_reference_bar_timestamp", lambda: current)
+    monkeypatch.setattr(job, "_latest_reference_bar_timestamp", lambda **_kw: current)
 
     assert job.main(["--matrix", "unused.parquet"]) == 0
 

@@ -2805,3 +2805,333 @@ Intraday engine: once-per-session sweep closes pre-entry setups from earlier ses
 {2026-12-01 00:28 ET} {agent: Claude} {retraining: context block arm X; group-state fixes}
 User asked why only 30m and to add the new context to every module: plan already retrains SPY/30m/HTF/Meta (30m = only unblocked one). Built shared PIT `context-block@1` (signals/group_state/feature_block.py; stock/sector/market ctx_* feats, prior-session join, 8.9M rows 2019-06..2026-09); registered as arm X per module with a fixed keep rule (retraining plan). Validation: coverage 97% 30m (misses = ETFs) / 99.6% Meta; leak screen joined |IC|<=0.024 vs leaky control 0.11-0.23.
 Fixed stock_components inventing pre-listing history and shadow liquid list keeping dead names (EA/PSTG); H4 rerun unchanged (+0.58%). 18 group-state tests pass. Next: join arm X in each exporter at its rebuild (30m first); live nightly build + parity only if arm X wins.
+
+{2026-12-01 11:02 ET} {agent: Claude} {unified retrain notebook; SPY label b+a; SPY options dropped; pivot-label random-walk test}
+User: SPY label (b) post-entry + keep (a); options dropped (our Schwab SPY chain snapshots = 84 sessions since 06-12, 25 sealed; IV surface from 09-11); SPY daytrader (ML, SPY) and intraday structure (rules, many tickers) are separate live modules. Built strategies/model_training/retrain/ (common: folds/checkpoints/twin/leak screen/nested HP; spy unit @2 with arm X market block + profit-chosen thresholds + live-policy replay + final models; units registry; runner; kit -> Data/retrain_kit/cynolycus_retrain/ with retrain_all.ipynb; import_results with config-hash check). Findings: within-day ranking is a look-ahead artifact (random-walk within-day IC -0.43) so (b) trains pooled; pivot label AUC is mechanical (random walk 0.91 > SPY 0.78; research/spy_regime_replay_2026-11-29/05). Smoke (2 folds, 20 trees): (b) AUC 0.507 vs twin 0.514, arm X not kept. 65 tests pass; nothing live changed. Next: user uploads kit + runs SPY unit (or run locally after close); backfill ~2160/2739.
+
+{2026-12-01 11:02 ET} {agent: Claude} {decision -> order -> fill link; broker rejection reasons}
+Every registered order now carries `decision_id`, via `decision_scope` in broker_fill_reconciliation: 4H runners on their lock line; SPY around `on_decision`; 30m `Signal.decision_run_id`; intraday setup_id. Queued orders keep the deciding pass's id. Every refused POST goes to `order_rejections.jsonl` (status/code/message/detail); dispositions read e.g. `submit_failed:403 insufficient options buying power`. Join: `decision_orders()`.
+Tests: 12 new + 40 affected pass. Broad 3,440 pass; all 20 failures are on the known list, fail on HEAD, or are time-dependent. The 09:35 flush ran the 11-30 change (4 Meta exits direct, entries resized to $1,875, RBRK halt 422). Live: 4H from today's 14:20; SPY/30m/intraday after a restart. Uncommitted.
+
+{2026-12-01 12:44 ET} {agent: Claude} {fundamentals module: scan, research, data feasibility, exp 01 cyclical P/E}
+No fundamentals module existed: only sec_fundamentals (6 income items, PIT). Cached companyfacts also hold balance sheet/cash flow/shares (most inputs 80-100%, 2012+; CF needs YTD differencing); dead names 1% CIK-mapped (survivorship gap). Rejected "top-100 winners" universe (selects on outcome) for the PIT universe; research/fundamentals_2026-12-01 has the literature, ratio catalogue and context map.
+Exp 01 (prereg, 2017-01..2025-08, PIT mcap verified): low P/E worse for cyclicals has the right sign everywhere but no CI excludes 0 (P1 -0.026 [-0.063,+0.014], MDE 0.055); the prereg cyclicality measure captured seasonality. Next: SIC-based cyclical label + dead-company fundamentals, then extend sec_fundamentals (balance sheet, CF, shares). Nothing live changed.
+
+{2026-12-01 12:46 ET} {agent: Claude} {retrain notebook: all modules, SPY 1-minute grid, 1h clock, calendar}
+User: notebook trains ALL modules; SPY to 1-minute decisions; momentum/HTF on "9:30-4 in 1hr". Built minute_grid.py (10-min bars at 10 offsets, IEX features/SIP outcomes; SPY+VIXY 1m fetched 2016+/2020-07+), spy.py@3 (minute replay vs 10-min, TOS_STDEVALL + cumulative levels dropped), xsec.py (shared ranker recipe, slot replay marked daily), units for all 5, 1h clock = 09:30-10:00+hourly (session-bars@2); calendar fixed (Juneteenth from 2022, 2018-12-05/2025-01-09 closed; Alpaca-verified). Tests: spy 14, xsec 4, session/calendar 79 pass.
+Running: grid build (~14:20 ET), 1m ext backfill (~13:50). Next: export SPY bundle + kit; refill 6 Juneteenths; extended_hours.build + build_session_bars; then 1h-clock momentum/HTF matrix (build_stage3_pit base; ~50M rows), 30m matrix rebuild to a research copy, Meta.
+
+{2026-12-01 13:27 ET} {agent: Claude} {retrain kit: SPY minute grid exported}
+Grid built (604,624 rows, 1,594 sessions, 0 dup decisions; IEX gaps 2024-12-23 after 10:22 and 2021-04-13). Real-bundle leak screen: 0 leaks; flagged vix_close as a counter (VIXY decay) -> VIXY price-level features excluded. FoldStore now stamps checkpoints with the recipe and refuses mismatches. Kit rebuilt (1,243 MB, SPY 588,802 rows x 1,474 feats, ends 2026-09-30; config cb20b28e); kit-only status table: SPY runs, 4 others skip with reasons. 19 retrain tests pass.
+Next: user uploads kit to Colab (GPU, high-RAM safest); after the backfill: Juneteenth refill, extended_hours.build, build_session_bars@2, then the 1h-clock momentum/HTF matrix.
+
+{2026-12-01 16:01 ET} {agent: Codex} {research citations index}
+Added `research/research_sources.md`, consolidating linked research, news, API, methodology, and source-conversation citations by report date; filled canonical links for Piotroski, Mohanram, and López de Prado, and marked the intended GPN-Star source unresolved because the only exact-name match is genomics. `AGENTS.md` now requires inline citations and same-change registry updates; link inventory found no missing external URLs (81 distinct URL strings across 99 occurrences), and `git diff --check` passed. Documentation-only; no tests run.
+
+{2026-12-01 16:42 ET} {agent: Codex} {Amethyst intraday chart and level readout}
+Added a live IEX 1m bar/quote path with a sampled quote-mid forming candle, 5m/15m/Daily views, and a grouped magnet/price readout that calls out potential upside only as a conditional scenario.
+Python compile, V8 inline-JS syntax, mocked intraday smoke, and diff check pass; pytest and live Alpaca verification were unavailable here. Next: restart Amethyst and confirm live quote freshness/feed in the browser.
+
+{2026-12-01 18:11 ET} {agent: Codex} {combined-server UI and runtime audit}
+Unified all module pages with collapsible Trading / Research & data navigation, larger shared text, a 10s overview status poll, and API-reported Atlas runtime status; clarified that HTF's page is read-only while its scheduled runner trades. Tests: 53 passed, 1 Playwright skip; Atlas validates 101 nodes / 87 edges with one existing dynamic-dependency warning.
+Next: normalize each module's source `as_of` timestamps so the console can distinguish endpoint availability from market-data freshness.
+
+{2026-12-01 21:24 ET} {agent: Claude} {retrain inputs: backfill, ext-hours block, session bars@2, hourly block}
+1m pre/post backfill complete (2,739 sessions) + 6 pre-2022 Juneteenth refills; extended_hours block built (13.3M rows, 2,745 sessions); session bars@2 built for 7,768 symbols (1h ends 10:00..16:00, 09:30 open verified on SPY 11-06; hourly cache ends 2026-11-06). hourly_block.py (momentum/HTF 1h-clock intraday features, causal, 3 tests).
+Next: 1h-clock momentum/HTF matrix on build_stage3_pit (4H feats as-of + hourly block + labels per hourly decision; HTF pivot-label alignment is the careful part), 30m matrix rebuild to a research copy, Meta exporter; SPY kit ready for Colab.
+
+{2026-12-01 21:55 ET} {agent: Codex} {Amethyst chart indicators}
+Added selectable IEX session VWAP, SMA/EMA 20/50/100/200, RSI(14), and MACD(12/26/9) to the aligned Amethyst chart; indicator periods follow the selected candle timeframe and no missing bars or quote volume are fabricated.
+Python compile, inline JavaScript syntax, and `git diff --check` pass; no tests or browser run. Next: restart Amethyst and review the chart during market hours.
+
+{2026-12-01 22:55 ET} {agent: Claude} {one-shot retrain: all matrices, mishap checklist, crash checks}
+User wants ONE overnight run. Built build_1h_clock.py (momentum/HTF 1h PIT matrix, 1,500 names, 4H feats as-of + hourly block + context; sealed 2026-05-15), 30m rebuild to Data/research/swing_30m_rebuild_20261201 (3.17M rows; export adds fixed location feats; local rest-of-session screen passes incl. distance_to_gap), units swing30/momentum_htf/meta (Meta stacks this run's OOF, excludes yield levels/stale counters/news/FG), research/retrain_mishap_checklist_2026-12-01.md (35 rows). Crash checks (1 fold, 3 trees) pass for SPY and 30m. Bug found: 1h pivot column collided with the 4H PIV label (empty y_PIV) -> fixed + gates; matrix stage rerunning. Yearly folds for momentum/HTF/Meta (run time).
+
+{2026-12-02 00:07 ET} {agent: Codex} {Amethyst chart responsiveness and time axis}
+Added a visible ET time axis, expanded the MACD pane with a warmup state, and cached selected bars, indicator series, and VWAP mapping to avoid full-history recalculation during pointer redraws.
+Python compile, inline JavaScript syntax, and `git diff --check` pass; no tests or browser session run. Next: restart Amethyst and inspect MACD plus VWAP interaction in the browser.
+
+{2026-12-02 00:08 ET} {agent: Claude} {third-party review: wickline repo; earnings data source probe}
+Static review of github.com/keptaduona/wickline (MIT Electron/Node charting app, read only, nothing run): no malware found (no install hooks, no obfuscation or exfiltration, Electron sandboxed, CI-built releases, vendored lightweight-charts byte-identical to npm 5.3.0). Probe: Yahoo's bulk `sp_earnings` calendar returns whole-market EPS estimate/actual/time back to 2020+; Yahoo econ calendar has no US rows and no history (rejected).
+Next (optional): bulk Yahoo earnings as a backfill/daily snapshot for signals/events/earnings_calendar.py (reported EPS stale since 09-24); vendor lightweight-charts locally instead of the unpkg CDN.
+
+{2026-12-02 00:11 ET} {agent: Claude} {fundamentals: data layer, dead-company mapping, exps 02-04}
+Built PIT fundamentals: sec_fundamentals --extract-pit (flows w/ YTD differencing, balance sheet, shares), sec_ticker_history (EDGAR full-text dead-ticker->CIK, 2,316/3,432 dead mapped, SIC), 02_build_panel (monthly, delisted incl.); 33 events tests pass.
+Results (validation): cyclical-industry low P/E predicts worse returns (3m/6m CI excl. 0; primary 12m just misses; semis-driven); QMJ/ROE/FCF margin pass t>=3, value and low beta ~0, Buffett composite fails; quality fell less in 4/4 corrections. Next: one-shot test-set confirmation, then a fundamentals ablation arm in the retraining framework.
+
+{2026-12-02 00:15 ET} {agent: Claude} {one-shot retrain kit complete}
+Momentum/HTF matrix rebuilt after the PIV collision fix (24.6M rows, 5,110 securities, y_L2_20 20% / y_PIV 25% every year, 0 as-of violations); kit built (9.3 GB: SPY 1.2, 30m 1.7, momentum/HTF 6.1, Meta 0.24; reuses fresh bundles by config hash). Crash checks pass for all 4 units (Meta base-score coverage 99.2%); 87 tests pass; kit-only status table: all 4 will run.
+Next: user uploads kit, runs retrain_all.ipynb once on GPU High-RAM (~5 h); then import tars, read arm verdicts/replays, parity before any live wiring.
+
+{2026-12-02 19:56 ET} {agent: Claude} {Telegram callout study: data access}
+PrimeOption free channel (t.me/primeoptionfreetrading, ~4,763 post ids 08-14..11-30, 1,537 subs) has content protection: web preview/embeds hide all text, so only the Telegram user API works. Built read-only scripts/telegram/fetch_channel.py (immutable snapshots, id-gap/edit tracking, screenshots; 4 tests pass); research/telegram_callouts_2026-12-02/ (raw gitignored); telethon pin added to requirements.txt (install was permission-blocked).
+Next: user installs telethon, adds TELEGRAM_API_ID/HASH to .env, runs --login once; then fetch, extract callouts, score vs same-stock base rates + option checks (AfterHour framework).
+
+{2026-12-02 20:33 ET} {agent: Claude} {Telegram callout study: PrimeOption results}
+Fetched 4,912 free-channel msgs (3,015 VIP forwards with original VIP times); extracted 1,106 entries/660 closes/378 claims (audit 40/40 entries), repriced 903 ideas on Alpaca 1-min option prints (underlying corr check 59/59 positive). Claimed 88% win/+44% vs follow-all -7.6%/trade at VIP time (CI -16..+2%) and -15.4% at free-channel time (t -4.9); no timing edge vs random same-contract entry (MDE ~6pp); 41% of alerts never get a result, 1/3 of entries back-dated.
+Writeup research/telegram_callouts_2026-12-02/README.md; code scripts/telegram/ (15 tests). Next (optional): rescore after 83 Dec-expiry contracts expire.
+
+{2026-12-02 20:51 ET} {agent: Claude} {equity order flow: access probe + SPY L1 feasibility}
+Probed access: Schwab streamer gives real-time NBBO, a multi-venue book montage (~5 levels, lit only) and /ES /NQ L1 on our account (no trade tape); Alpaca free plan serves historical SIP trades+NBBO (real-time only IEX; Algo Trader Plus $99 = live SIP+OPRA). SPY, 10 sessions 2025: 1-min OFI vs same-minute return rho 0.68 (data valid) but 10-min forward rho +0.05 vs MDE 0.10 (not measurable here); CVD/sweeps mildly reverse at 1-5 min (exploratory). Checklist 3.1 "no live NBBO" gate corrected.
+Next: powered ~160-session rerun (features only) or the SPY retrain flow arm; start a Schwab L1+book+ES recorder (depth history only accrues by recording). research/order_flow_2026-12-02/.
+
+{2026-12-02 22:42 ET} {agent: Claude} {fundamentals block, long-term sleeve, momentum alignment, 30m universe}
+Moved PIT fundamentals into signals/fundamentals/pit_features.py (leakage rules + 6 tests; fixed a nondeterministic same-day-filing tie, reran exps 02-04: no verdict changed); panel v2 with no price after 2026-04-30 (momentum seal 05-15).
+One-shot 2025 test: quality signs reversed (junk rally), cyclical diff right sign; momentum-label alignment QMJ t 2.2 < 3 so no momentum arm; long-term sleeve arms (junk-out, cyclical-peak, PIT lossy-pump) none pass validation. 30m swing trains on 212 tickers but trades 923; retrain universe change proposed, not made.
+
+{2026-12-02 23:14 ET} {agent: Claude} {earnings data: Yahoo bulk source; UI charts: Lightweight Charts v5 vendored}
+Added signals/events/yahoo_earnings.py (whole US market by half-open UTC day, report times + available_date, raw immutable archive + event table; nightly stage 9b `--snapshot`); backfilled 2004..2026-12-02 (261k reports, 7,872 tickers). vs shared yfinance history: 99.0% events within 1d, EPS 99.9% agree, +52.7k pre-2015 events; survivor-shaped; shared calendar dates 19-22 ET reports a day late (UTC date), documented not changed. Swing + personal pages now load vendored LWC 5.3.0 (no unpkg) on the v5 API; 107 tests pass, both pages browser-checked with no JS errors.
+Next: restart combined server (swing charts 404 the lib until then); optionally move Amethyst/replay/library canvas charts onto LWC; use Yahoo report times for leak-free earnings feats at the next retrain.
+
+{2026-12-03 00:11 ET} {agent: Claude} {order flow: QQQ level touches x flow rules (pre-registered)}
+User asked for past-month QQQ; used Sep 2026 instead (Nov is sealed test). Levels: prior/5d, premarket, OR30, dealer CW/PW/flip (12/21 sessions), $5 rounds; 203 touches. Pre-registered screen FAILED: no flow rule >= +8 pts in both halves or BH (top-of-book pressure +0.2 [-5,+6]); candle-only fast approach +20 [+0.3,+35] but gone with 1-min delay. Minute level: OFI->10m +0.05 again (pooled t~1.6); sweep/CVD 1-5 min reversal replicated (t -4) but ~1 bp.
+Decision: no pull for level rules; no order-flow block in the retrain matrix yet. Optional: ~160-session SPY features-only pull to settle the +0.05; depth absorption needs the Schwab recorder. research/order_flow_2026-12-02/ section 6.
+
+{2026-12-03 01:37 ET} {agent: Claude} {order flow: tick pull + Schwab book recorder started}
+User wants both: (A) scripts/research_data/fetch_sip_ticks.py (resumable, throttled, raw SIP ticks to Data/research/sip_ticks) running on 160 pre-registered SPY sessions 2022-2026Q3 (03_spy_powered_ofi.py, GO/NO-GO fixed); ~100 req/min, ETA ~Fri 12-04 08:00. (B) scripts/stream_recorder/schwab_book_recorder.py recording NASDAQ/NYSE book + L1 equities + /ES /NQ /RTY /YM since 01:19 (status Data/runtime/schwab_stream_recorder_status.json); launcher starts it (survives server stop); daily review checks it. 15 tests pass.
+Next: after today's open run 04_book_depth_summary.py --day 2026-12-03 (how far out Schwab's book reaches); Friday run 03_spy_powered_ofi.py once.
+
+{2026-12-03 01:56 ET} {agent: Claude} {Meta earnings as-of (retrain kit); Amethyst/library/replay charts on Lightweight Charts v5}
+Meta retrain @2: earnings features as of the 16:00 decision from Yahoo report times (`earnings_mode="asof"`, yfinance history fills Yahoo's gaps untimed, Meta's 120-day cap); ~50% of report days were pending at decision but marked post. Coverage up every year (2024 88%->95%). Re-exported ONLY the kit's Meta bundle + meta.py + manifest entries (another session is editing untracked swing30.py); crash check, leak screen (0/61) pass; live Meta stays date-mode until @2 is wired (checklist #36).
+Amethyst, library and decision replay now draw with vendored LWC v5 (panes, price lines, markers, replay cursor primitive); browser-checked with real data, no JS errors; 316 tests pass, 2 failing tests predate this (Amethyst "Dealer levels", meta mixed-routing option trim). Next: restart combined server; upload the updated Meta bundle with the kit.
+
+{2026-12-03 03:02 ET} {agent: Claude} {fundamentals exps 07-08, long-term regime arm, 30m universe @2}
+Regime-conditional quality (SPY<200d, ex-ante) fails; fair-value price target (monthly EV/S regression, normalized margins for cyclicals) fits (R2 0.49) but does not predict, not published; sleeve regime arm -0.9%/yr. Fundamentals-as-filter class exhausted.
+30m swing unit @2: training universe widened from 212 to the live list (1,151 tickers, 16.3M rows, same 152 features, leak screen passed); kit re-exported (16 GB; old bundle in Data/retrain_kit/_archive). Next: upload the kit, run the 30m unit on a high-RAM Colab runtime.
+
+{2026-12-03 22:05 ET} {agent: Claude} {fundamentals: priced vs predicting (exp 09), share-count data fix}
+User challenged "fundamentals are useless". Exp 09 (11_pricing_vs_predicting.py, look-ahead by design): the reported numbers explain 66% of market-cap variance, and next year's earnings change is worth +21%/yr top-minus-bottom fifth (IC +0.19), while last year's is ~0. P/E<5 names saw earnings fall 88% of the time; P/E>=100 names grew earnings a median +140%, with similar returns. Past 50% growers earn no excess (57% fall next year). README sec 15 "exhausted" narrowed to "as a picker for current modules"; sec 16 added.
+Found mis-scaled SEC share counts and ADR counts (GRMN 10-K, BABA; 0.6-1.0% of rows): no verdict changes (QMJ t 3.09 -> 2.995-3.04); pit_features.py still lacks the guard. Next: earnings-event interaction arm on the momentum label.
+
+{2026-12-03 23:46 ET} {agent: Claude} {order flow: recorder day 1 + download check}
+Recorder 390/390 RTH minutes, one 22 s gap, no errors, 2.3 GB raw. Measured: Schwab book is one best quote per venue (no venue at two prices), not depth, so it cannot show walls behind the inside. SPY download 127/160, no errors, ETA early Fri 12-04.
+Next: run 03_spy_powered_ofi.py once when 160/160; check 03:30 relogin and day gzip; true depth needs IEX DEEP (free, one venue) or a paid feed.
+
+{2026-12-04 00:00 ET} {agent: Claude} {fundamentals exp 10: earnings gaps (13_earnings_gap_anatomy.py, README sec 17)}
+29.6k liquid reports 2017-2025: reaction sessions are 1.5% of days but carry ~12-16% of excess variance (~85% of movement is between reports). Gaps are fair repricings on average: >=+10% gaps close below the open 49% of the time, keep >=half the gap 88%; chase/close/next-open entries are ~flat (best: >=+10% +2.5% at 60d, CI touching 0; no |t|>=3 of 63 cells).
+Answered Congress/options questions in chat (rank-and-file don't beat the market; a leaders study does; options before M&A). Next: one earnings-reaction ablation arm (miss-shrug exclusion + >=+10% gap cell) on the momentum label.
+
+{2026-12-04 00:03 ET} {agent: Claude} {order flow: venue representativeness + depth providers}
+SPY 129 sessions: IEX 1.9% of volume, its 10-min signed flow agrees with all-market 59%; $10M+ prints 39/day, 72% off-exchange, 77% contingent (QCT). Providers: Databento (history by GB; live $4k/mo), IBKR TotalView $15/ArcaBook $10 (unverified). README section 8.
+Optional next: test off-exchange big-print levels from SIP history (free); price a few days of Databento depth. Download 129/160 at 00:02.
+
+{2026-12-04 00:03 ET} {agent: Claude} {dealer-level pin test (pre-registered); Amethyst chart check}
+User asked if 12-03 SPY pin (738/740 walls, close on 739 flip) proves options levels work. PIT rebuild: 740 call wall and 739.0 flip known from 10:00; 738 "put wall" only once price was above it (definition). Pre-registered test (research/dealer_pin_2026-12-04, 57 unsealed sessions, SPY/QQQ/IWM, 0-2 DTE ladders, transplanted-walls null): FAILS. Close inside walls 63.1% vs 66.3% random walls (−3.6pp, MDE 7.5pp); magnet pull 0 (power-adequate, MDE 0.03%); GEX+ no better; only hint = close 0.11% nearer the flip when GEX+ (CI incl. 0).
+Next: pre-register flip-attraction-in-GEX+, expiration-day pin, strong-walls-only; Oct-Nov sealed window untouched (user decides). Live Amethyst confirmed on LWC v5 after 23:41 restart.
+
+{2026-12-04 00:05 ET} {agent: Codex} {earnings reversal research}
+Extended Forward Guidance with an SEC exhibit classifier, explicit annual guidance comparisons, volatility-scaled selloff severity and 5/20/63-session recovery. 148,657 calendar events, 52,465 usable exhibits, 28 tests pass and replay timing checks pass.
+Q2 examples: ADBE/NET/DOCU recovered and EMBC/ORCL stayed below their pre-report close; 17/52 reversal reviews recovered by 20 sessions vs 190/572 others (MDE ~19 pp). Next: audit guidance tables and financing/demand language before calibrating a model.
+
+{2026-12-04 00:19 ET} {agent: Claude} {dealer-level pin test round 2 (pre-registered, Oct-Nov excluded)}
+V1 flip pull when GEX+ (fresh GLD/SLV/SPX: +0.05%, MDE 0.43% = not measurable at the 0.11% hint; matched control halves the SPY/QQQ/IWM hint to −0.05%, and price drifts away from the flip), V2 expiration-day max-OI pin (11 exp days: +0.02%, MDE 0.14%), V3 strong walls hold (−0.4pp, MDE 11pp; strong walls sit 2x nearer price): all FAIL at 98.3% CI. 7 forms null overall; level locations not better than random same-distance levels.
+Next: freeze V1 + exp-day containment as coded and re-run on forward sessions only (~108 sessions needed for V1); edge, if any, must come from reaction/order flow at the touch (recorder live since 12-03).
+
+{2026-12-04 00:28 ET} {agent: Claude} {fundamentals exps 11-13 + Congress ETF check (README sec 18)}
+Momentum label: miss-shrug exclusion fails (t -1.6, LATE opposite), gap flags don't repeat; "report expected inside the 20d hold" passes the risk rule (P(2-vol drop) 5.5% vs 2.2%, no return cost), NOT wired (user to choose block vs size-down; momentum trades options). Walk-forward LightGBM on 73 fundamentals inputs (incl. within-industry ranks): IC +0.019, no better than QMJ (+0.032); options EOD put/call/volume null (41 nights, MDE ~0.04); NANC alpha ~0 vs SPY+QQQ, KRUZ lagged and stopped 2025-03.
+
+{2026-12-04 00:33 ET} {agent: Codex} {earnings ML and Colab}
+Built and locally ran a self-contained Colab kit on 34,564 releases with pre-open gap, open-to-close and 5/20/63-session recovery labels. Guidance improved gap log loss by 0.0067; 20-session recovery price AUC 0.723 vs 0.718 with release text.
+32 tests pass; real transcript coverage is zero, and the paired transcript arm passed a synthetic smoke test. Next: source-backed reason labels, guidance tables and timestamped calls for a prospective replay.
+
+`2026-12-04 10:43 ET Claude UI/Amethyst`
+Q&A (no code change): levels refresh only on Load/scope click (quote/1m bars every 10s; OI is daily); CHAIN = Schwab chain spot at load; GEX over VEX (=vega×OI) intraday.
+Found: Through Week skips a monthly Friday (ref 12-14/12-18 selects through 2027-01-08); next: user call on fixing that and auto-refreshing levels.
+
+`2026-12-04 11:00 ET Claude UI/Amethyst`
+Fixed Through Week/holiday-monthly expiry (+research mirror), chain auto-refresh 120s with "as of", Volume view, repriced zero-gamma as Amethyst flip (live gamma_flip unchanged).
+586 tests pass; 1 earlier failure (page test vs "Dealer levels" footer). Needs combined_server restart; OPEX-week daily_week snapshots now narrower than before.
+
+`2026-12-04 11:09 ET Claude UI/Amethyst, dealer levels`
+Q&A check (QQQ 0DTE): volume 5-56x OI by strike but unused in levels; 658 magnet is weak (rank 6, drops out at 3% window) since top-decile threshold depends on window.
+No code change; proposed next (user call): Amethyst-only strength-ranked magnets on a fixed band + volume-weighted comparison view.
+
+`2026-12-04 11:25 ET Claude UI/Amethyst`
+Built (display only): magnets ranked by % strength within 3% of spot (min 10 strikes, >=25%), top-3 volume strikes on chart/tiles/matrix, Volume tab with bars, Vol/OI, Vol GEX; refresh no longer re-scrolls.
+Verified by tests (14 pass, same earlier footer test fails) + live QQQ headless screenshot; needs Amethyst/server restart; no predictive test yet.
+
+`2026-12-04 12:10 ET Claude UI/Amethyst trades`
+Added Trades panel (UI/amethyst_flow.py; Alpaca option prints, 15-min delayed, nearest expiry, 50 strikes, top 5%/1% by premium, no buy/sell side) and chain-based "New" volume (~10 min).
+Validated: 1 contract tape = 98.6% of daily-bar volume; QQQ full pull 618k trades/90s/~300MB; headless screenshot OK; same 1 earlier test failure. Needs restart; uncommitted.
+
+{2026-12-04 15:51 ET} {agent: Codex} {earnings GPU, management reasons, transcript audit}
+Packaged CUDA XGBoost Colab kit with management reasons and explicit duration, original three clocks/five tasks, and 34,564 events. CPU sampled fits and artifact reload pass, 53 tests pass; GPU run needs Colab. Candidate reasons 6,088, only 1 tagged cut-duration case for 20-session recovery.
+Nightly/weekly never enabled FMP; no key, existing Finnhub transcript endpoint returned 403, 109 legacy bodies lack verified availability. Updated opt-in FMP Stable adapter with full text and observation time. Next: credentialed transcript pilot and outcome-blind reason labels.
+
+{2026-12-04 16:06 ET} {agent: Codex} {earnings text availability clarification}
+Confirmed 70,083 cached SEC Exhibit 99 texts, 34,564 matched model events and 7,022 labeled 20-session selloffs; current GPU kit keeps extracted passages, not full releases or FinBERT. Timely headline join found 0 events with verified post-report, pre-close availability.
+Guidance/reason labels remain noisy and sparsely annotated. Next: build full-text FinBERT training and audit headline timestamps for causal use.
+
+{2026-12-04 16:45 ET} {agent: Codex} {earnings guidance labels}
+Investigated public extraction projects, SEC examples, configured Anthropic access and label quality; documented outcome-blind span and table extraction plus adjudicated guidance, reasons and duration in research/earnings_ml_2026-12-04/guidance_label_research.md.
+Current rules misattribute some outlook assumptions; no Claude API call made. Next: sample dated filings and test mechanical/Claude extraction against independently reviewed evidence.
+
+`2026-12-04 22:50 ET Claude Amethyst trades / Schwab`
+Q&A: Schwab (schwab-py 1.5.1) has no options time-and-sales; LEVELONE_OPTIONS is real-time (bid/ask, last size, total volume) but conflated and untested for us; book recorder already holds the stream.
+Proposed (user call): add options L1 to that recorder, Amethyst real-time burst feed, measure capture vs Alpaca tape next session; pre-register big-print-at-level test.
+
+`2026-12-04 22:59 ET Claude order flow / depth sources`
+Q&A: neither feed shows resting orders ±$5 (Schwab = each venue's best quote; schwab-py has no futures book; Alpaca has no depth on any plan). For SPY/QQQ walls, ES/NQ CME depth is one venue with full depth: Databento CME Standard ~$199/mo personal (history in the same format), Bookmap+dxFeed ~$37 (screen only), IBKR TotalView+ArcaBook ~$25 (Nasdaq+Arca only). No code change.
+Proposed (user call): free tape-absorption test at levels on the 160 SPY SIP sessions, then a usage-billed ES MBO history trial for walls × levels before any live subscription.
+
+{2026-12-04 23:05 ET} {agent: Codex} {guidance extraction project review}
+Inspected pinned GitHub code and 2,688 FinCall transcripts; calls lack issuer/date/publication metadata, some are non-earnings. Claude extracted four selected SEC releases: 4/4 coarse cases vs rules 1/4; all 22 quotes present, semantic reasons unaudited.
+Pilot and sources in research/earnings_ml_2026-12-04/02_project_pilot.md. Sample is not representative; next stratified outcome-blind review, table/metric-level labels and timestamped transcript linkage.
+
+`2026-12-04 23:11 ET Claude Amethyst flow, stream recorder`
+Alpaca tape = full OPRA (20 venues, 94-100% of Schwab vol), 15m late; Schwab has no options T&S. Added LEVELONE_OPTIONS to book recorder (1,280 contracts, chunked, refusal logged), live Flow panel (UI/amethyst_live_flow.py: scanner, ask/bid estimate, top 5/1%, chart markers), check_option_stream.py.
+418 tests pass (old footer test fails); replay OK. Recorder restart blocked for me: user must restart it + server; run check_option_stream after Monday close; next: book panel, shadow-record flow, pre-registered test.
+
+`2026-12-05 02:18 ET Claude stream recorder`
+Restarted the Schwab recorder on user request (PID 120211): 1,280 option contracts accepted, no refusal, real-time; snapshot has OPEN_INTEREST on all (baseline rule OK); books/L1/futures connected.
+User restarts the main server for the Flow panel; next: run check_option_stream.py after Monday 12-07 close.
+
+`2026-12-05 02:40 ET Claude options flow, stream recorder, research`
+Lit review research/options_flow_literature_2026-12-05 (+research_sources): evidence is single-stock, multi-day, opening/signed flow, pre-event; intraday option price discovery weak; retail dominates volume. Schwab cap measured: 3,000 option symbols/stream; late code-24 caused a reconnect loop, fixed; recorder now 16 fixed + top 65 ranked names = 2,836 contracts (PID 125132, stable).
+Alpaca tape now cached to Data/option_prints (append-only parts); live reader runs in background; min-premium filter. Tests pass except old footer test. Next: Monday check, per-contract OI archive (opening flow), pre-register V1-V3.
+
+`2026-12-05 02:36 ET Claude order flow / Databento`
+Q&A how to get ES depth history: GLBX.MDP3, schema MBO (MBP-10 reaches only ~2.5 ES pts), ES.v.0 front month, each day from 00:00 UTC (start-of-day book snapshot), pre-registered SPY dates only (not sealed Oct-Nov 2026); free get_cost before any download.
+Installing the databento package was blocked by the permission classifier; the fetcher waits on user approval and on DATABENTO_API_KEY in .env. No code change.
+
+`2026-12-05 02:57 ET Claude order flow / Databento fetcher`
+Built scripts/research_data/fetch_databento.py (free cost check by default; --download needs --max-usd, raw DBN never overwritten) + 4 tests; databento 0.92.0 installed/added to requirements. ES.v.0 MBO, 160 pre-registered SPY sessions, [00:00 UTC, 16:15 ET): 113 GB, $189.81 ($125 credit covers 110); NQ $233.89. README section 9.
+Nothing downloaded or billed. Next (user call): ~$5-7 five-session ES pilot to verify snapshot, book rebuild, ES-SPY tracking and ±50-pt depth before the rest.
+
+`2026-12-05 03:05 ET Claude options flow research`
+Answered flow Qs + addendum in research/options_flow_literature_2026-12-05: Alpaca cond `a` (SLAN) = Bryzgalova retail tag, 24-33% of near-money contracts on 12-04; iv_contracts OI = start-of-day (dOI known t+1 AM); Alpaca past-date prints available; no trained model uses option features.
+Added streamed ETFs to nightly iv_contracts capture (tested on SPY/QQQ). Next: daily flow@1 builder (quote-signed tape + dOI + SLAN split + GEX) after Monday data; tick-signed historical variant; pre-register.
+
+`2026-12-05 22:22 ET Claude order flow / Databento cost options`
+Q&A why ES depth costs ~$190: ~12M order events/day (trades ~3%); 20-session free sample: overnight part needed for the snapshot ~$31/160, MBP-10 dearer ($210), ES trades+BBO $119 (no resting orders). No free CME depth (live or history); forward recording costs more and takes ~8 months.
+Proposed: ES only, 5-session spread pilot ($5.42: 2022-01-06, 2023-01-27, 2024-05-29, 2025-08-20, 2026-09-14), then ~100 more inside the $125 credit; NQ only if ES shows something. Awaiting user go.
+
+`2026-12-05 22:32 ET Claude order flow / Databento day choice`
+Found the 160 random OFI days poorly suit walls x options levels: only 8 have live SPY ladder snapshots (from 2026-06-12), 88 have reconstructed EOD levels, 72 none. 62 unsealed full sessions with live levels (2026-06-12..09-30 + 12-01..12-04) cost $72.74 ES MBO (free check); only 6 have SPY ticks. Measured ES/SPY = 10.03 (12-04 15:00 ET).
+Proposed: buy ES for those 62 days (pilot 5 of them first), fetch SPY SIP for the other 56 free; 03 powered OFI test still unrun though its fetch finished 12-04. Awaiting user go.
+
+`2026-12-05 22:40 ET Claude options flow swing view`
+Built signals/options_flow/daily_flow.py (+tests): daily OI-confirmed flow for ~1,540 names from iv_contracts (43 nights, 25 usable for opening, 9 unsealed); found + handled missing-OI-as-0, after-midnight captures, 11-20 zero volumes.
+Amethyst Flow -> "Daily · OI-confirmed (swing)": per-symbol history, unusual contracts, all-names scanner, daily markers; lazy background rebuild. 39 tests pass (old footer test fails). Next: signed daily flow from the stream after Monday; pre-register the swing test.
+
+`2026-12-06 01:16 ET Claude ES book levels pilot`
+Downloaded 5 ES MBO sessions ($6.72 + $0.08 reference slices, free credit); research/es_book_levels_2026-12-06 01/02 scripts: snapshot present, 0 unknown orders/crossed marks, rebuild = Databento bbo-1s 100% and mbp-10 99.99% (F_LAST), depth at every tick past ±50 pts, ES-SPY corr ≥0.985; ES/SPY ratio drifts 10.11->10.02 (use live ratio).
+Draft design in README: ATR-scaled touch bands + fuzzy membership (user rule), H1-H5 incl. day context at decision time; freeze before outcomes. Next (user call): buy 57 sessions ($66.02), fetch SPY SIP for 56, freeze prereg.
+
+`2026-12-06 01:25 ET Claude UI/Amethyst sessions`
+Added day lines, extended-hours candles (SIP 1m, 16-min delay, last 5 sessions; IEX has ~11 extended bars/day so unusable), premarket high/low + prior-day H/L/C session levels; indicators regular-session only; axis now ET wall clock; VWAP bridges hidden.
+Dealer levels stay OI-based (premarket only moves spot). 55 tests pass (old footer test fails); verified by headless screenshots. Restart server to see it.
+
+{2026-12-06 02:24 ET} {agent: Claude} {period review 11-24..12-04; weekly refresh launched}
+Report research/daily_live_reports/2026-11-24_to_2026-12-04.md: equity +$77.9k (+30.6%) vs SPY +0.8%/IWM +3.8%; IWM beta ~4.1, beta-implied +15.5%, rest mostly six 12-18 calls (+$32.9k open); realized -$10.9k; BP $0, $48.6k over maintenance. New bugs: SPY duplicate exits (2 "uncovered" 403s), intraday reset_session() never called (12-01 0 orders), HTF ENHA 0.6-sh stub since 11-05.
+Weekly refresh + forced readiness chain started 02:16 (WEEKLY_NEWS_LOOKBACK_DAYS=7); a make-up nightly started in error (12-05 is Saturday) was stopped at 02:16 with nothing written. Schwab token expires Mon 12-07 09:54 ET: reauth before the open. Next: verify stamp/label gate/audits.
+
+`2026-12-06 02:29 ET Claude ES book levels: freeze + build`
+Froze 03_preregistration.md + 2 pre-outcome amendments (WALL vs same-distance session history; E16 placebo); final sha 78550906. Built 04 fetch (216 days minute bars done), 05 ES products, 06 events (7 sessions: 70 real/11 placebo, 5.7% walls), 07 tests (self-test passes; refuses until 62 sessions). No outcomes computed.
+Blocked: Databento 402 "insufficient budget" after ~$9.60 (7/62 sessions) = account spending limit; user must raise it, then rerun fetch (55 left, $63.22). SPY SIP fetch running (56 days). H1 projected MDE80 ~25-30 pp; H4/H5 ~10 pp.
+
+{2026-12-06 02:58 ET} {agent: Claude} {bug fixes: SPY cancel race, intraday session cap, fractional exit, matrix staleness}
+Fixed (uncommitted, live at next server start): SPY ladder re-read the order after a cancel (422 "already filled" no longer re-sends the sell; fill is booked); intraday per-session cap keyed to the ET session + persisted; reconcile_pending_exit closes a full whole-share exit leaving <1 share (ENHA 0.6 sh; HTF/Meta int() qty); update_meta_matrix measures staleness vs the newest COMPLETE reference bar (12-04's 7 "FAILED" cycles were false and cost ~13 min each).
+Tests: 11 new (each fix's core case fails on the old code); suites show only pre-existing failures. Report corrected: Amethyst sim log is append-only with reused ids; real issue = restarts orphan 37-51 open sim trades/symbol (not fixed; user choice). Weekly: catchup + snapshot exit 0, news running.
+
+`2026-12-06 03:26 ET Claude ES book levels: results`
+All 62 ES sessions bought ($72.82 of $125 credit); 07 ran once (prereg 78550906): 495 real events. H1 walls +6.6 pp [-1.6, +13.2], MDE 10.8 = not measurable; H2 untestable (2/92 walls pulled); H3, H4a, H5 chop-vs-trend null; Holm none. H4b 3-vs-1 layers +14.9 [+3.5, +22.7].
+Exploratory 08: hold rates mostly start-position (random walk 83.5% vs actual 86.6%; placebo 81.7/82.2); TA+OPT+WALL excess +12.5 pp (34 events, 23 sessions) is the only lead. Next (user call): confirm on forward or sealed Oct-Nov sessions with excess-hold outcome.
+
+{2026-12-06 08:22 ET} {agent: Claude} {weekly refresh verified; readiness}
+Weekly 02:16-07:48 status=success (11/11 exit 0, news 7d), forced readiness 6/6 exit 0 (Meta matrix step a 1 s no-op on the new complete-bar check); live_readiness ok both modes; label gate ok (v4 0.724, regression 58/60: AAPL, BIDU -> digital_advertising_platforms; 144 themes, fixed groups 11-19); shadow due []; freshness PASS.
+Earnings history: Yahoo empty for 845 tickers (224 last week), union kept history (345,866 rows/2,802 tickers). Audits unchanged (known parity/frozen-theme items). Next: Schwab reauth before Mon 09:54 ET, start server.
+
+`2026-12-06 12:20 ET Claude ES book levels: SPY ticks`
+SPY SIP trades+quotes fetch finished (56 sessions; all 62 level days now covered, no partial files). Not used by the 12-06 results; available for SPY-side follow-ups.
+
+`2026-12-06 18:56 ET Claude personal day-trade review (12-04 QQQ levels)`
+Reviewed the user's 12-04 0DTE TQQQ/SQQQ level trades (report + chart in gitignored Data/personal/reports/). Fixed level-to-level plan beat actual exits in 27/27 band settings; losses came from mid-range adds. QQQ 0DTE spread ~0.07 QQQ pts vs 0.2-0.4 for TQQQ/SQQQ; SQQQ has Friday expiries only.
+One day = one path; general "hold to next level" is unproven (pin/range-fade nulls). Next (user's call): forward log of at-level trades with planned target/stop, ~50-150 trades over 20+ days.
+
+2026-12-06 19:03 ET Claude UI / ES book levels: built Level Replay (UI/level_replay*.py + static page, port 8780, nav + combined_server wiring outside the strict port check). It streams any of the 62 study sessions with levels, bands, arming state, an ES book heatmap and depth, market context, counted and uncounted touches, outcome races and reviewer flags (review_flags.jsonl).
+The traced loop reproduces the frozen study on all 62 days × k 0.05/0.10/0.20 (0 mismatches, 1,813 outcomes); tests 52 pass; running standalone on 8780. No data bought. Next: user reviews days and flags, then turn the flags into a written rule variant (exploratory on these days).
+
+{2026-12-07 01:35 ET} {agent: Codex} {earnings guidance outcome-blind audit}
+Sampled 20 stratified 2018-22 releases, froze 14 source-backed target references before 20 Claude calls; 14/14 directions, 4/6 complete reasons, 154/154 quote spans located (9 ambiguous), 15 tests pass. Single reviewer, not exhaustive; no recovery model trained.
+FinCall 2,688 transcripts: 798 candidate reason matches, no temporal cut labels, 0 same-year archive ID joins; issuer and publication timestamps unresolved. Next: larger independently reviewed claim corpus and source-backed transcript linking.
+
+`2026-12-07 01:50 ET Claude UI/Amethyst levels`
+Added opening range (09:30-10:00), official prior close (SIP daily bar, 739.18 vs 1m 739.06), ATR14, optional round numbers, and confluence marking (chart level within 0.10 ATR of call/put wall, flip, magnet = ES study band); tooltips now state our test results.
+52 tests pass (old footer test fails); headless screenshot on SPY 12-04 shows 4 confluence pairs. Restart server.
+
+2026-12-07 01:59 ET Claude UI / Level Replay
+User asked what the level codes mean; legend now spells out PDH/PDL/PDC, ONH/ONL, ORH/ORL, RND, CW/PW/MAG, FLIP. No logic change.
+
+`2026-12-07 02:12 ET Claude futures recorder + feed probe`
+Schwab refuses FUTURES_BOOK/TIMESALE_FUTURES (code 11) and Alpaca has no CME futures: no free depth (research/futures_feed_2026-12-07). Book recorder restarted 01:53 (gap ~2 min) streaming 27 roots + ES/NQ front/next + 16 indices ($TICK/$ADD/VIX curve); all 47 live, 24 tests pass.
+New nightly 9c archives Schwab 1m bars (latest ~40k bars / 48 days kept): backfilled 41 symbols 10-22..12-06, daily since 2000; deferred-month history = front month (trap). Next: user picks a depth route (TradeStation/Rithmic/Databento) or none; Schwab reauth before 09:54 ET.
+
+`2026-12-07 10:18 ET Claude level-fade shadow trader + confluence trades`
+Built strategies/level_fade_shadow (levelfade@1, nightly via readiness, no orders; 16 tests). Dev replay 58 QQQ days/279 trades: every instrument loses after costs; levels = chance; hold beats scalp +4.7%/trade on TQQQ/SQQQ; wall fades worst.
+X1 (ES study's 62 SPY days): TA+OPT+wall race excess +12.7pp but 0DTE -0.8%, shares +$12.6/100 [-4,+29]; X2 QQQ TA+OPT = chance. Schwab token expired 09:54, dealer polling halted 10:00 (reauth+restart). Next (user): confirm on unseen days, page-exact level recorder.
+
+`2026-12-07 14:57 ET Claude record vs buy (futures/depth)`
+Verdict: Schwab futures L1 recording is not a substitute for Databento (which sells better data for any past day); keep it for live parity, breadth internals ($TICK/$ADD/VIX curve, not in CME data) and free cross-asset minute bars. Depth only needed per test.
+Size check for the TA+OPT+wall lead (in es_book_levels README 6): sealed Oct-Nov alone has 50% power even at the full observed effect; ~90-120 sessions (~$103-138; sealed + forward, bought after the fact) needed. No live depth feed until a rule passes. User's call.
+
+`2026-12-07 14:59 ET Claude book recorder auth bug`
+Recorder dark 10:37-14:58 ET: process-level cached Schwab client kept the dead refresh token after the 10:08 re-auth (pre-existing; would recur after every weekly re-auth). Added reset_cached_client() (schwab_client.py), called after each failed reconnect; test added, 35 pass.
+Restarted 14:58 on the new code: connected, all 47 futures/index symbols live. Lost books/options/futures L1 for the gap; futures and index minute bars are covered by the nightly archive.
+
+`2026-12-07 15:03 ET Codex earnings guidance audit`
+Screened 154 source-linked claims with a second Claude pass; manually checked seven flagged cases, retained corrections separately, and added an outcome-blind review queue. Added numeric range-narrowing/widening comparison; 38 targeted tests passed.
+Same-model screening is not independent ground truth; next review all claims and missing claims independently, resolve ambiguous spans, then evaluate a held-out reason classifier before adding features to price models.
+
+`2026-12-07 15:06 ET Claude level trades X3 (premium selling) + dealer archive`
+X3 on ES study's 62 SPY days: 0DTE $2 credit spread beyond touched level, held to expiry: +$9.0/spread [+1.7,+16.4], 89% win; matched random-minute control -$6.8; paired diff +$6.7 [-2.8,+16.3]; calls pay everywhere, level effect on puts (+2.6 vs -27.8); mornings only.
+Dealer poller: closed-market wait capped at 60 s (WSL sleep delayed first ladder to ~09:55) + per-minute gamma_levels_*.json with repriced zero_gamma (no extra API calls); 342 tests pass; live at next restart. SPX chains 400 on Schwab. Next: forward shadow for premium selling.
+
+`2026-12-07 16:42 ET Claude SPX access + X4 trend vs chop days`
+SPX: Schwab chains serve `$SPX` (SPXW) with the poller's exact params; only bare `SPX` 400s. The 07-15 "unsupported" block was wrong. Adapter maps index roots to `$ROOT`, SPX added to poller defaults (records at next restart; Amethyst page can load SPX too); Alpaca has SPXW bars/prints. Dealer tests pass; 1 unrelated Amethyst page-scope test fails on other uncommitted UI edits.
+X4 (same 62 days): spreads chop days +$22/spread 98% win, trend days into-the-move -$33; none of range model, direction so far, GEX sign, stop-after-break separates them at entry (all can't tell). Next: forward SPY/SPX premium-selling shadow logging day-type features per entry.
+
+`2026-12-07 17:07 ET Claude options flow page + first-session capture check`
+New read-only Options Flow page (UI/options_flow_dashboard.py, port 8781, nav) sharing Amethyst's live/daily readers: live all-names leaderboard (premium, est. lean, pace, unusual), hottest vs own normal, OI-confirmed opened positions, unusual contracts with OPENED/REPEAT/ER/LOTTERY/DEEP ITM tags; 4 new tests, 69 related pass (old Amethyst + weekend-schedule failures unrelated). Needs server restart.
+12-07 stream check (uptime only): final volume = tape, events 93-100% (MU 69%), big prints one-update 33-64% (split updates, re-subscription, 120 s silence rule); next: sum-window catch rule + silence-rule fix, re-check a full session.
+
+`2026-12-08 01:30 ET Claude day type (chop vs trend) study`
+research/day_type_2026-12-08: 10-yr SPY panel (2,663 sessions, Oct-Nov sealed). VIX/VIX3M/VVIX/breadth/range model forecast rest-of-day move SIZE (rho 0.2-0.4) but chop-vs-trend SHAPE is not callable (AUC 0.51-0.54); spread bridge can't tell; FOMC afternoons move 2.5x (no 0DTE spread through 14:00); news archive macro-thin before Sept.
+Futures book: TA+OPT+wall hold-rate lead unconfirmed, no spread add; every non-sealed ladder day already has ES; only 23 Oct-Nov days remain (~$30). Next: forecast vs 0DTE straddle-implied move (2024-02+ OPRA).
+
+2026-12-08 01:55 ET Claude research/day_type round 2, signals/market_regime, nightly
+X6 tested 7 practitioner chop/trend claims (IB width, open drive, OR inside, VWAP one-sided, NR4/NR7, inside day). None moves rest-of-day shape; open drive and VWAP only label the full day after the fact. Gao intraday momentum: positive 2016-20, reversed 2021-25, flat 2026. X7: FOMC rest move 0.59 vs 0.41 ATR; PCE/GDP/jobs ~0.46-0.50; CPI is in the gap. X8: same-day spreads lose after 14:00 (−$5.6); next-day expiry after 13:00 +$6.5 [−18,+31], can't tell. Built scheduled_events.py (tiers, minutes to next FOMC; 4 tests) + nightly calendar step 9b2. Databento ladder-only OI ≈ $0.03/day (2013+): proposed $34 plan (5-day rebuild check first). Nothing bought; awaiting user go.
+
+2026-12-08 02:00 ET Claude options flow (reader, recorder, Options Flow page, research/options_flow_unusual_2026-12-08)
+Fixed the flow report: the silence rule is gone (OI only comes in snapshots; it dropped $2.0M on 12-07). Big-print "undercount" was a check bug from WSL clock skew: on exchange time 91-98% of top-1% prints are caught; side agrees 91-99%. Recorder hysteresis (cap 2,980); DIV PLAY/EX-DIV tags from new Alpaca dividend cache + nightly stage 1d; fixed 2 stray tests.
+Research: vol>OI shows opening trades, not held positions; the 65 most active = market beta + 4 themes; live stream holds 8.8% of opened premium. Prereg frozen sha256 a5e3d581…9954 (D1/D2/C1 checks; U1/U3/L1/A1 primary). Next: user restarts recorder + server, then D1 on first full session, then D2 at 07:30.
+
+`2026-12-08 02:11 ET Claude live console noise (live_dashboard, console filter)`
+01:37 startup review: 01:41-01:46 Alpaca-side blip (paper-api connect timeouts, data websocket ping timeout, 15 warmup gap-fetch failures; Schwab stayed up) + 10 warmup 429s; all 25 holes self-heal at the first scan's 5-day REST sync. Fixed: connection errors in idle broker maintenance log one line (traceback still in audit); console filter hides a collapsed record's traceback (was printing orphaned). 45 tests pass; 5 days of logs replayed, only the orphans removed. Live at next restart.
+tree_frame_build 118.6s at startup = known per-decision cost (median ~47s RTH, max 529s 12-01) inflated by warmup CPU contention; unfixed, blocks a 1-minute SPY decision grid.
+
+`2026-12-08 11:52 ET Claude Amethyst chart price label (amethyst_dashboard)`
+Chart showed 3 near-identical price bubbles: LIVE (IEX mid), the candle series' default last-value label (forming candle = same mids), CHAIN (chain-snapshot spot, 2-min refresh). Now one line = currentPrice(): LIVE, else CHAIN fallback; candles lastValueVisible:false.
+16 Amethyst tests pass; headless-Chrome render on a spare port shows one LIVE bubble, no JS errors. Live combined_server needs a restart to pick it up.
+
+`2026-12-08 12:03 ET Claude SPY tree-frame rebuild (live_inference)`
+Every 10-min SPY decision rebuilds ~1,600 tree features x 5 timeframes over the full 50k-row 1m buffer (38 s at nice 19) to use one row; the base frame already appends via a 20-day tail, the tree frame never did. Newest-row match vs full build by tail: 10m ~10-20d, 30m 20d, 1h 40d, 4h/1d 80d+ (HTF use last completed bar, so they only change at their close).
+28 start-dependent features (OBV/AD/NVI/PVI/PVT, VHM_610, swing_leg_count, TOS_STDEVALL_LR) differ 128d vs 2.5y by up to 53 sd = existing live/training mismatch; ~1% of live model gain; retrain spy.py@3 drops them. Proposed per-timeframe cache + new-rows-only setup scoring; not built. Scratch: tree_tail/.
+
+2026-12-08 12:46 ET Claude research/fomc_reaction, research/es_absorption, Databento
+ES holdout: picked 43 older sessions with a seeded VIX/period stratification; Databento refused with 402 after 7 ($6.95; ledger $79.69, so credit was ~$80 not $125). Nothing else billed. FOMC 2016-26 (85 meetings): all 4 pre-registered post-14:05 rules (follow first move, fade into presser, follow bonds, trade tone) are can't-tell, MDE ~25-30 bp. P3 sign amended. Exploratory: tone rule +80 bp only in hiking+CPI>3% (2022-23, n14); pre-FOMC drift +13.5 bp excess. 12-09 is in that regime: shadow-log the tone call. Next: absorption design on the 62 old sessions (free); more ES needs paid spend.
+
+2026-12-08 15:27 ET Claude research/fomc_reaction, research/es_absorption, Databento budget
+Correction: the 12:27 Databento 402 was the user's monthly spending cap, not an empty credit (~$45 free left); docs+memory fixed. FOMC 06_morning_entry: pre-FOMC drift is all overnight (close->open +14 bp [+5,+24], +12.5 vs Wednesdays); open->13:59 ~0, so buying in the morning doesn't work; straddle test can't-tell without intraday option quotes.
+Proposed free-credit plan (not bought): $0.30 OPRA rebuild check -> $28 SPY ladder 790 sessions -> $2.50 FOMC straddle quotes -> $1.60 FOMC 2010-15 -> ~$12 ES held. SPY SIP ticks (216 sessions, all 62 ES days) = free absorption layer. Next: user raises cap; free noise-filter/visit test on 61 ladder days.
+
+`2026-12-08 16:56 ET Codex earnings labels and modeling`
+Explained that outcome labels come from timestamp-aligned market prices, while guidance/reason annotations need a representative independent benchmark to measure automated extraction errors; user need not review the full queue.
+Next: continue automated labeling and build a practical blinded review sample, then compare point-in-time language features with a price-only earnings-reversal baseline.
+
+2026-12-08 17:28 ET Claude .gitignore / repo hygiene
+8,487 VS Code changes were 8,158 work_1h_clock _done markers (24 GB scratch). Added a data-review section: strategies/*/data/work_*/, *.jsonl/gz/zst/dbn/tmp/bak, arrays/weights/pickles (kmeans_per_family.pkl re-included), dbs, images/video, Discord content (VaultOfAceDiscordLogs/ + discord_ledger data; md/py/*_output.txt kept).
+User: repo = architecture, data is clutter (public visibility fine, no history purge). Untracked 6,308 data files via git rm --cached (staged, on disk, not committed) incl. discord run reports, xgb tree dumps, mabilstm/agent; kept live Data/models + all .py. Next: user commits.
+
+{2026-12-08 17:48 ET} {agent: Claude} {SPY tree-frame cache (live_inference); retrain checklist}
+Checked the retrain first: SPY is in it (spy.py@3, kit unrun since 12-02/03) and keeps the same indicator recipe on a 1-minute grid, so the cache carries over; only the new-row scoring for today's two entry models is throwaway. Built IncrementalTreeFrame (10m over a 20-session tail; 30m/1h/4h/1d over the whole buffer only at their bar close; running sums/PVI/VHM continued from cached rows) + new-rows-only setup scoring; flag incremental_tree_frame (default on). Replay scripts/spy_tree_frame_parity.py 12-04/12-07: 0 feature mismatches, both models' probs identical at 20/20; tree step 3.6 s median (15-19 s hourly) vs 33 s; scoring 6.5->0.8 s; 89 tests pass. Found: 4h bins shift with DST by buffer start (checklist #37), VHM whole-series scale (#38). Next: restart the combined server after hours to load it; watch SLOW SUBPHASE lines.

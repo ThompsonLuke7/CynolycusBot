@@ -71,6 +71,11 @@ def _good_friday(year: int) -> date:
     return easter - timedelta(days=2)
 
 
+# One-off full-day closures (national days of mourning). Checked 2026-12-01 against Alpaca's
+# /v2/calendar: with these and Juneteenth from 2022, every session 2016-2027 matches.
+SPECIAL_CLOSURES = frozenset({date(2018, 12, 5), date(2025, 1, 9)})
+
+
 @lru_cache(maxsize=64)
 def market_holidays(year: int) -> frozenset[date]:
     """Full-day NYSE/Nasdaq closures for a calendar year."""
@@ -80,12 +85,14 @@ def market_holidays(year: int) -> frozenset[date]:
         _nth_weekday(year, 2, 0, 3),           # Presidents' Day (3rd Mon Feb)
         _good_friday(year),                    # Good Friday
         _last_weekday(year, 5, 0),             # Memorial Day (last Mon May)
-        _nearest_weekday(date(year, 6, 19)),   # Juneteenth (since 2021)
         _nearest_weekday(date(year, 7, 4)),    # Independence Day
         _nth_weekday(year, 9, 0, 1),           # Labor Day (1st Mon Sep)
         _nth_weekday(year, 11, 3, 4),          # Thanksgiving (4th Thu Nov)
         _nearest_weekday(date(year, 12, 25)),  # Christmas
     }
+    if year >= 2022:                           # NYSE first closed for Juneteenth on 2022-06-20
+        h.add(_nearest_weekday(date(year, 6, 19)))
+    h |= {d for d in SPECIAL_CLOSURES if d.year == year}
     return frozenset(h)
 
 

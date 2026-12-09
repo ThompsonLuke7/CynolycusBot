@@ -52,6 +52,16 @@ say "nothing to report" instead.
    (2026-11-24: the 30m swing, SPY day trader and momentum all ran for months on
    inputs unlike their training data, and treasury yields were frozen at 07-24).
    Before calling a flag harmless, check the feature's gain in that module's model.
+   **Then the Schwab book recorder** (research data, never touches orders): read
+   `Data/runtime/schwab_stream_recorder_status.json`. On a trading day expect
+   `connected: true`, every service's `last_message_at` within the session, and
+   non-zero NASDAQ_BOOK / LEVELONE_EQUITIES counts, and an empty `symbols_never_seen`
+   (futures roots, /ES /NQ front+next, $TICK/$ADD internals). Also check the nightly log's
+   `futures bars exit=` line (minute-bar archive, best effort). A dead PID
+   (`/tmp/cynolycus_schwab_book_recorder.pid`), `subscription_errors`, or a Schwab
+   auth `last_error` goes into Operations And Bugs: every unrecorded session is
+   depth history lost for good. Restart with
+   `setsid nohup .venv/bin/python -u -m scripts.stream_recorder.schwab_book_recorder --pid-file /tmp/cynolycus_schwab_book_recorder.pid >> logs/live_server/schwab_book_recorder_$(date +%Y%m%d).log 2>&1 < /dev/null &`.
    **Then the order -> fill summary** (one broker read):
    `.venv/bin/python -m core.broker_fill_reconciliation --since YYYY-MM-DD`. Report
    the certificate status, any unattributed fill (an order no module owns), and

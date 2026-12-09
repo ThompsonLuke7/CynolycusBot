@@ -851,3 +851,50 @@ put is the only open question.
 the single names, so add a put arm to the forward shadow: on each trigger on a held name, record the closing ask of
 the 2-week at-the-money put and settle it at the bid or intrinsic value at expiry. Use the live catalyst feed for
 "bad news" next to the gap proxy. Index puts still need SPY/QQQ/SMH added to the capture (Part 9).
+
+---
+
+# Part 11: point-in-time fundamentals on the sleeve (2026-12-02)
+
+**Question (user):** the long-term model is for long holds, so add the new fundamentals features to it, leakage-proof.
+Script `22_fundamentals_arms.py`, output `22_results.txt`. Same harness as Part 8 (liquid-300, top 20 by 12-1
+momentum, 4 monthly offsets, next-open entry). Fundamentals come from `signals/fundamentals/pit_features.py`: SEC
+filings as first reported, usable only after the filed date, delisted companies included (Part 8's "unknown" group
+was largely dead names). Validation = 2019-2024 returns, test = 2025-01..2026-04-30 (read once). No price after
+2026-04-30 is used. Arms and the shadow decision rule were fixed before the run (see the script).
+
+| arm (sleeve alone) | names changed / 20 | CAGR | Sharpe | MDD med / worst | vs plain /yr, validation [95% CI] | test 2025-26 [CI] |
+|---|---|---|---|---|---|---|
+| plain top 20 | — | 31.5% | 0.88 | −53% / −57% | — | — |
+| drop the bottom third of QMJ quality | 9.0 | 21.6% | 0.76 | −44% / −45% | −10.1% [−17.3, +1.2] | −33.7% [−74.8, +17.4] |
+| drop cyclicals at peak margins with a cheap P/E | 0.4 | 32.0% | 0.89 | −52% / −57% | +0.2% [−0.8, +1.3] | +0.8% [−0.9, +3.9] |
+| drop loss-making pumps (PIT, TTM loss) | 1.4 | 31.8% | 0.92 | −52% / −54% | −0.2% [−4.2, +2.8] | +5.7% [−6.6, +27.0] |
+
+In the 70/30 blend the same arms move the paired return by −3.1%, +0.1% and −0.0% a year on validation, and drawdowns
+stay at −34%. (Validation CAGRs are lower than Part 8's 39.7% because the window here ends in 2024; 2025-26 is the test.)
+
+**Reading.** No arm meets the rule, so none is added to the forward shadow.
+- The quality filter drops 45% of the plain picks (MSTR, CVNA, RIOT, HOOD, MARA, TSLA, AMD...), the names that make the
+  sleeve's right tail (Part 5). It cuts the worst drawdown by 12 points but costs 10% a year; the 70/30 blend reaches a
+  −34% drawdown at a lower cost.
+- The cyclical-peak rule fires on refiners, fertilizer and steel names (MPC, VLO, MOS, CF) and is positive in both windows
+  but too rare to measure.
+- With delisted names' fundamentals the loss-making-pump rule is still unmeasurable on validation (it was in-sample
+  in Part 8). It looked good in 2025-26 (OKLO, QBTS, RGTI, PLUG), but its CI includes zero.
+
+**Next testable variant:** keep the cyclical-peak and PIT loss-making-pump rules as forward-shadow observations only if
+a fundamentals refresh is added to the weekly job (the shadow needs each candidate's latest filing). Otherwise the
+hypothesis class "fundamentals as a selection filter on momentum leaders" is exhausted on this history.
+
+## 11b: the quality filter only in a downtrend (`23_quality_regime_arm.py`, `23_results.txt`, 2026-12-03)
+Same harness and rule as Part 11. The bottom third of QMJ is dropped only at decisions where SPY closes below its
+200-session average (20% of decisions); otherwise the plain top 20.
+
+| arm | validation 2019-24 vs plain /yr [95% CI] | MDD med / worst | test 2025-26 [CI] |
+|---|---|---|---|
+| sleeve, regime quality filter | −0.9% [−3.0, +0.6] | −52% / −56% (plain −53% / −57%) | −13.9% [−34.7, +5.2] |
+| 70/30 blend | −0.3% [−0.9, +0.2] | −34% / −35% | −4.3% [−10.7, +1.6] |
+
+It fails the rule. Switching on only when the market is already weak keeps most of the cost of dropping junk (the
+rebound legs, e.g. 2020 and late 2022) without the drawdown benefit. The fundamentals study's experiment 07 reaches the
+same conclusion cross-sectionally. Fundamentals as a selection filter on the sleeve is exhausted on this history.

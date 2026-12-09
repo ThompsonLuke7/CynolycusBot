@@ -202,3 +202,37 @@ never writes and never contacts a broker (`UI/decision_replay.py`, `UI/decision_
 Standalone: `PYTHONPATH=. .venv/bin/python -m UI.decision_replay_dashboard --port 8779`
 
 Tests: `.venv/bin/python -m pytest UI/tests/test_decision_replay.py -q`
+
+## Options Flow (read-only)
+
+`http://127.0.0.1:8781/` shows option activity for every name we record, in one place
+(`UI/options_flow_dashboard.py`, page `UI/options_flow_static/options_flow.html`, read per request).
+It shares the Amethyst page's two readers, so the day's live recording is held in memory once.
+
+- **Live today**: every streamed name (16 core + 65 most active, near the money) from the Schwab
+  recorder: premium, calls share, estimated lean (bought at ask vs sold at bid), pace in the last
+  15/30/60 minutes vs earlier today, unusual contracts (volume >= 500 and >= 2x opening OI), big trades.
+  Premium prices seen trades at their price and unseen volume (before the first update, recorder
+  gaps) at the quote midpoint; lean and pace cover only minutes the stream was up.
+- **Hottest names / Positions opened / Unusual contracts**: the nightly `options_flow_daily_v1`
+  table (`signals/options_flow/daily_flow.py`) for ~1,500 names: volume and put share vs each name's
+  own last 20 nights, net open-interest change (known the next evening), and unusual contracts tagged
+  OPENED / NOT OPENED, REPEAT, ER (earnings before expiry, Yahoo calendar), LOTTERY, DEEP ITM, and
+  DIV PLAY (an in-the-money call on the last session before an ex-dividend date with less time value
+  than the dividend; hidden by default) / EX-DIV. Dividends come from the Alpaca cash-dividend cache
+  `Data/options_flow/cash_dividends.parquet`; refresh with
+  `PYTHONPATH=. .venv/bin/python -m signals.options_flow.dividends` (no cache = no dividend tags).
+- Display only: no number on the page is a tested signal (`research/options_flow_literature_2026-12-05/`;
+  what makes an unusual trade worth reading and the pre-registered tests:
+  `research/options_flow_unusual_2026-12-08/`).
+- The live stream covers the nearest expirations only: under a tenth of OI-confirmed opened premium
+  for the streamed names sits there (2026-12-08 coverage study). Far-dated positioning shows up in the
+  nightly tabs (expirations within 120 days).
+- Deep links: `#live`, `#hot`, `#opened`, `#unusual`, `#coverage`; symbols open in Amethyst
+  (`http://host:8772/?symbol=X`).
+- Started outside the strict port check (like Level Replay). Disable with `--no-options-flow`;
+  change the port with `--port-options-flow`.
+
+Standalone: `PYTHONPATH=. .venv/bin/python -m UI.options_flow_dashboard --port 8781`
+
+Tests: `.venv/bin/python -m pytest UI/tests/test_options_flow_dashboard.py UI/tests/test_amethyst_live_flow.py -q`

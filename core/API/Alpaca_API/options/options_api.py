@@ -215,6 +215,15 @@ class AlpacaOptionsClient:
         url = f"{self._trading_base}/v2/options/contracts"
         return self._request("GET", url, params=params)
 
+    def get_option_trades(self, **params: Any) -> dict:
+        """
+        GET /v1beta1/options/trades (historical prints; 15 minutes late without OPRA).
+
+        Example params: symbols="QQQ261204P00655000,...", start=..., end=...,
+          limit=10000, page_token=...
+        """
+        return self._request("GET", f"{self._data_base}/v1beta1/options/trades", params=params)
+
     def get_option_snapshots(self, underlying_symbol: str, **params: Any) -> dict:
         """
         GET /v1beta1/options/snapshots/{underlying_symbol}
@@ -262,6 +271,34 @@ class AlpacaOptionsClient:
         """Latest 1-minute stock bars; `t` is the bar OPEN, feed selection is explicit."""
         return self._request("GET", f"{self._data_base}/v2/stocks/bars/latest",
                              params={"symbols": symbols, "feed": feed})
+
+    def get_stock_bars(
+        self,
+        *,
+        symbols: str,
+        timeframe: str,
+        start: str,
+        end: str,
+        feed: str = "iex",
+        adjustment: str = "raw",
+        limit: int = 10000,
+        sort: str = "asc",
+    ) -> Any:
+        """Historical stock bars with an explicit interval, range, and feed."""
+        return self._request(
+            "GET",
+            f"{self._data_base}/v2/stocks/bars",
+            params={
+                "symbols": symbols,
+                "timeframe": timeframe,
+                "start": start,
+                "end": end,
+                "feed": feed,
+                "adjustment": adjustment,
+                "limit": int(limit),
+                "sort": sort,
+            },
+        )
 
     def get_account_activities(self, **params: Any) -> Any:
         """Read settlement evidence; pagination is explicit to the caller."""
@@ -418,10 +455,32 @@ class AlpacaOptionsClient:
             payload["client_order_id"] = str(client_order_id)
         if extended_hours:
             payload["extended_hours"] = True
-        resp = self._request("POST", url, json_body=payload)
+        try:
+            resp = self._request("POST", url, json_body=payload)
+        except Exception as exc:
+            self._record_rejection(exc, symbol=symbol, side=side, qty=qty)
+            raise
         if self.owner:
             self._register_owner(resp, symbol=symbol, side=side, qty=qty, client_order_id=client_order_id)
         return resp
+
+    def _record_rejection(self, exc: BaseException, *, symbol: str, side: str, qty: Any) -> None:
+        """Keep the broker's (or the entry gate's) reason for a refused order.
+
+        Every module submits through here, so this is the one place a refusal
+        cannot be missed. The owner is ``self.owner``, else the module named by
+        the open ``decision_scope``. Never raises: the caller is about to
+        re-raise the original error.
+        """
+        try:
+            from core.broker_fill_reconciliation import account_label_for_client, register_order_rejection
+
+            register_order_rejection(
+                symbol=symbol, side=side, qty=qty,
+                route="option" if _OCC_SYMBOL.match(str(symbol)) else "equity",
+                error=exc, module=self.owner, account_label=account_label_for_client(self))
+        except Exception as record_exc:  # noqa: BLE001
+            logger.warning("rejection of %s %s %s not recorded: %s", side, qty, symbol, record_exc)
 
     def _register_owner(self, resp: Any, *, symbol: str, side: str, qty: Any,
                         client_order_id: str | None) -> None:

@@ -36,7 +36,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from UI import news_library
-from UI.ui_chrome import NAV_HTML, THEME_LINK, serve_theme_css
+from UI.ui_chrome import CHART_LIB_SCRIPT, CHART_LIB_URL, NAV_HTML, THEME_LINK, serve_chart_lib, serve_theme_css
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +231,7 @@ class LibraryDashboardApp:
 
 _PAGE = r"""<!doctype html><html><head><meta charset=utf-8><title>Library</title>
 __THEME_LINK__
+__CHARTLIB__
 <style>
 /* Chart roles. The suite is dark-only (ui_chrome pins color-scheme:dark), so
    these are the palette's DARK steps, validated against this surface (#0d1117).
@@ -257,8 +258,7 @@ h2{margin:12px 0 4px;font-size:15px}
 .chart-head .spacer{flex:1}
 .chart-head select{padding:3px 6px;font-size:11px;text-transform:none;letter-spacing:0}
 .chart-head button{padding:3px 8px;font-size:11px}
-#chart{width:100%;height:400px;display:block;background:var(--bg);cursor:crosshair;
-  touch-action:none;user-select:none}
+#chart{width:100%;height:400px;display:block;background:var(--bg)}
 .legend{display:flex;gap:14px;align-items:center;padding:6px 12px;font-size:11px;
   color:var(--muted);flex-wrap:wrap}
 .legend .key{display:inline-flex;align-items:center;gap:6px}
@@ -335,12 +335,11 @@ headline and plotted against daily price so news flow can be read against price 
       </select></label>
     <button id=resetView>Reset view</button>
   </div>
-  <canvas id=chart></canvas>
+  <div id=chart></div>
   <div id=tip></div>
   <div class=legend id=legend></div>
-  <div class=hint>Scroll to zoom time (anchored on the cursor) ·
-    <kbd>Shift</kbd>+scroll to pan · scroll over the price axis to zoom price ·
-    drag to pan · double-click to reset. Marker size = records that day.</div>
+  <div class=hint>Scroll to zoom time · drag to pan · drag the price axis to zoom price ·
+    double-click to reset · click a news dot to find its records below. Marker size = records that day.</div>
 </div>
 
 <h2>Records <span id=count class=muted></span></h2>
@@ -452,16 +451,39 @@ async function loadRecords(){
   applyHighlight();
 }
 
-/* ---------- price + news chart ----------
-   VIEW is the viewport: [i0,i1] is a fractional index window into the bar array
-   (horizontal), yLo/yHi the price window (vertical). yAuto refits price to the
-   visible bars on every pan/zoom until the user zooms price explicitly, which is
-   what makes plain horizontal scrolling feel right. */
-var VIEW={i0:null,i1:null,yLo:null,yHi:null,yAuto:true};
-var SCALE=null, DRAG=null, HOVER=null;
-var MIN_BARS=4;   /* tightest horizontal zoom */
-
-function resetView(){VIEW={i0:null,i1:null,yLo:null,yHi:null,yAuto:true};draw();}
+/* ---------- price + news chart (TradingView Lightweight Charts v5, vendored) ----------
+   The library draws, pans, zooms and keeps the crosshair; this code only feeds it
+   candles and one marker per news day. Candles stay neutral (hollow = up, filled =
+   down) so direction survives colourblindness and never competes with the
+   categorical news markers. */
+var CHART=null, CANDLES=null, MARKS=null, LAST_BARS=null, EV_BY_DAY={}, BAR_BY_DAY={};
+function cssVar(n){return getComputedStyle(document.body).getPropertyValue(n).trim();}
+function dayKey(t){
+  if(t==null)return null;
+  if(typeof t==='string')return t.slice(0,10);
+  if(typeof t==='number')return new Date(t*1000).toISOString().slice(0,10);
+  return t.year+'-'+String(t.month).padStart(2,'0')+'-'+String(t.day).padStart(2,'0');
+}
+function ensureChart(){
+  if(CHART||!window.LightweightCharts)return CHART;
+  var el=$('chart'),L=window.LightweightCharts,candle=cssVar('--candle'),dim=cssVar('--candle-dim');
+  CHART=L.createChart(el,{autoSize:true,
+    layout:{background:{type:'solid',color:cssVar('--bg')},textColor:cssVar('--ink-muted'),fontSize:11},
+    grid:{vertLines:{color:cssVar('--grid')},horzLines:{color:cssVar('--grid')}},
+    rightPriceScale:{borderColor:cssVar('--axis'),scaleMargins:{top:0.14,bottom:0.06}},
+    timeScale:{borderColor:cssVar('--axis'),minBarSpacing:0.5},
+    crosshair:{mode:L.CrosshairMode.Normal}});
+  CANDLES=CHART.addSeries(L.CandlestickSeries,{upColor:'rgba(0,0,0,0)',downColor:dim,
+    borderUpColor:candle,borderDownColor:dim,wickUpColor:candle,wickDownColor:dim,priceLineVisible:false});
+  MARKS=L.createSeriesMarkers(CANDLES,[]);
+  CHART.subscribeCrosshairMove(showTip);
+  CHART.subscribeClick(onChartClick);
+  return CHART;
+}
+function resetView(){
+  if(!ensureChart())return;
+  CHART.timeScale().fitContent();CHART.priceScale('right').applyOptions({autoScale:true});
+}
 
 async function loadChart(){
   var t=($('f_ticker').value||'').trim().toUpperCase();
@@ -502,193 +524,79 @@ function renderLegend(note){
   draw();
 }
 
-/* ---- viewport helpers ---- */
-function clampView(){
-  var n=STATE.bars.length; if(!n) return;
-  if(VIEW.i0==null||VIEW.i1==null){VIEW.i0=0;VIEW.i1=n-1;return;}
-  var span=Math.min(Math.max(VIEW.i1-VIEW.i0,MIN_BARS-1),n-1);
-  if(VIEW.i0<0){VIEW.i0=0;}
-  VIEW.i1=VIEW.i0+span;
-  if(VIEW.i1>n-1){VIEW.i1=n-1;VIEW.i0=VIEW.i1-span;}
-  if(VIEW.i0<0)VIEW.i0=0;
-}
-function visibleRange(){
-  clampView();
-  return [Math.max(0,Math.floor(VIEW.i0)),Math.min(STATE.bars.length-1,Math.ceil(VIEW.i1))];
-}
-function autoPrice(){
-  var r=visibleRange(),bars=STATE.bars,lo=Infinity,hi=-Infinity;
-  for(var i=r[0];i<=r[1];i++){if(bars[i].l<lo)lo=bars[i].l;if(bars[i].h>hi)hi=bars[i].h;}
-  if(!isFinite(lo)||!isFinite(hi)){lo=0;hi=1;}
-  var pad=((hi-lo)||Math.abs(hi)||1)*0.10;
-  return [lo-pad,hi+pad*1.6];   /* extra headroom: markers sit above the highs */
-}
-
+/* Feed the chart: candles when the bar set changes, markers every time (colour-by,
+   highlight). News on a non-session day (weekend/holiday) moves to the next session. */
 function draw(){
-  var c=$('chart'), box=c.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
-  var w=Math.max(360,box.width), h=c.clientHeight||400;
-  c.width=w*dpr; c.height=h*dpr;
-  var g=c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
-  var cs=getComputedStyle(document.body);
-  var COL={grid:cs.getPropertyValue('--grid').trim(),
-           axis:cs.getPropertyValue('--axis').trim(),
-           ink:cs.getPropertyValue('--ink-muted').trim(),
-           candle:cs.getPropertyValue('--candle').trim(),
-           candleDim:cs.getPropertyValue('--candle-dim').trim(),
-           bg:cs.getPropertyValue('--bg').trim()};
+  if(!ensureChart()){$('chart').textContent='Chart library did not load.';return;}
   var bars=STATE.bars;
-  if(!bars.length){g.fillStyle=COL.ink;g.font='12px system-ui';
-    g.fillText('No daily bars for this ticker.',16,h/2);SCALE=null;return;}
-
-  var pad={l:8,r:62,t:12,b:24};
-  clampView();
-  var i0=VIEW.i0,i1=VIEW.i1,plotW=w-pad.l-pad.r,plotH=h-pad.t-pad.b;
-  var lo,hi;
-  if(VIEW.yAuto){var ap=autoPrice();lo=ap[0];hi=ap[1];}else{lo=VIEW.yLo;hi=VIEW.yHi;}
-  if(!(hi>lo)){hi=lo+1;}
-  var x=function(i){return pad.l+((i-i0)/((i1-i0)||1))*plotW;};
-  var iAt=function(px){return i0+((px-pad.l)/plotW)*((i1-i0)||1);};
-  var y=function(v){return pad.t+(1-(v-lo)/(hi-lo))*plotH;};
-  var pAt=function(py){return hi-((py-pad.t)/plotH)*(hi-lo);};
-
-  /* recessive grid + right-hand price axis */
-  g.font='10px system-ui';g.textBaseline='middle';
-  for(var k=0;k<=5;k++){
-    var v=lo+(hi-lo)*k/5, yy=y(v);
-    g.strokeStyle=COL.grid;g.lineWidth=1;
-    g.beginPath();g.moveTo(pad.l,Math.round(yy)+.5);g.lineTo(w-pad.r,Math.round(yy)+.5);g.stroke();
-    g.fillStyle=COL.ink;g.textAlign='left';g.fillText(v.toFixed(2),w-pad.r+6,yy);
+  if(bars!==LAST_BARS){
+    BAR_BY_DAY={};
+    CANDLES.setData(bars.map(function(b){var d=b.t.slice(0,10);BAR_BY_DAY[d]=b;
+      return {time:d,open:b.o,high:b.h,low:b.l,close:b.c};}));
+    LAST_BARS=bars;CHART.timeScale().fitContent();
   }
-  /* price-axis gutter is its own hit zone (vertical zoom) — mark it */
-  g.strokeStyle=COL.axis;g.beginPath();
-  g.moveTo(w-pad.r+.5,pad.t);g.lineTo(w-pad.r+.5,h-pad.b);g.stroke();
-  g.beginPath();g.moveTo(pad.l,h-pad.b+.5);g.lineTo(w-pad.r,h-pad.b+.5);g.stroke();
-
-  /* time axis: evenly spaced session labels from the VISIBLE window */
-  var vr=visibleRange();
-  g.textBaseline='top';g.fillStyle=COL.ink;
-  var ticks=Math.max(2,Math.min(6,Math.floor(plotW/110)));
-  for(var ti=0;ti<=ticks;ti++){
-    var idx=Math.round(vr[0]+(vr[1]-vr[0])*ti/ticks);
-    if(idx<0||idx>=bars.length)continue;
-    var px=x(idx); if(px<pad.l-2||px>w-pad.r+2)continue;
-    g.textAlign=ti===0?'left':(ti===ticks?'right':'center');
-    g.fillText(bars[idx].t.slice(0,10),Math.max(pad.l,Math.min(px,w-pad.r)),h-pad.b+5);
-  }
-
-  /* ---- candles. Neutral by design (see the CSS note): hollow = up, filled =
-     down, so direction survives colourblindness and never competes with the
-     categorical news markers. ---- */
-  var step=plotW/((i1-i0)||1);
-  var cw=Math.max(1,Math.min(14,step*0.68));
-  var thin=cw<2.5;   /* too dense for bodies — draw as a wick-only bar chart */
-  for(var i=vr[0];i<=vr[1];i++){
-    var b=bars[i],xx=x(i);
-    if(xx<pad.l-cw||xx>w-pad.r+cw)continue;
-    var up=b.c>=b.o, col=up?COL.candle:COL.candleDim;
-    g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1;
-    g.beginPath();g.moveTo(Math.round(xx)+.5,y(b.h));g.lineTo(Math.round(xx)+.5,y(b.l));g.stroke();
-    if(thin)continue;
-    var yo=y(Math.max(b.o,b.c)), yc=y(Math.min(b.o,b.c)), bh=Math.max(1,yc-yo);
-    if(up){g.lineWidth=1.2;g.strokeRect(Math.round(xx-cw/2)+.5,Math.round(yo)+.5,Math.round(cw),Math.round(bh));}
-    else{g.fillRect(Math.round(xx-cw/2),Math.round(yo),Math.round(cw),Math.round(bh));}
-  }
-
-  /* ---- news markers, above the session high so they never hide a candle ---- */
-  var byDay={};bars.forEach(function(b,i){byDay[b.t.slice(0,10)]=i;});
-  var maxN=1;STATE.events.forEach(function(e){if(e.count>maxN)maxN=e.count;});
-  var pts=[];
+  /* one marker per session: weekend/holiday news joins the next session's dot, coloured by
+     its biggest news day, sized by all records that land on the session */
+  var days=bars.map(function(b){return b.t.slice(0,10);});
+  EV_BY_DAY={};
   STATE.events.forEach(function(e){
-    var i=byDay[e.day];
-    if(i==null){ /* news on a non-session day (weekend/holiday) → next session */
-      for(var j=0;j<bars.length;j++){if(bars[j].t.slice(0,10)>=e.day){i=j;break;}} }
-    if(i==null||i<vr[0]-1||i>vr[1]+1)return;
-    var px=x(i); if(px<pad.l-12||px>w-pad.r+12)return;
-    var r=4+4.5*Math.sqrt(Math.min(e.count,maxN)/maxN);
-    pts.push({x:px,y:Math.max(pad.t+r,y(bars[i].h)-r-5),r:r,e:e,bar:bars[i],i:i});
+    var d=BAR_BY_DAY[e.day]?e.day:days.find(function(x){return x>=e.day;});
+    if(d)(EV_BY_DAY[d]=EV_BY_DAY[d]||[]).push(e);
   });
-  pts.forEach(function(p){
-    g.beginPath();g.arc(p.x,p.y,p.r,0,Math.PI*2);
-    g.fillStyle=classColor(p.e.klass);g.fill();
-    g.lineWidth=2;g.strokeStyle=COL.bg;g.stroke();   /* 2px surface ring */
-    if(STATE.hl&&STATE.hl===p.e.day){g.lineWidth=2;g.strokeStyle='#e6edf3';
-      g.beginPath();g.arc(p.x,p.y,p.r+3.5,0,Math.PI*2);g.stroke();}
-  });
-
-  SCALE={x:x,y:y,iAt:iAt,pAt:pAt,pad:pad,w:w,h:h,lo:lo,hi:hi,i0:i0,i1:i1,pts:pts,plotW:plotW};
-
-  /* crosshair drawn last so it sits above everything */
-  if(HOVER) drawCrosshair(g,COL);
+  var total=function(evs){return evs.reduce(function(a,e){return a+e.count;},0);};
+  var maxN=1;Object.keys(EV_BY_DAY).forEach(function(d){maxN=Math.max(maxN,total(EV_BY_DAY[d]));});
+  MARKS.setMarkers(Object.keys(EV_BY_DAY).sort().map(function(d){
+    var evs=EV_BY_DAY[d],n=total(evs),top=topEvent(evs),hl=STATE.hl&&evs.some(function(e){return e.day===STATE.hl;});
+    return {time:d,position:'aboveBar',shape:'circle',color:hl?'#e6edf3':classColor(top.klass),
+            size:0.8+1.0*Math.sqrt(n/maxN)+(hl?0.5:0),text:hl?String(n):''};
+  }));
 }
 
-function drawCrosshair(g,COL){
-  var s=SCALE; if(!s)return;
-  var mx=HOVER.x,my=HOVER.y;
-  if(mx<s.pad.l||mx>s.w-s.pad.r||my<s.pad.t||my>s.h-s.pad.b)return;
-  g.save();
-  g.strokeStyle='rgba(230,237,243,.25)';g.lineWidth=1;g.setLineDash([3,4]);
-  g.beginPath();g.moveTo(Math.round(mx)+.5,s.pad.t);g.lineTo(Math.round(mx)+.5,s.h-s.pad.b);g.stroke();
-  g.beginPath();g.moveTo(s.pad.l,Math.round(my)+.5);g.lineTo(s.w-s.pad.r,Math.round(my)+.5);g.stroke();
-  g.setLineDash([]);
-  /* price readout in the axis gutter */
-  var price=s.pAt(my),txt=price.toFixed(2);
-  g.font='700 10px system-ui';g.textBaseline='middle';g.textAlign='left';
-  var tw=g.measureText(txt).width+8;
-  g.fillStyle='#e6edf3';g.fillRect(s.w-s.pad.r+2,my-8,tw,16);
-  g.fillStyle='#0d1117';g.fillText(txt,s.w-s.pad.r+6,my+1);
-  g.restore();
+/* ---------- hover: tooltip over news days and candles ---------- */
+function topEvent(evs){return evs.reduce(function(a,e){return e.count>a.count?e:a;});}
+function newsBlock(e,b){
+  var bd=Object.keys(e.breakdown||{}).map(function(k){
+    return '<span style="color:'+classColor(k)+'">&#9679;</span> '+esc(k)+' '+e.breakdown[k];
+  }).join(' &middot; ');
+  return '<div class=th>'+esc(e.day)+(e.day===b.t.slice(0,10)?' &middot; C '+b.c.toFixed(2)
+      +' <span class=muted>('+((b.c-b.o)/(b.o||1)*100).toFixed(2)+'% on the day)</span>'
+      :' <span class=muted>(no session: shown on '+esc(b.t.slice(0,10))+')</span>')+'</div>'
+    +'<div class=muted>'+e.count+' matching record'+(e.count===1?'':'s')+'</div>'
+    +(bd?'<div style="margin-top:3px">'+bd+'</div>':'')+'<ul>'
+    +e.headlines.map(function(x){return '<li>'+esc((x.headline||'').slice(0,110))
+      +' <span class=muted>('+esc(x.source||'')+')</span></li>';}).join('')
+    +(e.count>e.headlines.length?'<li class=muted>+'+(e.count-e.headlines.length)+' more…</li>':'')
+    +'</ul>';
 }
-
-/* ---------- hover: tooltip over markers and candles ---------- */
-function nearest(mx,my){
-  if(!SCALE)return null;
-  var best=null,bd=Infinity;
-  SCALE.pts.forEach(function(p){
-    var d=Math.hypot(p.x-mx,p.y-my);
-    if(d<Math.max(p.r+9,15)&&d<bd){bd=d;best=p;}   /* hit target > mark */
-  });
-  if(best)return {kind:'news',p:best};
-  var i=Math.round(SCALE.iAt(mx));
-  if(i<0||i>=STATE.bars.length)return null;
-  return {kind:'bar',i:i,b:STATE.bars[i]};
-}
-function showTip(ev){
-  var c=$('chart'),rect=c.getBoundingClientRect();
-  var mx=ev.clientX-rect.left,my=ev.clientY-rect.top;
-  HOVER={x:mx,y:my};
-  /* cursor tells you which zoom axis you're on */
-  c.style.cursor=DRAG?'grabbing':(SCALE&&mx>SCALE.w-SCALE.pad.r?'ns-resize':'crosshair');
-  var hit=nearest(mx,my),tip=$('tip');
-  draw();
-  if(!hit||!SCALE){tip.style.display='none';return;}
-  var html,anchorX;
-  if(hit.kind==='news'){
-    var e=hit.p.e,b=hit.p.bar;
-    var bd=Object.keys(e.breakdown||{}).map(function(k){
-      return '<span style="color:'+classColor(k)+'">&#9679;</span> '+esc(k)+' '+e.breakdown[k];
-    }).join(' &middot; ');
-    html='<div class=th>'+esc(e.day)+' &middot; C '+b.c.toFixed(2)
-      +' <span class=muted>('+((b.c-b.o)/(b.o||1)*100).toFixed(2)+'% on the day)</span></div>'
-      +'<div class=muted>'+e.count+' matching record'+(e.count===1?'':'s')+'</div>'
-      +(bd?'<div style="margin-top:3px">'+bd+'</div>':'')+'<ul>'
-      +e.headlines.map(function(x){return '<li>'+esc((x.headline||'').slice(0,110))
-        +' <span class=muted>('+esc(x.source||'')+')</span></li>';}).join('')
-      +(e.count>e.headlines.length?'<li class=muted>+'+(e.count-e.headlines.length)+' more…</li>':'')
-      +'</ul>';
-    anchorX=hit.p.x;
+function showTip(param){
+  var tip=$('tip'),el=$('chart');
+  var d=param&&param.point&&param.time!=null?dayKey(param.time):null,b=d?BAR_BY_DAY[d]:null;
+  if(!b){tip.style.display='none';return;}
+  var evs=EV_BY_DAY[d],html;
+  if(evs){
+    html=evs.map(function(e){return newsBlock(e,b);}).join('<hr style="border:0;border-top:1px solid var(--border);margin:5px 0">')
+      +'<div class=muted style="margin-top:3px">click to find '+(evs.length>1?'the biggest day':'them')+' in the table</div>';
   }else{
-    var bb=hit.b,chg=((bb.c-bb.o)/(bb.o||1)*100);
-    html='<div class=th>'+esc(bb.t.slice(0,10))+'</div><div class=muted>'
-      +'O '+bb.o.toFixed(2)+' &middot; H '+bb.h.toFixed(2)+' &middot; L '+bb.l.toFixed(2)
-      +' &middot; <b style="color:var(--text)">C '+bb.c.toFixed(2)+'</b>'
+    var chg=((b.c-b.o)/(b.o||1)*100);
+    html='<div class=th>'+esc(d)+'</div><div class=muted>'
+      +'O '+b.o.toFixed(2)+' &middot; H '+b.h.toFixed(2)+' &middot; L '+b.l.toFixed(2)
+      +' &middot; <b style="color:var(--text)">C '+b.c.toFixed(2)+'</b>'
       +' &middot; '+chg.toFixed(2)+'%</div>';
-    anchorX=SCALE.x(hit.i);
   }
   tip.innerHTML=html;tip.style.display='block';
-  var tw=tip.offsetWidth,left=anchorX+14;
-  if(left+tw>SCALE.w) left=anchorX-tw-14;
-  tip.style.left=Math.max(4,left)+'px';
-  tip.style.top=Math.max(4,Math.min(my+12,SCALE.h-tip.offsetHeight-4))+'px';
+  var w=el.clientWidth,h=el.clientHeight,tw=tip.offsetWidth,x=param.point.x,y=param.point.y;
+  var left=x+14;if(left+tw>w)left=x-tw-14;
+  tip.style.left=(el.offsetLeft+Math.max(4,left))+'px';
+  tip.style.top=(el.offsetTop+Math.max(4,Math.min(y+12,h-tip.offsetHeight-4)))+'px';
+}
+function onChartClick(param){
+  var d=param&&param.time!=null?dayKey(param.time):null,evs=d?EV_BY_DAY[d]:null;
+  if(!evs)return;
+  var e=topEvent(evs);
+  STATE.hl=(STATE.hl===e.day)?null:e.day;
+  applyHighlight();draw();
+  var row=document.querySelector('#tbl tr.hl');
+  if(row) row.scrollIntoView({block:'center',behavior:'smooth'});
 }
 function applyHighlight(){
   document.querySelectorAll('#tbl tr[data-day]').forEach(function(tr){
@@ -737,78 +645,10 @@ $('prev').addEventListener('click',function(){
 $('next').addEventListener('click',function(){STATE.offset+=STATE.limit;loadRecords();});
 
 /* ---------- chart interaction ----------
-   wheel over the plot      → zoom TIME, anchored on the bar under the cursor
-   Shift + wheel            → pan time
-   wheel over the price axis→ zoom PRICE, anchored on the price under the cursor
-   drag                     → pan (time always; price too once price is pinned)
-   double-click / Reset     → back to the full range with auto price          */
-var canvas=$('chart');
-
-canvas.addEventListener('wheel',function(e){
-  if(!SCALE||!STATE.bars.length)return;
-  e.preventDefault();
-  var rect=canvas.getBoundingClientRect(), mx=e.clientX-rect.left, my=e.clientY-rect.top;
-  var d=e.deltaY||e.deltaX||0; if(!d)return;
-  var f=Math.exp(d*0.0015);
-
-  if(mx>SCALE.w-SCALE.pad.r){                       /* price axis → vertical zoom */
-    var lo=SCALE.lo,hi=SCALE.hi,anchor=SCALE.pAt(Math.max(SCALE.pad.t,Math.min(my,SCALE.h-SCALE.pad.b)));
-    VIEW.yAuto=false;
-    VIEW.yLo=anchor-(anchor-lo)*f;
-    VIEW.yHi=anchor+(hi-anchor)*f;
-    if(!(VIEW.yHi>VIEW.yLo)){VIEW.yHi=VIEW.yLo+1e-6;}
-    draw();return;
-  }
-  var n=STATE.bars.length, span=SCALE.i1-SCALE.i0;
-  if(e.shiftKey){                                   /* shift → horizontal pan */
-    var shift=(d/300)*span;
-    VIEW.i0=SCALE.i0+shift; VIEW.i1=SCALE.i1+shift;
-    clampView();draw();return;
-  }
-  /* horizontal zoom centred on the cursor's bar */
-  var a=SCALE.iAt(mx), newSpan=Math.max(MIN_BARS-1,Math.min(n-1,span*f));
-  var frac=span>0?(a-SCALE.i0)/span:0.5;
-  VIEW.i0=a-frac*newSpan; VIEW.i1=VIEW.i0+newSpan;
-  clampView();draw();
-},{passive:false});
-
-canvas.addEventListener('mousedown',function(e){
-  if(!SCALE)return;
-  var rect=canvas.getBoundingClientRect();
-  DRAG={x:e.clientX,y:e.clientY,i0:SCALE.i0,i1:SCALE.i1,lo:SCALE.lo,hi:SCALE.hi,
-        moved:false,px:e.clientX-rect.left,py:e.clientY-rect.top};
-  canvas.style.cursor='grabbing';
-});
-window.addEventListener('mousemove',function(e){
-  if(!DRAG||!SCALE)return;
-  var dx=e.clientX-DRAG.x, dy=e.clientY-DRAG.y;
-  if(Math.abs(dx)>3||Math.abs(dy)>3) DRAG.moved=true;
-  var span=DRAG.i1-DRAG.i0, di=-(dx/SCALE.plotW)*span;
-  VIEW.i0=DRAG.i0+di; VIEW.i1=DRAG.i1+di;
-  if(!VIEW.yAuto){                                  /* price pinned → drag it too */
-    var pp=(DRAG.hi-DRAG.lo)/(SCALE.h-SCALE.pad.t-SCALE.pad.b), dp=dy*pp;
-    VIEW.yLo=DRAG.lo+dp; VIEW.yHi=DRAG.hi+dp;
-  }
-  clampView();draw();
-});
-window.addEventListener('mouseup',function(){
-  if(DRAG){canvas.style.cursor='crosshair';}
-  DRAG=null;
-});
-canvas.addEventListener('mousemove',showTip);
-canvas.addEventListener('mouseleave',function(){
-  HOVER=null;$('tip').style.display='none';draw();});
-canvas.addEventListener('click',function(ev){
-  if(DRAG&&DRAG.moved)return;                       /* a pan is not a click */
-  var rect=canvas.getBoundingClientRect();
-  var hit=nearest(ev.clientX-rect.left,ev.clientY-rect.top);
-  if(hit&&hit.kind==='news'){
-    STATE.hl=(STATE.hl===hit.p.e.day)?null:hit.p.e.day;
-    applyHighlight();draw();
-    var row=document.querySelector('#tbl tr.hl');
-    if(row) row.scrollIntoView({block:'center',behavior:'smooth'});
-  }});
-canvas.addEventListener('dblclick',function(e){e.preventDefault();resetView();});
+   Lightweight Charts handles drag/scroll to pan, wheel to zoom time, dragging the
+   price axis to zoom price and the crosshair; double-click or Reset refits. */
+$('chart').addEventListener('dblclick',function(e){e.preventDefault();resetView();});
+$('chart').addEventListener('mouseleave',function(){$('tip').style.display='none';});
 $('resetView').addEventListener('click',resetView);
 $('f_colorby').addEventListener('change',loadChart);
 window.addEventListener('resize',draw);
@@ -831,6 +671,7 @@ loadFacets();loadTickers();run();
 def _render_page(default_ticker: str) -> str:
     return (_PAGE
             .replace("__THEME_LINK__", THEME_LINK)
+            .replace("__CHARTLIB__", CHART_LIB_SCRIPT)
             .replace("__NAV_HTML__", NAV_HTML)
             .replace("__DEFAULT_TICKER__", default_ticker))
 
@@ -871,6 +712,8 @@ class LibraryHandler(BaseHTTPRequestHandler):
                        ctype="text/html; charset=utf-8")
         elif path == "/static/cynolycus_theme.css":
             serve_theme_css(self)
+        elif path == CHART_LIB_URL:
+            serve_chart_lib(self)
         elif path == "/api/state":
             self._json(app.state())
         elif path == "/api/search":

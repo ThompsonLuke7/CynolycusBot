@@ -1,9 +1,9 @@
 """HTF Swing dashboard — read-only ranking from the HTF swing scorer.
 
-The higher-timeframe swing strategy has no live trading loop today (only a
-trained scorer + backtest), so this dashboard is display-only: it scores the
-latest 4H bar of the shared feature matrix and shows the top-ranked names. No
-account, no orders, no toggles.
+This page scores the latest 4H bar of the shared feature matrix and displays
+the names using the same eligibility rules as the separately scheduled HTF
+runner in ``combined_server.py``. The page itself has no account controls or
+order endpoints.
 
 Endpoints:
   GET  /              → HTML page (auto-refreshing)

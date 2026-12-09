@@ -1,5 +1,19 @@
 # Forward Guidance Earnings Trader
 
+## Earnings selloff watchlist
+
+The research scanner reads original SEC earnings exhibits matched to the Yahoo earnings calendar and uses the adjusted SIP daily research cache. It records the first regular-session close-to-close reaction, its size relative to SPY and each stock's recent volatility, and evidence for management guidance revisions. Explicit comparable full-year revenue and EPS ranges include the old and new bounds and midpoint change. The watchlist uses a 5% selloff screen and flags cases for reversal or downside review. Subsequent closes measure recovery at 5, 20 and 63 sessions, with follow-up censored at the next report, the last complete session or the first missing stock bar.
+
+```bash
+python -m signals.events.forward_guidance.reversal_watch --start 2026-04-01 --end 2026-06-30 --as-of 2026-09-24 --output Data/research/earnings_reversal/q2_replay.csv
+```
+
+Use a fresh output filename per run. The default SIP cache ends September 24, 2026 for this replay. `--bars-dir` overrides the input directory for newer consistent SIP snapshots. The SEC exhibit cache and Yahoo calendar updates have different coverage. See the [earnings selloff study](../../../research/earnings_reversal_2026-12-03.md) for the inputs, examples and evaluation limits.
+
+The [Colab earnings study](../../../research/earnings_ml_2026-12-04/README.md) adds models for the pre-open gap, open-to-close behavior after a selloff and recovery after the first close. Its GPU notebook tests management's stated reasons and duration alongside guidance direction. The transcript comparison uses verified text availability at each decision.
+
+## Original pipeline
+
 V1 event-level pipeline for finding post-earnings opportunities where the
 market reaction disagrees with historically bullish forward guidance traits.
 

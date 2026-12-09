@@ -1,0 +1,67 @@
+2026-12-08: 390 bars, ATR14 15.06, band 0.05 ATR = $0.75, outcome barrier 0.10 ATR = $1.51; close range 719.50..725.64
+
+1. When each level existed (minutes active; spans by bar end ET):
+  OPT CW/MAG 730               730.00   70 min: 09:53-09:54, 10:37-11:00, 11:08-11:31, 11:37-11:55 ...
+  OPT CW/MAG 728               728.00    8 min: 09:31-09:32, 09:51-09:56
+  OPT CW 726                   726.00   11 min: 15:08-15:10, 15:12-15:12, 15:15-15:17, 15:33-15:33 ...
+  OPT CW/MAG 725               725.00  294 min: 09:31-10:42, 10:46-10:46, 10:49-10:57, 11:56-11:58 ...
+  OPT CW/MAG 723               723.00  171 min: 11:51-11:55, 11:58-12:05, 12:07-12:07, 12:10-13:35 ...
+  OPT CW/MAG 721               721.00   59 min: 09:31-09:31, 10:43-10:45, 10:47-10:48, 10:58-11:50
+  OPT MAG 720                  720.00  247 min: 09:32-09:50, 09:57-12:48, 12:50-12:50, 13:36-13:36 ...
+  OPT MAG 719                  719.00    1 min: 15:37-15:37
+  OPT MAG 718                  718.00   12 min: 11:01-11:07, 11:32-11:36
+  OPT PW 715                   715.00  390 min: 09:31-16:00
+  TA  ORH                      725.82  361 min: 10:00-16:00
+  TA  PDH                      725.64  390 min: 09:31-16:00
+  TA  PMH                      725.32  390 min: 09:31-16:00
+  TA  PML                      722.29  390 min: 09:31-16:00
+  TA  ORL                      722.05  361 min: 10:00-16:00
+  TA  PDC                      721.14  390 min: 09:31-16:00
+  TA  PDL                      718.92  390 min: 09:31-16:00
+  VOL VOL3 733                 733.00    1 min: 09:33-09:33
+  VOL VOL1/VOL2/VOL3 725       725.00  120 min: 09:31-09:32, 09:38-10:43, 15:09-16:00
+  VOL VOL1/VOL2/VOL3 724       724.00  226 min: 09:31-09:32, 09:34-11:08, 13:52-16:00
+  VOL VOL1/VOL2/VOL3 723       723.00  390 min: 09:31-16:00
+  VOL VOL1/VOL2/VOL3 722       722.00  270 min: 09:33-09:37, 10:44-15:08
+  VOL VOL1/VOL2/VOL3 720       720.00  163 min: 11:09-13:51
+
+2. Visits (one per entry; outcome = first close 0.10 ATR beyond on either side):
+  10:00  TA  PML                      722.29 from above  -> broke
+  10:00  VOL VOL1/VOL2/VOL3 723       723.00 from above  -> broke
+  10:02  TA  ORL                      722.05 from above  -> broke
+  10:21  VOL VOL1/VOL2/VOL3 724       724.00 from below  -> held
+  10:37  TA  PDC                      721.14 from above  -> broke
+  10:42  OPT MAG 720                  720.00 from above  -> held
+  10:44  OPT CW/MAG 721               721.00 from below  -> broke
+  10:47  OPT CW/MAG 721               721.00 from below  -> broke
+  10:54  VOL VOL1/VOL2/VOL3 722       722.00 from below  -> held
+  10:58  OPT CW/MAG 721               721.00 from below  -> broke
+  11:05  TA  PDL                      718.92 from above  -> held
+  11:08  TA  PDC                      721.14 from below  -> broke
+  11:09  VOL VOL1/VOL2/VOL3 720       720.00 from above  -> held
+  11:53  TA  ORL                      722.05 from below  -> broke
+  11:53  VOL VOL1/VOL2/VOL3 722       722.00 from below  -> broke
+  11:54  TA  PML                      722.29 from below  -> broke
+  12:01  OPT CW/MAG 723               723.00 from below  -> broke
+  12:01  VOL VOL1/VOL2/VOL3 723       723.00 from below  -> broke
+  12:11  OPT CW/MAG 723               723.00 from below  -> broke
+  12:16  TA  PDC                      721.14 from above  -> held
+  13:37  OPT CW/MAG 723               723.00 from above  -> held
+  13:52  VOL VOL1/VOL2/VOL3 724       724.00 from below  -> open at close
+  14:08  OPT CW/MAG 725               725.00 from below  -> held
+  14:16  TA  PMH                      725.32 from below  -> held
+  14:23  TA  PDH                      725.64 from below  -> held
+  14:34  OPT CW/MAG 723               723.00 from above  -> held
+  14:34  VOL VOL1/VOL2/VOL3 723       723.00 from above  -> held
+  14:50  OPT CW/MAG 725               725.00 from below  -> open at close
+  14:55  TA  PMH                      725.32 from below  -> open at close
+  15:03  TA  PDH                      725.64 from below  -> open at close
+  15:07  TA  ORH                      725.82 from below  -> open at close
+  15:09  VOL VOL1/VOL2/VOL3 725       725.00 from below  -> open at close
+  real: 32 visits, held 46% of 26 resolved
+  shifted copy 1 (all levels +6.27): 4 visits, held 33% of 3
+  shifted copy 2 (all levels -4.94): 9 visits, held 100% of 9
+  shifted copy 3 (all levels +6.76): 6 visits, held 60% of 5
+
+3. Minutes 10:00-15:59 within the page's confluence band (0.10 ATR) of any drawn level:
+  real levels 100%; shifted copies 77%, 34%, 68%

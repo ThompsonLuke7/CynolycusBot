@@ -172,11 +172,38 @@ high. Do regime-based side, size, hold or stop rules make the SPY daytrader bett
   3. If the module stays live: long-only, with option costs modelled from real quotes before any size
      decision.
 
+## 5. The pivot label's skill is the shape of the path (2026-12-01, `05_pivot_label_random_walk.py`)
+
+Pre-registered rule: if a random walk's AUC is within 0.05 of SPY's, the skill is mostly mechanical.
+
+- **Setup:** an SPY-like random walk (10-minute bars from 1-minute Gaussian steps at SPY's median volatility,
+  39 bars a session), labelled with the **same code** (`add_fractal_pivots` + `add_atr_pivot_swing_labels`).
+  The same small causal feature set (recent returns, distance from rolling highs/lows, candle position) and
+  the same classifier are used for both; the last 30% of sessions are the test set.
+
+| Data | Base rate | AUC | Hit rate of the top 15% |
+|---|---|---|---|
+| SPY 2020-12..2026-04 | 7.4% | 0.78 | 20% |
+| Random walk, run 1 / run 2 | 7.8% / 7.7% | 0.91 / 0.91 | 35% / 34% |
+
+- **Verdict:** the label is predicted *better* on a path with no edge than on SPY. A bar that price has just
+  fallen into tends to become a fractal low on any path, so "finds swing lows" says nothing about the move
+  after entry. The −1.34 bp/trade replay is what that looks like.
+- **Rule from here:** judge the pivot label (a) only on its trading replay, never on AUC.
+- **A second artifact of the same kind:** ranking bars *within a day* compares each bar with that day's whole
+  path, which includes the future. A causal "price vs today's open" feature has within-day IC −0.43 on a
+  random walk (−0.48 on SPY) but pooled IC +0.02 (+0.035 on SPY). A smoke run of label (b) as a within-day
+  ranker showed a "mean daily IC" of 0.25 for that reason. So the retrain trains (b) pooled ("is this
+  trade profitable after costs") and reports pooled metrics only
+  (`strategies/model_training/retrain/spy.py`, `spy-daytrader-retrain@2`).
+- **Not tested:** whether the live recipe's day groups also bias (a)'s ranking. Its replay will show it.
+
 ## Reproduce
 
 ```
 OMP_NUM_THREADS=6 PYTHONPATH=. .venv/bin/python -W ignore research/spy_regime_replay_2026-11-29/01_walkforward_oof.py   # ~20 min
 PYTHONPATH=. .venv/bin/python -W ignore research/spy_regime_replay_2026-11-29/02_regime_replay.py                       # ~2.5 min
+OMP_NUM_THREADS=2 PYTHONPATH=. .venv/bin/python -W ignore research/spy_regime_replay_2026-11-29/05_pivot_label_random_walk.py  # ~10 min
 ```
 Seeds: 43 and 45 for the models, 20261129 for the replay controls. Scores land in
 `Data/research/spy_regime_replay/oof_scores.parquet`.

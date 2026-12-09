@@ -1,0 +1,51 @@
+PRIMARY (SPY bp per meeting, before ~1 bp cost)
+P1_follow_first_move     all   -2.7 bp [ -20.9, +15.9] hit 46% n 85 active 85 p 0.765 holm 1.000 MDE80 27 | 16-20 -6.8 (n 39) | 21-26 +0.8 (n 46) -> Can't tell yet
+P2_fade_into_presser     all   +3.5 bp [ -17.8, +25.2] hit 49% n 73 active 73 p 0.768 holm 1.000 MDE80 31 | 16-20 +1.5 (n 27) | 21-26 +4.7 (n 46) -> Can't tell yet
+P3_follow_bonds          all   +0.5 bp [ -18.1, +19.1] hit 47% n 85 active 78 p 0.939 holm 1.000 MDE80 26 | 16-20 -0.3 (n 39) | 21-26 +1.3 (n 46) -> Can't tell yet
+P4_trade_tone            all  +11.6 bp [  -4.6, +29.0] hit 45% n 85 active 72 p 0.160 holm 0.640 MDE80 24 | 16-20 -3.8 (n 39) | 21-26 +24.6 (n 46) -> Can't tell yet
+
+CHECKS
+  spearman(tone_change, r_react) = -0.193 (p 0.077, n 85; expected negative)
+  spearman(tone_soft_change, r_react) = -0.172 (p 0.115, n 85; expected negative)
+  spearman(dots_change_bp, r_react) = -0.609 (p 0.000, n 40; expected negative)
+  spearman(rates_react, r_react) = +0.651 (p 0.000, n 85; expected positive)
+  spearman(rates_react_ief, r_react) = +0.603 (p 0.000, n 85; expected positive)
+  SHY unchanged 13:59->14:04 at 7 of 85 meetings (no P3 position)
+  largest 1-min move of 13:30-16:00 falls in 14:00-14:02 at 46% of meetings
+
+EXPLORATORY: rule means by regime (bp, n)
+  vix_hi=VIX high  P1 -10.6 [-43.3,+21.2] n42 | P2 +13.1 [-20.9,+47.7] n40 | P3  -9.4 [-41.5,+21.7] n42 | P4 +23.2 [ -5.7,+55.0] n42
+  vix_hi=VIX low   P1  +5.1 [-12.7,+25.3] n43 | P2  -8.2 [-30.9,+12.7] n33 | P3 +10.3 [ -7.3,+30.6] n43 | P4  +0.2 [-12.7,+13.7] n43
+  trend=SPX<200d  P1 +11.6 [-57.7,+74.4] n16 | P2  +6.5 [-66.3,+86.0] n15 | P3  +7.2 [-61.9,+72.2] n16 | P4 +43.9 [-17.5,+107.3] n16
+  trend=SPX>200d  P1  -6.0 [-22.0,+11.1] n69 | P2  +2.7 [-16.3,+21.4] n58 | P3  -1.0 [-17.2,+15.6] n69 | P4  +4.1 [ -9.1,+18.4] n69
+  cycle=cutting   P1  +6.4 [-26.5,+51.0] n17 | P2  -5.1 [-42.4,+25.5] n17 | P3 +18.3 [-14.4,+59.9] n17 | P4 -14.9 [-33.9, +3.9] n17
+  cycle=hiking    P1  +1.0 [-34.1,+33.7] n35 | P2  +8.1 [-38.1,+57.7] n25 | P3 -17.2 [-50.9,+15.1] n35 | P4 +36.3 [ +6.9,+68.5] n35
+  cycle=hold      P1 -11.2 [-36.8,+12.8] n33 | P2  +4.5 [-21.7,+32.2] n31 | P3 +10.3 [-13.6,+34.2] n33 | P4  -1.0 [-24.1,+23.5] n33
+  infl=CPI<=3%   P1  -2.3 [-19.1,+16.1] n53 | P2  -0.4 [-21.9,+19.2] n41 | P3  +2.4 [-13.8,+20.2] n53 | P4  -6.9 [-19.8, +6.2] n53
+  infl=CPI>3%    P1  -3.2 [-44.4,+35.6] n32 | P2  +8.5 [-32.0,+51.6] n32 | P3  -2.6 [-43.2,+36.8] n32 | P4 +42.1 [ +6.6,+79.4] n32
+  decision=cut       P1 +36.2 [-22.0,+111.1] n9 | P2 -25.5 [-88.8,+27.4] n9 | P3 +26.0 [-32.9,+104.2] n9 | P4  +4.9 [-28.8,+38.8] n9
+  decision=hike      P1 -10.6 [-69.1,+45.6] n20 | P2 +16.4 [-44.2,+79.4] n20 | P3 -18.0 [-76.4,+38.4] n20 | P4 +58.5 [ +8.8,+109.7] n20
+  decision=hold      P1  -6.1 [-21.7, +9.2] n56 | P2  +3.6 [-14.8,+22.0] n44 | P3  +3.1 [-11.9,+19.0] n56 | P4  -4.1 [-18.3,+11.3] n56
+
+EXPLORATORY: decision type (mean bp; 95% range)
+  cut   n  9 r_pre  +5.7 [ -9.5,+23.0] | r_react  +4.1 [ -9.9,+19.7] | r_rest -40.0 [-114.1,+16.2] | r_next  +7.0 [-41.1,+59.7]
+  hike  n 20 r_pre +39.0 [+15.6,+63.5] | r_react -14.7 [-42.9, +9.8] | r_rest -23.5 [-80.8,+31.7] | r_next -54.7 [-119.2, +5.2]
+  hold  n 56 r_pre +12.9 [ -4.2,+31.6] | r_react  +6.0 [ -0.8,+12.6] | r_rest -10.0 [-25.6, +5.4] | r_next  +6.1 [-25.3,+32.5]
+
+EXPLORATORY: pre-FOMC drift (prior close -> 13:59) all: {'n': 85, 'mean_bp': 18.3, 'lo': 5.2, 'hi': 32.2, 'p': 0.0066, 'mde80_bp': 19.4, 'hit': 0.553, 'active': 85}
+   2016-2020: {'n': 39, 'mean_bp': 21.2, 'lo': 2.9, 'hi': 43.0, 'p': 0.018, 'mde80_bp': 29.4, 'hit': 0.564, 'active': 39}
+   2021-2026: {'n': 46, 'mean_bp': 15.8, 'lo': -1.8, 'hi': 33.7, 'p': 0.0796, 'mde80_bp': 26.0, 'hit': 0.543, 'active': 46}
+
+EXPLORATORY: |move| and range 14:00-16:00
+          abs_14_16  range_14_16_atr
+vix_hi                              
+VIX high      84.15             1.08
+VIX low       46.50             1.10
+         abs_14_16  range_14_16_atr
+cycle                              
+cutting      49.34             0.86
+hiking       80.65             1.12
+hold         56.74             1.17
+  continuation share sign(r_react)==sign(r_rest): 0.459
+  first move 14:00-14:05 |bp| median: 16.3 | 14:05-16:00 |bp| median: 42.1
+  next-day follow of the full FOMC-day afternoon: sign(pc/p0) x r_next: {'n': 85, 'mean_bp': 16.8, 'lo': -8.1, 'hi': 42.0, 'p': 0.1896, 'mde80_bp': 35.8, 'hit': 0.612, 'active': 85}

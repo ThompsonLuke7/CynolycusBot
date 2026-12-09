@@ -134,4 +134,64 @@ def test_runner_closed_hours_waits_until_open_without_polling(tmp_path, monkeypa
     market_closed = [payload for event_type, payload in captured if event_type == "market_closed"]
     assert market_closed, "expected a market_closed event"
     assert market_closed[0]["next_open_et"] == "2026-06-16T09:30:00-04:00"
-    assert runner._stop.wait_calls == [11 * 3600.0]
+    # never one long wait (it would fire late after host sleep): re-check the clock every minute
+    assert runner._stop.wait_calls == [runner_module._MAX_CLOSED_WAIT_SECONDS]
+
+
+def test_runner_closed_hours_emits_market_closed_once_per_closed_period(tmp_path, monkeypatch) -> None:
+    captured: list[tuple[str, dict]] = []
+    config = DealerPositioningConfig(symbols=("SPY",), output_root=tmp_path, market_hours_only=True,
+                                     write_archive_snapshots=False)
+    runner = DealerPositioningRunner(config=config, data_client=_FakeClient(),
+                                     event_sink=lambda event_type, payload: captured.append((event_type, payload)))
+
+    class _FakeDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = datetime(2026, 6, 15, 22, 30, tzinfo=runner_module._ET)
+            return base if tz is None else base.astimezone(tz)
+
+    class _ThreeWaits:
+        def __init__(self) -> None:
+            self.wait_calls: list[float] = []
+
+        def is_set(self) -> bool:
+            return len(self.wait_calls) >= 3
+
+        def wait(self, timeout=None) -> bool:
+            self.wait_calls.append(float(timeout))
+            return False
+
+        def set(self) -> None:
+            pass
+
+    monkeypatch.setattr(runner_module, "datetime", _FakeDateTime)
+    runner._stop = _ThreeWaits()
+    runner.start()
+    assert runner._stop.wait_calls == [60.0, 60.0, 60.0]
+    assert sum(1 for event_type, _ in captured if event_type == "market_closed") == 1
+
+
+def test_runner_archives_levels_json_with_zero_gamma(tmp_path, monkeypatch) -> None:
+    import json
+
+    class _FixtureDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = datetime(2026, 6, 12, 14, 30, tzinfo=runner_module.timezone.utc)
+            return base if tz is None else base.astimezone(tz)
+
+    config = DealerPositioningConfig(symbols=("SPY",), output_root=tmp_path, market_hours_only=False,
+                                     write_archive_snapshots=True, strike_window_pct=0.10)
+    monkeypatch.setattr(runner_module, "datetime", _FixtureDateTime)
+    DealerPositioningRunner(config=config, data_client=_FakeClient())._poll_symbol("SPY")
+    archive = tmp_path / "SPY" / "snapshots"
+    ladders = sorted(archive.glob("gamma_ladder_*.csv"))
+    levels = sorted(archive.glob("gamma_levels_*.json"))
+    assert len(ladders) == 1 and len(levels) == 1
+    assert levels[0].name.replace("gamma_levels_", "").replace(".json", "") == \
+        ladders[0].name.replace("gamma_ladder_", "").replace(".csv", "")
+    saved = json.loads(levels[0].read_text())
+    assert saved["call_wall"] == 510.0
+    assert "zero_gamma" in saved or "zero_gamma_error" in saved
+    assert saved["spot"] > 0 and saved["chain_rows"] >= saved["window_rows"]

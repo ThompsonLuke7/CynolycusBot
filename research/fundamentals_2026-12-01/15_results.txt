@@ -1,0 +1,32 @@
+rows 77,186 validation (96 month-ends), 73 fundamentals features (incl. 35 within-industry ranks), 9 price features
+test years 2019-2024; LightGBM 4.6.0, CPU
+
+== 1m horizon: out-of-sample rank IC with forward excess return ==
+  F  fundamentals (ML)           +0.019 [-0.011, +0.042]  t +1.4  MDE 0.038  n 72   top-bottom fifth +0.01% [-0.94%, +0.82%]   IC by year: 2019:+0.042 2020:+0.046 2021:-0.042 2022:+0.019 2023:+0.042 2024:+0.005
+  P  price (ML)                  +0.012 [-0.007, +0.030]  t +1.3  MDE 0.026  n 72   top-bottom fifth -0.12% [-0.98%, +0.55%]   IC by year: 2019:+0.031 2020:-0.031 2021:+0.015 2022:+0.028 2023:-0.012 2024:+0.037
+  F+P (ML)                       +0.018 [-0.013, +0.043]  t +1.3  MDE 0.041  n 72   top-bottom fifth +0.10% [-0.88%, +0.92%]   IC by year: 2019:+0.060 2020:+0.033 2021:-0.042 2022:+0.019 2023:+0.033 2024:+0.008
+  F_perm noise-trained control   -0.010 [-0.026, +0.003]  t -1.4  MDE 0.021  n 72   top-bottom fifth -0.05% [-0.50%, +0.41%]   IC by year: 2019:+0.005 2020:-0.034 2021:-0.017 2022:-0.009 2023:+0.009 2024:-0.016
+  F_noind (POST-HOC, no SIC cat) +0.011 [-0.013, +0.032]  t +1.0  MDE 0.033  n 72   top-bottom fifth -0.10% [-0.97%, +0.71%]   IC by year: 2019:+0.028 2020:+0.037 2021:-0.033 2022:+0.017 2023:+0.032 2024:-0.011
+  QMJ composite (no ML)          +0.032 [-0.001, +0.059]  t +2.1  MDE 0.043  n 72   top-bottom fifth -0.01% [-1.44%, +0.93%]   IC by year: 2019:+0.014 2020:-0.027 2021:+0.066 2022:+0.040 2023:+0.072 2024:+0.027
+  MOM 12-1 (no ML)               +0.009 [-0.030, +0.043]  t +0.4  MDE 0.053  n 72   top-bottom fifth +0.69% [-0.21%, +1.53%]   IC by year: 2019:+0.017 2020:+0.005 2021:-0.069 2022:+0.051 2023:+0.017 2024:+0.030
+  M2 IC(F) - IC(QMJ)             -0.014 [-0.054, +0.028]  t -0.7  MDE 0.058  n 72
+  M3 IC(F+P) - IC(P)             +0.007 [-0.021, +0.033]  t +0.5  MDE 0.039  n 72
+  top gain features, F model trained through 2023 (r_ = rank in market, i_ = rank within industry):
+   sic2_cat 20.0%, r_shy 4.7%, r_gap_12m 2.5%, r_sp_vs_own 2.3%, r_issuance 2.3%, r_rev_g 2.2%, i_shy 2.2%, r_cfp 2.1%, r_ep_norm 1.9%, r_evol 1.8%, r_sp 1.8%, r_fscore 1.8%, r_cfoa 1.7%, r_roa 1.7%, r_ep_vs_own 1.6%
+   share of gain from within-industry ranks: 28%
+
+== 12m horizon: out-of-sample rank IC with forward excess return ==
+  F  fundamentals (ML)           +0.008 [-0.074, +0.078]  t +0.2  MDE 0.114  n 72   top-bottom fifth -1.00% [-9.79%, +7.08%]   IC by year: 2019:+0.113 2020:+0.006 2021:-0.179 2022:+0.097 2023:+0.079 2024:-0.068
+  P  price (ML)                  +0.018 [-0.076, +0.075]  t +0.4  MDE 0.118  n 72   top-bottom fifth -1.39% [-15.47%, +6.68%]   IC by year: 2019:+0.024 2020:-0.203 2021:+0.080 2022:+0.085 2023:+0.076 2024:+0.047
+  F+P (ML)                       +0.009 [-0.083, +0.085]  t +0.2  MDE 0.123  n 72   top-bottom fifth -0.70% [-10.63%, +7.68%]   IC by year: 2019:+0.121 2020:+0.005 2021:-0.200 2022:+0.102 2023:+0.079 2024:-0.055
+  F_perm noise-trained control   +0.003 [-0.025, +0.041]  t +0.2  MDE 0.046  n 72   top-bottom fifth +0.27% [-2.34%, +4.21%]   IC by year: 2019:+0.088 2020:+0.005 2021:-0.007 2022:-0.049 2023:-0.019 2024:+0.000
+  F_noind (POST-HOC, no SIC cat) -0.003 [-0.108, +0.088]  t -0.1  MDE 0.143  n 72   top-bottom fifth -3.55% [-14.26%, +6.59%]   IC by year: 2019:+0.156 2020:-0.006 2021:-0.237 2022:+0.088 2023:+0.066 2024:-0.087
+  QMJ composite (no ML)          +0.071 [-0.001, +0.129]  t +2.1  MDE 0.094  n 72   top-bottom fifth -0.29% [-10.17%, +6.86%]   IC by year: 2019:+0.100 2020:-0.086 2021:+0.130 2022:+0.159 2023:+0.099 2024:+0.025
+  MOM 12-1 (no ML)               +0.004 [-0.131, +0.133]  t +0.1  MDE 0.195  n 72   top-bottom fifth +1.13% [-14.93%, +14.54%]   IC by year: 2019:+0.254 2020:-0.228 2021:-0.194 2022:+0.004 2023:+0.098 2024:+0.091
+  M2 IC(F) - IC(QMJ)             -0.063 [-0.171, +0.027]  t -1.3  MDE 0.139  n 72
+  M3 IC(F+P) - IC(P)             -0.010 [-0.136, +0.107]  t -0.2  MDE 0.172  n 72
+
+== LATE: 1m decisions 2025-01..2025-07 (looked at once before, by experiment 07) ==
+  F  fundamentals (ML)           mean IC +0.023 (6/7 months positive), top-bottom fifth +0.05%/month  (7 months: too few for a CI)
+  F+P (ML)                       mean IC -0.005 (4/7 months positive), top-bottom fifth -1.50%/month  (7 months: too few for a CI)
+  P  price (ML)                  mean IC -0.024 (2/7 months positive), top-bottom fifth -1.60%/month  (7 months: too few for a CI)

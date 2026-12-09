@@ -56,7 +56,9 @@ def test_theme_css_is_served(server):
     base, _ = server
     status, body, ctype = get(base, "/static/cynolycus_theme.css")
     assert status == 200 and "text/css" in ctype
-    assert b"--bg:#0d1117" in body
+    assert b"--bg:#0b1014" in body
+    assert b"body.cyno-has-sidebar" in body
+    assert b"font-size:15px" in body
 
 
 def test_state_reports_index(server):

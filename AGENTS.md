@@ -81,6 +81,7 @@ Prioritize:
 ## Research and backtesting standards
 
 * Research code must be reproducible: record data sources, universe definition, date ranges, feature versions, configuration, random seeds, model versions, and evaluation assumptions.
+* Cite external claims and methods in research and experiment writeups with nearby Markdown citations and a `Sources` section. Include paper/news/document title, author or organization, publication date when available, and a direct DOI, publisher, official documentation, or article link. Add each source to `research/research_sources.md` under the writeup's experiment/report date in the same change, with a link back to the writeup. Include data/API sources as well as papers and news; flag incomplete source details rather than guessing. If no external source was used, say so.
 * Preserve fixed train/validation/test boundaries unless the task explicitly changes the experiment design.
 * Never tune against the final test set. Use validation or walk-forward procedures for model selection.
 * Compare changes against a named baseline using the same universe, date range, execution assumptions, and evaluation protocol.

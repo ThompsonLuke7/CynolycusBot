@@ -39,6 +39,7 @@ while str(REPO) in sys.path:
 sys.path.insert(0, str(REPO))
 
 from core.live_state import module_state_lock, load_state, save_state
+from core.broker_fill_reconciliation import decision_scope
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.live_4h_exec import (
     ExecPolicy,
@@ -950,7 +951,9 @@ def main() -> int:
     append_jsonl(AUDIT_LOG, {"event": "signal_decision", "module": MODULE, "bar": bar,
                              "targets": targets, "signal_audits": signal_audits,
                              "skipped_not_optionable": skipped_not_optionable})
-    with module_state_lock("dealer_ranker") as acquired:
+    # Every order this pass places (and every refusal) is labelled with its decision.
+    with decision_scope(decision_run_id, module=MODULE), \
+            module_state_lock("dealer_ranker") as acquired:
         if not acquired:
             logger.warning("dealer_ranker state transaction already running; skipping pass")
             return

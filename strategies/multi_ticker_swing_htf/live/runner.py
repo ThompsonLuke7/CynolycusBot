@@ -39,6 +39,7 @@ from pathlib import Path
 import pandas as pd
 
 from core.live_state import module_state_lock, load_state, save_state
+from core.broker_fill_reconciliation import decision_scope, rejection_summary
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.decision_state_archive import (
     archive_decision_state,
@@ -352,7 +353,9 @@ def main():
         },
     )
 
-    with module_state_lock("multi_ticker_swing_htf") as acquired:
+    # Every order this pass places (and every refusal) is labelled with its decision.
+    with decision_scope(decision_run_id, module=AUDIT_MODULE), \
+            module_state_lock("multi_ticker_swing_htf") as acquired:
         if not acquired:
             logger.warning("multi_ticker_swing_htf state transaction already running; skipping pass")
             return
@@ -575,7 +578,7 @@ def _execute(
                             pos_lookup=pos_lookup, bar=bar)
                 except Exception as exc:  # noqa: BLE001
                     print(f"  FAIL {side} {qty} {sym}: {exc}")
-                    disp[str(sym)] = f"submit_failed:{type(exc).__name__}"
+                    disp[str(sym)] = f"submit_failed:{rejection_summary(exc)}"
                     if exit_context and sym in exit_context:
                         tkr, st = exit_context[sym]
                         new_managed.setdefault(tkr, st)

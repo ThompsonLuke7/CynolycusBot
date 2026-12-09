@@ -64,6 +64,17 @@ _client_lock = threading.Lock()
 _cached_client = None
 
 
+def reset_cached_client() -> None:
+    """Forget this process's client so the next SchwabClient() reloads schwab_token.json from disk.
+
+    A long-running process (the stream recorder) otherwise keeps the client it loaded at startup. After the weekly
+    re-auth in another process its refresh token is dead, and every reconnect failed with invalid_grant until a
+    manual restart (2026-12-07: re-auth at 10:08 ET, recorder dark from 10:37 ET)."""
+    global _cached_client
+    with _client_lock:
+        _cached_client = None
+
+
 def _reauth_command() -> str:
     """The operator-facing fix, taken from the canonical constant when reachable.
 

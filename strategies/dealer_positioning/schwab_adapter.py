@@ -36,6 +36,7 @@ class SchwabDealerDataClient:
         self._config = config
 
     def get_quote_price(self, symbol: str) -> float | None:
+        symbol = schwab_symbol(symbol)
         quotes = self._client.get_quotes([symbol])
         item = quotes.get(symbol) if isinstance(quotes, dict) else None
         if not isinstance(item, dict):
@@ -67,12 +68,6 @@ class SchwabDealerDataClient:
             raise RuntimeError("Schwab client does not expose get_option_chain; install/update schwab-py.")
 
         candidates = _chain_symbol_candidates(symbol)
-        if not candidates:
-            raise RuntimeError(
-                f"{symbol.upper()} is not queryable on the Schwab chains endpoint "
-                f"(cash-settled index root); skipping without an HTTP request."
-            )
-
         options = getattr(raw_client, "Options", None)
         contract_type = getattr(getattr(options, "ContractType", None), "ALL", "ALL")
         strategy = getattr(getattr(options, "Strategy", None), "SINGLE", "SINGLE")
@@ -116,14 +111,24 @@ class SchwabDealerDataClient:
         )
 
 
-# Cash-settled index roots the Schwab chains endpoint does not serve on this
-# account (every alias — SPX, SPXW, $SPX, ^SPX — returns HTTP 400). Requesting
-# them only spams Bad Request responses, so short-circuit with no HTTP call.
-_UNSUPPORTED_CHAIN_ROOTS = frozenset({"SPX", "SPXW", "$SPX", "^SPX", "NDX", "RUT", "VIX"})
+# Cash-settled index options are served under the index symbol with a leading "$"
+# ($SPX returns both SPX and SPXW contracts). The bare root ("SPX") returns HTTP 400
+# "Check Param Values". Verified 2026-12-07 with the poller's exact parameters:
+# $SPX (SPXW), $NDX (NDXP), $RUT (RUTW), $VIX (VIX, VIXW) and $XSP all return 200.
+_INDEX_SCHWAB_SYMBOLS = {
+    "SPX": "$SPX", "SPXW": "$SPX",
+    "NDX": "$NDX", "NDXP": "$NDX",
+    "RUT": "$RUT", "RUTW": "$RUT",
+    "VIX": "$VIX", "VIXW": "$VIX",
+    "XSP": "$XSP",
+}
+
+
+def schwab_symbol(symbol: str) -> str:
+    """Schwab quote/chain symbol for a ticker or index root ("SPX" -> "$SPX")."""
+    upper = symbol.strip().upper().lstrip("^")
+    return _INDEX_SCHWAB_SYMBOLS.get(upper, upper)
 
 
 def _chain_symbol_candidates(symbol: str) -> list[str]:
-    upper = symbol.strip().upper()
-    if upper in _UNSUPPORTED_CHAIN_ROOTS:
-        return []
-    return [upper]
+    return [schwab_symbol(symbol)]

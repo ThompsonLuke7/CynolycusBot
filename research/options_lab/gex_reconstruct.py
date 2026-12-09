@@ -65,6 +65,7 @@ from typing import Iterable, Optional
 import numpy as np
 import pandas as pd
 
+from core.calendar.us_market_calendar import is_market_holiday
 from research.options_lab import pricing
 from strategies.dealer_positioning.levels import build_gamma_ladder, compute_gamma_levels
 
@@ -117,17 +118,15 @@ def _add_months(value: date, months: int) -> date:
 
 
 def _is_monthly_expiration(value: date) -> bool:
-    if value.weekday() != 4:
-        return False
-    return 15 <= value.day <= 21
+    """Third Friday, or the Thursday before it when that Friday is a market holiday."""
+    if value.weekday() == 3:
+        friday = value + timedelta(days=1)
+        return 15 <= friday.day <= 21 and is_market_holiday(friday)
+    return value.weekday() == 4 and 15 <= value.day <= 21
 
 
-def _next_weekly_expiration(dates: list[date]) -> Optional[date]:
-    non_monthly_fridays = [d for d in dates if d.weekday() == 4 and not _is_monthly_expiration(d)]
-    if non_monthly_fridays:
-        return non_monthly_fridays[0]
-    fridays = [d for d in dates if d.weekday() == 4]
-    return fridays[0] if fridays else None
+def _week_end(value: date) -> date:
+    return value + timedelta(days=4 - value.weekday())
 
 
 def _next_monthly_expiration(dates: list[date]) -> Optional[date]:
@@ -154,7 +153,7 @@ def select_expiration_window(
         selected = [d for d in dates if d <= cutoff] or [dates[0]]
         return [d.isoformat() for d in selected]
     if scope == "daily_week":
-        target = _next_weekly_expiration(dates) or dates[0]
+        target = _week_end(dates[0])
         return [d.isoformat() for d in dates if d <= target]
     if scope == "through_month":
         target = _next_monthly_expiration(dates) or dates[min(2, len(dates) - 1)]

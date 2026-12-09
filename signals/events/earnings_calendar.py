@@ -22,6 +22,11 @@ Use in feature builders:
 
 Output: signals/news/data/processed/ticker_earnings_calendar.parquet
         schema: ticker | date | eps_estimate | reported_eps | surprise_pct
+
+See also signals/events/yahoo_earnings.py: the whole US market by day from Yahoo's bulk calendar,
+with report times (before open / after close), history to 2004 and a nightly point-in-time archive.
+Note ``date`` here is the UTC date of yfinance's timestamp, so a report after ~19:00-20:00 ET lands
+one day late; the Yahoo table's ``report_date`` is the New York date.
 """
 from __future__ import annotations
 

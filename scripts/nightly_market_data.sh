@@ -147,6 +147,23 @@ fi
     echo "[$(ts)] IV surface disabled by IV_SURFACE_ENABLED=0"
   fi
 
+  # 1d) Cash-dividend ex-dates (Alpaca corporate actions) for the Options Flow
+  #     page's DIV PLAY / EX-DIV tags: in-the-money call volume on the last
+  #     session before an ex-date is dividend trading, not a directional bet
+  #     (research/options_flow_unusual_2026-12-08). Declared dividends are listed
+  #     ahead of the ex-date, so a nightly refresh keeps tomorrow's covered.
+  #     NON-FATAL: display context only; a stale cache just misses new tags.
+  if [ "${CASH_DIVIDENDS_ENABLED:-1}" != "0" ]; then
+    echo "[$(ts)] Cash dividends — ex-dates for option-flow dividend tags"
+    timeout --signal=TERM --kill-after=30s "${NIGHTLY_CASH_DIVIDENDS_TIMEOUT_SECONDS:-600}s" \
+      "$PYTHON" -u -m signals.options_flow.dividends
+    cash_dividends_exit=$?
+    echo "[$(ts)] Cash dividends exit=$cash_dividends_exit"
+    if [ "$cash_dividends_exit" -ne 0 ]; then
+      echo "[$(ts)] WARNING: cash dividend refresh failed (exit=$cash_dividends_exit); continuing (non-fatal — the page keeps the last cache)"
+    fi
+  fi
+
   # 2) FINRA short volume: one parquet per trading day. Fetches every session
   #    in the trailing window that has no file yet, not just "yesterday": the
   #    single-day version never revisited a day it missed, so each skipped or
@@ -298,6 +315,37 @@ PYEOF
       --ticker-timeout "${EARNINGS_TICKER_TIMEOUT_SECONDS:-20}"
   earnings_exit=$?
   echo "[$(ts)] earnings calendar exit=$earnings_exit (non-critical to entry readiness)"
+
+  # 9b) Yahoo bulk earnings snapshot (signals/events/yahoo_earnings.py): every US report for
+  #     today-7..today+60 in ~70 day queries (~30 s), archived immutably under
+  #     signals/news/data/raw/yahoo_earnings. That archive is the point-in-time record of each
+  #     night's upcoming dates, report times and consensus. No live consumer yet; best effort.
+  echo "[$(ts)] earnings — yahoo bulk snapshot (best effort; point-in-time archive)"
+  timeout --signal=TERM --kill-after=30s "${NIGHTLY_YAHOO_EARNINGS_TIMEOUT_SECONDS:-600}s" \
+    "$PYTHON" -u -m signals.events.yahoo_earnings --snapshot
+  yahoo_earnings_exit=$?
+  echo "[$(ts)] yahoo earnings snapshot exit=$yahoo_earnings_exit (non-critical to entry readiness)"
+
+  # 9b2) Economic calendar (TradingView, US, today-30..today+30): the source of
+  #     signals/market_regime/scheduled_events.py, which tells every module today's
+  #     scheduled releases and their tier (FOMC = big; PCE/GDP/jobs/PPI = elevated;
+  #     research/day_type_2026-12-08 X7). Merged into the existing file, so a failed
+  #     night keeps the previous calendar; the FOMC fallback list never goes stale.
+  echo "[$(ts)] economic calendar — TradingView refresh (best effort)"
+  timeout --signal=TERM --kill-after=30s "${NIGHTLY_ECON_CALENDAR_TIMEOUT_SECONDS:-300}s" \
+    "$PYTHON" -u -m signals.news.main --stage economic-calendar
+  econ_calendar_exit=$?
+  echo "[$(ts)] economic calendar exit=$econ_calendar_exit (non-critical to entry readiness)"
+
+  # 9c) Schwab one-minute bars for the futures roots and market internals ($TICK $ADD $VIX ...)
+  #     (scripts/stream_recorder/futures_bars.py). Schwab keeps only ~6 weeks of minute bars,
+  #     so this nightly copy is the permanent history; it resumes after the newest archived day,
+  #     so a missed night backfills itself. Never overwrites. No live consumer yet; best effort.
+  echo "[$(ts)] futures + market-internals minute bars (best effort; immutable archive)"
+  timeout --signal=TERM --kill-after=30s "${NIGHTLY_FUTURES_BARS_TIMEOUT_SECONDS:-900}s" \
+    "$PYTHON" -u -m scripts.stream_recorder.futures_bars
+  futures_bars_exit=$?
+  echo "[$(ts)] futures bars exit=$futures_bars_exit (non-critical to entry readiness)"
 
   echo "[$(ts)] nightly_market_data.sh complete status=$STATUS"
 

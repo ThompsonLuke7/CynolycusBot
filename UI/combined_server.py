@@ -107,6 +107,8 @@ DEFAULT_PORT_TRADES = 8776
 DEFAULT_PORT_UNIVERSE = 8777
 DEFAULT_PORT_PERSONAL = 8778
 DEFAULT_PORT_REPLAY = 8779
+DEFAULT_PORT_LEVEL_REPLAY = 8780
+DEFAULT_PORT_OPTIONS_FLOW = 8781
 
 # State book used by the swing real-account (LIVE) policy.
 _SWING_LIVE_BOOK = "Data/inference/multi_ticker_swing/real_account_book_live.json"
@@ -1037,6 +1039,10 @@ def run_combined(
     personal_enabled: bool = True,
     port_replay: int = DEFAULT_PORT_REPLAY,
     replay_enabled: bool = True,
+    port_level_replay: int = DEFAULT_PORT_LEVEL_REPLAY,
+    level_replay_enabled: bool = True,
+    port_options_flow: int = DEFAULT_PORT_OPTIONS_FLOW,
+    options_flow_enabled: bool = True,
     intraday_structure_enabled: bool = True,
     intraday_structure_config: str = "strategies/intraday_structure/config/intraday_structure_v1.json",
     meta_ranker_times: str = "14:20,16:20",
@@ -1241,8 +1247,13 @@ def run_combined(
     # 4c. Amethyst dealer-vision dashboard (port 8772) — read-only chart/grid
     # ------------------------------------------------------------------
     from UI.amethyst_dashboard import AmethystDashboardApp, make_server as _make_amethyst_server
+    from UI.amethyst_daily_flow import DailyFlowView
+    from UI.amethyst_live_flow import LiveOptionFlow
 
-    amethyst_app = AmethystDashboardApp()
+    # One reader of each option-flow source, shared with the Options Flow page (port 8781): the live
+    # reader holds the whole day's recording in memory, so a second copy would double it.
+    live_option_flow, daily_option_flow = LiveOptionFlow(background=True), DailyFlowView()
+    amethyst_app = AmethystDashboardApp(live_flow=live_option_flow, daily_flow=daily_option_flow)
     amethyst_server = _make_amethyst_server(host, port_amethyst, amethyst_app)
     amethyst_thread = threading.Thread(target=amethyst_server.serve_forever, daemon=True, name="amethyst-http")
     amethyst_thread.start()
@@ -1347,6 +1358,40 @@ def run_combined(
                          name="replay-http").start()
         logger.info("Decision replay:         http://%s:%d", host, port_replay)
 
+    # Level replay (port 8780) - research replay of the ES book-levels study
+    # (research/es_book_levels_2026-12-06). Reads frozen study outputs; its only
+    # write is the reviewer's flag file. Deliberately outside _assert_ports_free:
+    # a research page must never stop the trading server from starting.
+    level_replay_server = None
+    if level_replay_enabled:
+        try:
+            from UI.level_replay_dashboard import make_server as _make_level_replay_server
+
+            level_replay_server = _make_level_replay_server(host, port_level_replay)
+        except OSError as exc:
+            logger.warning("Level replay not started on port %d: %s", port_level_replay, exc)
+        else:
+            threading.Thread(target=level_replay_server.serve_forever, daemon=True,
+                             name="level-replay-http").start()
+            logger.info("Level replay:            http://%s:%d", host, port_level_replay)
+
+    # Options Flow (port 8781) - read-only overview of every recorded name's option activity, from the same
+    # live and nightly readers as Amethyst. Outside _assert_ports_free like Level Replay: a research page
+    # must never stop the trading server from starting.
+    options_flow_server = None
+    if options_flow_enabled:
+        try:
+            from UI.options_flow_dashboard import OptionsFlowApp, make_server as _make_options_flow_server
+
+            options_flow_server = _make_options_flow_server(
+                host, port_options_flow, OptionsFlowApp(live_flow=live_option_flow, daily_flow=daily_option_flow))
+        except OSError as exc:
+            logger.warning("Options Flow not started on port %d: %s", port_options_flow, exc)
+        else:
+            threading.Thread(target=options_flow_server.serve_forever, daemon=True,
+                             name="options-flow-http").start()
+            logger.info("Options Flow:            http://%s:%d", host, port_options_flow)
+
     # ------------------------------------------------------------------
     # 4g. Hub / overview dashboard (port 8764) — links + status + start-all
     # ------------------------------------------------------------------
@@ -1392,6 +1437,10 @@ def run_combined(
         print(f"  Personal portfolio:      http://{host}:{port_personal}  (Schwab, read-only)")
     if replay_enabled:
         print(f"  Decision replay:         http://{host}:{port_replay}  (read-only)")
+    if level_replay_server is not None:
+        print(f"  Level replay (research): http://{host}:{port_level_replay}")
+    if options_flow_server is not None:
+        print(f"  Options Flow:            http://{host}:{port_options_flow}  (read-only)")
     print(f"  Shared stream:           {len(all_symbols)} symbols")
     print("  Orders default to the PAPER account; LIVE toggle is OFF by default.")
     print("  Press Ctrl+C to stop.")
@@ -1952,6 +2001,10 @@ def run_combined(
     universe_server.shutdown()
     if replay_server is not None:
         replay_server.shutdown()
+    if level_replay_server is not None:
+        level_replay_server.shutdown()
+    if options_flow_server is not None:
+        options_flow_server.shutdown()
     if meta_server is not None:
         meta_server.shutdown()
 
@@ -2154,6 +2207,22 @@ def main() -> None:
         default=True,
         help="Serve the read-only decision replay page (default; use --no-replay to disable).",
     )
+    parser.add_argument("--port-level-replay", type=int, default=DEFAULT_PORT_LEVEL_REPLAY,
+                        help="Port for the ES book-levels study replay page (default 8780).")
+    parser.add_argument(
+        "--level-replay",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Serve the research level replay page (default; use --no-level-replay to disable).",
+    )
+    parser.add_argument("--port-options-flow", type=int, default=DEFAULT_PORT_OPTIONS_FLOW,
+                        help="Port for the read-only Options Flow page (default 8781).")
+    parser.add_argument(
+        "--options-flow",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Serve the Options Flow page (default; use --no-options-flow to disable).",
+    )
     parser.add_argument("--port-trades", type=int, default=DEFAULT_PORT_TRADES,
                         help="Port for the read-only trade library dashboard.")
     parser.add_argument("--port-library", type=int, default=DEFAULT_PORT_LIBRARY,
@@ -2247,6 +2316,10 @@ def main() -> None:
         personal_enabled=bool(args.personal),
         port_replay=args.port_replay,
         replay_enabled=bool(args.replay),
+        port_level_replay=args.port_level_replay,
+        level_replay_enabled=bool(args.level_replay),
+        port_options_flow=args.port_options_flow,
+        options_flow_enabled=bool(args.options_flow),
         intraday_structure_enabled=bool(args.intraday_structure),
         intraday_structure_config=args.intraday_structure_config,
         meta_ranker_times=args.meta_ranker_times,

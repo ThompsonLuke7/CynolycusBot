@@ -1,0 +1,150 @@
+Panel: 104,000 rows, 1,652 tickers, 104 month-ends 2017-01-31..2025-08-29
+  ep>0 share 84%; cyc present 74%; cyc_rev present 88%; ep_norm present 94%
+  fwd_3m missing (bars end before horizon: acquired/delisted/ticker change): 0.0%
+  fwd_6m missing (bars end before horizon: acquired/delisted/ticker change): 0.0%
+  fwd_12m missing (bars end before horizon: acquired/delisted/ticker change): 0.0%
+
+Sanity: market cap ($B) vs public figures
+  AAPL  2020-12-31  mcap     2330  TTM P/E   40.6  cyc 0.027
+  MSFT  2020-12-31  mcap     1703  TTM P/E   35.9  cyc 0.036
+  NVDA  2024-12-31  mcap     3327  TTM P/E   52.7  cyc 0.218
+  MU    2024-12-31  mcap       95  TTM P/E   24.4  cyc 0.329
+  META  2024-12-31  mcap     1524  TTM P/E   27.4  cyc 0.080
+  GOOGL 2024-12-31  mcap     2354  TTM P/E   25.0  cyc 0.029
+  JPM   2024-12-31  mcap      687  TTM P/E   12.8  cyc nan
+
+Terciles by cyc (pre-registered, std of quarterly margin); names most often in each:
+  most cyclical:  INTU(104), DECK(104), PNW(104), SO(103), CGNX(103), LPX(101), MTN(101), HOG(101), FIVE(100), NVDA(98), AON(97), PCTY(95), CRUS(93), GEN(92), ALB(91), MGM(91), OGE(90), UGI(89), GILD(89), PAYC(89), MTCH(89), VRTX(88), FCX(87), WTW(87), KMI(86)
+  least cyclical: ACN(104), CBRE(104), CDW(104), CACI(104), AME(104), G(104), CNC(104), GD(104), DPZ(104), CHRW(104), COST(104), MUSA(104), LKQ(104), CTAS(104), BBY(104), AYI(104), CTSH(104), AN(104), APH(104), JBHT(104), HSIC(104), TDY(104), HEI(104), HD(104), LAD(104)
+
+Terciles by cyc_rev (R1, std of YoY revenue growth); names most often in each:
+  most cyclical:  EPD(104), BX(104), OKE(104), EVR(102), LYB(102), NVDA(102), STLD(97), DOC(97), MAR(96), JEF(95), MET(95), ALLY(94), OLED(91), WLK(91), LPX(91), LHX(90), MPC(89), EOG(88), CVX(88), NUE(88), PFG(88), ADI(87), LRCX(86), CGNX(86), FCX(85)
+  least cyclical: EGP(104), FAST(104), COST(104), GL(104), JKHY(104), PEP(104), IDXX(104), CL(104), CHD(104), WMT(104), UHS(104), SFM(104), VZ(104), ZTS(104), TRV(104), RPM(104), ORLY(104), VRSN(104), NNN(103), NFLX(102), ELV(101), FFIV(100), MSCI(100), FDS(99), QLYS(98)
+
+Terciles by cyc_ttm (E1 POST-HOC, std of trailing-12m margin over 5y); names most often in each:
+  most cyclical:  META(104), GILD(101), LPX(101), BSX(101), ESS(99), WLK(96), MGM(96), KIM(94), WMB(94), MTCH(93), CF(92), MTN(92), WEX(92), NVDA(92), SPGI(90), ZBH(89), AMD(88), MCHP(88), VRTX(88), PEG(88), EOG(88), CROX(86), MU(86), FCX(85), OLED(85)
+  least cyclical: CDW(104), CBRE(104), PEP(104), PH(104), BBY(104), CACI(104), CNC(104), CHRW(104), COST(104), DPZ(104), GIS(104), G(104), EXPD(104), FAST(104), EME(104), ELV(104), CTSH(104), PPG(104), WCC(104), TSCO(104), UNH(104), OMC(104), TDY(104), UHS(104), WMT(104)
+
+=== Rank IC with forward excess return, ep > 0 names (T0 = least cyclical, T2 = most cyclical) ===
+
+-- 3m: 104 dates
+IC(ep) in T0                                               +0.003 [-0.039, +0.047]  MDE 0.063
+IC(ep) in T1                                               -0.012 [-0.049, +0.026]  MDE 0.054
+IC(ep) in T2                                               -0.022 [-0.066, +0.022]  MDE 0.064
+S3: IC(ep) T2 - T0   (H: < 0)                              -0.025 [-0.068, +0.016]  MDE 0.060
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.006 [-0.008, +0.021]  MDE 0.021
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.020 [-0.043, +0.003]  MDE 0.033
+
+-- 6m: 104 dates
+IC(ep) in T0                                               +0.005 [-0.056, +0.071]  MDE 0.092
+IC(ep) in T1                                               -0.014 [-0.070, +0.047]  MDE 0.083
+IC(ep) in T2                                               -0.015 [-0.074, +0.044]  MDE 0.083
+S3: IC(ep) T2 - T0   (H: < 0)                              -0.020 [-0.068, +0.033]  MDE 0.072
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.011 [-0.023, +0.049]  MDE 0.053
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.034 [-0.075, +0.008]  MDE 0.058
+
+-- 12m: 104 dates
+IC(ep) in T0                                               +0.020 [-0.080, +0.116]  MDE 0.142
+IC(ep) in T1                                               +0.000 [-0.088, +0.090]  MDE 0.129
+IC(ep) in T2                                               -0.006 [-0.104, +0.089]  MDE 0.138
+P1: IC(ep) T2 - T0   (H: < 0)                              -0.026 [-0.063, +0.014]  MDE 0.055
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.033 [-0.058, +0.123]  MDE 0.131
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.050 [-0.153, +0.057]  MDE 0.151
+
+-- 3m [R1 cyc_rev]: 104 dates
+IC(ep) in T0                                               -0.001 [-0.047, +0.047]  MDE 0.068
+IC(ep) in T1                                               -0.008 [-0.050, +0.033]  MDE 0.062
+IC(ep) in T2                                               +0.004 [-0.038, +0.043]  MDE 0.059
+R1: IC(ep) T2 - T0   (H: < 0)                              +0.005 [-0.039, +0.049]  MDE 0.063
+  cheapest-fifth minus dearest-fifth excess return, T0     -0.004 [-0.021, +0.015]  MDE 0.026
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.007 [-0.029, +0.014]  MDE 0.031
+
+-- 6m [R1 cyc_rev]: 104 dates
+IC(ep) in T0                                               +0.003 [-0.064, +0.076]  MDE 0.100
+IC(ep) in T1                                               +0.001 [-0.054, +0.057]  MDE 0.080
+IC(ep) in T2                                               +0.010 [-0.057, +0.073]  MDE 0.091
+R1: IC(ep) T2 - T0   (H: < 0)                              +0.006 [-0.058, +0.071]  MDE 0.089
+  cheapest-fifth minus dearest-fifth excess return, T0     -0.000 [-0.042, +0.045]  MDE 0.063
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.016 [-0.061, +0.027]  MDE 0.062
+
+-- 12m [R1 cyc_rev]: 104 dates
+IC(ep) in T0                                               +0.016 [-0.092, +0.124]  MDE 0.157
+IC(ep) in T1                                               +0.019 [-0.082, +0.114]  MDE 0.139
+IC(ep) in T2                                               +0.030 [-0.064, +0.119]  MDE 0.133
+R1: IC(ep) T2 - T0   (H: < 0)                              +0.014 [-0.066, +0.087]  MDE 0.109
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.020 [-0.089, +0.132]  MDE 0.160
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.009 [-0.113, +0.094]  MDE 0.149
+
+-- 3m [E1 cyc_ttm, post-hoc]: 104 dates
+IC(ep) in T0                                               +0.003 [-0.034, +0.043]  MDE 0.056
+IC(ep) in T1                                               -0.023 [-0.065, +0.019]  MDE 0.060
+IC(ep) in T2                                               -0.014 [-0.048, +0.020]  MDE 0.049
+E1: IC(ep) T2 - T0   (H: < 0)                              -0.016 [-0.050, +0.020]  MDE 0.050
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.010 [-0.005, +0.026]  MDE 0.022
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.016 [-0.036, +0.001]  MDE 0.026
+
+-- 6m [E1 cyc_ttm, post-hoc]: 104 dates
+IC(ep) in T0                                               +0.012 [-0.048, +0.072]  MDE 0.086
+IC(ep) in T1                                               -0.018 [-0.076, +0.042]  MDE 0.083
+IC(ep) in T2                                               -0.009 [-0.060, +0.044]  MDE 0.073
+E1: IC(ep) T2 - T0   (H: < 0)                              -0.020 [-0.067, +0.032]  MDE 0.071
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.020 [-0.017, +0.059]  MDE 0.053
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.026 [-0.059, +0.010]  MDE 0.049
+
+-- 12m [E1 cyc_ttm, post-hoc]: 104 dates
+IC(ep) in T0                                               +0.026 [-0.060, +0.115]  MDE 0.125
+IC(ep) in T1                                               -0.002 [-0.100, +0.091]  MDE 0.136
+IC(ep) in T2                                               -0.000 [-0.082, +0.085]  MDE 0.119
+E1: IC(ep) T2 - T0   (H: < 0)                              -0.027 [-0.053, +0.006]  MDE 0.042
+  cheapest-fifth minus dearest-fifth excess return, T0     +0.055 [-0.026, +0.140]  MDE 0.120
+  cheapest-fifth minus dearest-fifth excess return, T2     -0.020 [-0.104, +0.072]  MDE 0.126
+
+=== S1/S2 (12m, most cyclical tercile T2 by cyc) ===
+IC(ep_norm) in T2                                          +0.024 [-0.033, +0.082]  MDE 0.082
+S1: IC(ep_norm) - IC(ep) in T2   (H: > 0)                  +0.031 [-0.021, +0.087]  MDE 0.077
+S2: IC(opm_vs_mid) in T2   (H: < 0)                        -0.023 [-0.063, +0.018]  MDE 0.058
+    IC(opm_vs_mid) in T0 (reference)                       +0.034 [-0.040, +0.102]  MDE 0.100
+
+=== E1 S1/S2, post-hoc (12m, most cyclical tercile T2 by cyc_ttm) ===
+IC(ep_norm) in T2                                          +0.030 [-0.024, +0.086]  MDE 0.080
+S1: IC(ep_norm) - IC(ep) in T2   (H: > 0)                  +0.031 [-0.015, +0.075]  MDE 0.065
+S2: IC(opm_vs_mid) in T2   (H: < 0)                        -0.019 [-0.044, +0.006]  MDE 0.036
+    IC(opm_vs_mid) in T0 (reference)                       +0.043 [-0.034, +0.111]  MDE 0.108
+
+=== Illustration only (one company, ~3 cycles): MU ===
+  date        TTM P/E norm P/E margin vs mid  fwd 12m  excess
+  2017-02-28      nan     20.7         -0.05    +108%    +98%
+  2017-05-31     51.8     24.2         -0.01     +87%    +74%
+  2017-08-31     14.8     20.2         +0.06     +64%    +47%
+  2017-11-30      9.6     20.5         +0.14      -9%    -10%
+  2018-02-28      7.9     20.1         +0.20     -16%    -21%
+  2018-05-31      7.1     19.3         +0.24     -43%    -42%
+  2018-08-31      5.3     14.6         +0.26     -14%    -11%
+  2018-11-30      3.4      9.5         +0.26     +23%    +10%
+  2019-02-28      3.3      8.6         +0.25     +29%    +29%
+  2019-05-31      2.8      6.5         +0.21     +47%    +49%
+  2019-08-30      5.1      8.9         +0.13      +1%     -2%
+  2019-11-29      8.6      9.6         +0.04     +35%    +30%
+  2020-02-28     16.9     10.7         -0.05     +74%    +47%
+  2020-05-29     23.6     10.0         -0.10     +76%    +23%
+  2020-08-31     22.7      9.4         -0.11     +62%    +23%
+  2020-11-30     27.0     13.0         -0.10     +31%     +9%
+  2021-02-26     34.6     18.2         -0.09      -3%    -12%
+  2021-05-28     30.1     16.5         -0.10     -12%     -5%
+  2021-08-31     20.4     13.5         -0.09     -23%     -8%
+  2021-11-30     16.4     14.1         -0.07     -31%    -23%
+  2022-02-28     13.6     13.9         -0.03     -34%    -29%
+  2022-05-31      9.3     11.1         +0.02      -7%     -1%
+  2022-08-31      6.4      8.2         +0.05     +25%    +18%
+  2022-11-30      7.4      8.6         +0.02     +33%    +33%
+  2023-02-28     10.2      9.1         -0.05     +58%    +48%
+  2023-05-31     46.3     12.8         -0.23     +84%    +66%
+  2023-08-31      nan     16.3         -0.39     +38%    +22%
+  2023-11-30      nan     23.5         -0.49     +29%     +3%
+  2024-02-29      nan     37.8         -0.50      +4%     -3%
+  2024-05-31      nan     56.4         -0.32     -24%    -29%
+  2024-08-30      nan     45.6         -0.18     +24%    +18%
+  2024-11-29    140.9     45.0         -0.04    +142%   +144%
+  2025-02-28     27.1     38.8         +0.08    +342%   +332%
+  2025-05-30     22.7     36.0         +0.12    +930%   +918%
+  2025-08-29     21.5     42.4         +0.15    +707%   +699%

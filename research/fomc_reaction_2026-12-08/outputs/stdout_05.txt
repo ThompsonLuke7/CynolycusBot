@@ -1,0 +1,27 @@
+1. prior close -> 13:59: FOMC days +18.3 bp (n 85), other days +4.8 bp (n 2615), hit 55%
+   FOMC excess over ordinary days: {'n': 85, 'mean_bp': 13.5, 'lo': 0.4, 'hi': 27.4, 'p': 0.044, 'mde80_bp': 19.4, 'hit': 0.518, 'active': 85}
+   2016-2020 excess: {'n': 39, 'mean_bp': 16.4, 'lo': -1.9, 'hi': 38.2, 'p': 0.0872, 'mde80_bp': 29.4, 'hit': 0.513, 'active': 39}
+   2021-2026 excess: {'n': 46, 'mean_bp': 11.0, 'lo': -6.6, 'hi': 28.9, 'p': 0.2166, 'mde80_bp': 26.0, 'hit': 0.522, 'active': 46}
+
+2. dots rule on SEP meetings: n 40, nonzero dots change 30: {'n': 40, 'mean_bp': 9.4, 'lo': -15.6, 'hi': 36.1, 'p': 0.4798, 'mde80_bp': 37.1, 'hit': 0.45, 'active': 30}
+   first-move check, mean r_react by dots direction: {'mean': {-1.0: 15.6, 0.0: 7.7, 1.0: -25.2}, 'size': {-1.0: 12, 0.0: 10, 1.0: 18}}
+
+3. tone rule by year (bp mean, n):
+date  2016  2017  2018  2019  2020  2021  2022  2023  2024  2025  2026
+mean -41.9   6.2  26.4  20.4 -34.0  13.1  77.4  68.9  -2.4  -2.9 -16.8
+size   8.0   8.0   8.0   8.0   7.0   8.0   8.0   8.0   8.0   8.0   6.0
+   hiking AND CPI>3%: {'n': 14, 'mean_bp': 79.8, 'lo': 21.1, 'hi': 140.4, 'p': 0.0062, 'mde80_bp': 89.2, 'hit': 0.643, 'active': 12} years [np.int32(2022), np.int32(2023)]
+   all other meetings: {'n': 71, 'mean_bp': -1.9, 'lo': -15.9, 'hi': 12.8, 'p': 0.794, 'mde80_bp': 20.2, 'hit': 0.408, 'active': 60}
+
+4. 2026-12-09 inputs as of today:
+   fed funds upper, last 5 changes:
+   [{'date': '2024-12-19', 'value': 4.5}, {'date': '2025-09-18', 'value': 4.25}, {'date': '2025-10-30', 'value': 4.0}, {'date': '2025-12-11', 'value': 3.75}, {'date': '2026-09-17', 'value': 4.0}]
+   CPI y/y, last 3: [{'date': '2026-08-01', 'yoy': 3.69}, {'date': '2026-09-01', 'yoy': 4.0}, {'date': '2026-10-01', 'yoy': 3.91}]
+   VIX last close 23.26 (2026-12-07); sample median 16.42
+   SPX 7223 vs 200d 7373 (2026-12-07)
+   last three statements' sentence labels:
+ label       dovish  hawkish  neutral
+date                                
+2026-07-29     1.0      5.0      4.0
+2026-09-16     2.0      6.0      1.0
+2026-10-28     2.0      5.0      4.0

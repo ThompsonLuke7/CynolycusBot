@@ -69,7 +69,8 @@ def test_duplicates_raise_but_not_across_symbols():
 @pytest.mark.parametrize("clock,starts,ends", [
     ("4h", ["09:30", "14:00"], ["14:00", "16:00"]),
     ("2h", ["09:30", "12:00", "14:00"], ["12:00", "14:00", "16:00"]),
-    ("1h", ["09:30", "11:00", "12:00", "13:00", "14:00", "15:00"], ["11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]),
+    ("1h", ["09:30", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"],
+     ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"]),
     ("1d", ["09:30"], ["16:00"]),
 ])
 def test_clock_bars_full_day(clock, starts, ends):
@@ -89,7 +90,7 @@ def test_clock_bars_early_close():
     four = regular_session_bars(lab, "4h")
     assert fmt(four["timestamp"]) == ["09:30"] and fmt(four["bar_end"]) == ["13:00"]
     one = regular_session_bars(lab, "1h")
-    assert fmt(one["bar_end"]) == ["11:00", "12:00", "13:00"]
+    assert fmt(one["bar_end"]) == ["10:00", "11:00", "12:00", "13:00"]
 
 
 def test_mixed_open_minutes_and_hourly_cache():

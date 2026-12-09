@@ -1,0 +1,87 @@
+Universe rows 84,919 (104 month-ends); E/P > 0: 68,014; SIC known 100%
+  per date: cyclical 132, other 532, defensive 96 names (median)
+  rows from securities that later stopped trading: 9.2%
+  most frequent cyclical names: VMC(104), UNP(104), TXN(104), TOL(104), APH(104), APD(104), AMAT(104), TDG(104), SWKS(104), STLD(104), PKG(104), PHM(104), PCAR(104), NVR(104), NVDA(104), NUE(104), NSC(104), BWA(104), MLM(104), LRCX(104), LEN(104), KMB(104), HON(104), FBIN(104), EMN(104)
+  cyclical SIC codes by rows: 3674:2095, 1311:1384, 7011:790, 2911:552, 1531:546, 3714:534, 3711:474, 4512:449, 2821:344, 4011:333
+
+=== all names, delisted held at last close ===
+-- 3m
+IC(E/P) cyclical industries                                    -0.055 [-0.095, -0.020]  t -2.9  MDE 0.054  n 104
+IC(E/P) other industries                                       -0.000 [-0.048, +0.047]  t -0.0  MDE 0.069  n 104
+IC(E/P) defensive industries                                   +0.021 [-0.025, +0.066]  t +0.9  MDE 0.067  n 104
+S3s: cyclical - other   (H: < 0)                               -0.055 [-0.099, -0.006]  t -2.3  MDE 0.067  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.036 [-0.058, -0.016]  t -3.3  MDE 0.031  n 104
+  cheapest-fifth minus dearest-fifth, other                    -0.001 [-0.022, +0.018]  t -0.1  MDE 0.029  n 104
+-- 6m
+IC(E/P) cyclical industries                                    -0.070 [-0.129, -0.010]  t -2.3  MDE 0.084  n 104
+IC(E/P) other industries                                       +0.012 [-0.052, +0.076]  t +0.4  MDE 0.090  n 104
+IC(E/P) defensive industries                                   +0.034 [-0.016, +0.091]  t +1.2  MDE 0.077  n 104
+S3s: cyclical - other   (H: < 0)                               -0.082 [-0.135, -0.026]  t -2.9  MDE 0.080  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.073 [-0.120, -0.030]  t -3.2  MDE 0.064  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.002 [-0.037, +0.042]  t +0.1  MDE 0.056  n 104
+-- 12m
+IC(E/P) cyclical industries                                    -0.075 [-0.150, -0.009]  t -2.1  MDE 0.101  n 104
+IC(E/P) other industries                                       +0.024 [-0.094, +0.136]  t +0.4  MDE 0.163  n 104
+IC(E/P) defensive industries                                   +0.056 [-0.023, +0.138]  t +1.4  MDE 0.114  n 104
+P1s: cyclical - other   (H: < 0)                               -0.099 [-0.207, +0.005]  t -1.8  MDE 0.150  n 104
+P1d: cyclical - defensive   (H: < 0)                           -0.131 [-0.237, -0.031]  t -2.5  MDE 0.146  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.125 [-0.233, -0.035]  t -2.5  MDE 0.141  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.018 [-0.087, +0.119]  t +0.3  MDE 0.148  n 104
+IC(normalized E/P) cyclical                                    +0.023 [-0.065, +0.099]  t +0.5  MDE 0.118  n 104
+S1s: IC(norm E/P) - IC(E/P), cyclical   (H: > 0)               +0.098 [+0.027, +0.176]  t +2.6  MDE 0.107  n 104
+S2s: IC(margin vs 5y mean), cyclical   (H: < 0)                -0.047 [-0.081, -0.012]  t -2.6  MDE 0.050  n 104
+    reference: IC(margin vs 5y mean), other                    +0.010 [-0.042, +0.062]  t +0.4  MDE 0.073  n 104
+
+=== pessimistic: distressed stops = -100% ===
+-- 3m
+IC(E/P) cyclical industries                                    -0.055 [-0.095, -0.020]  t -2.9  MDE 0.054  n 104
+IC(E/P) other industries                                       -0.000 [-0.048, +0.047]  t -0.0  MDE 0.069  n 104
+IC(E/P) defensive industries                                   +0.021 [-0.025, +0.066]  t +0.9  MDE 0.067  n 104
+S3s: cyclical - other   (H: < 0)                               -0.055 [-0.099, -0.006]  t -2.3  MDE 0.067  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.036 [-0.058, -0.016]  t -3.3  MDE 0.031  n 104
+  cheapest-fifth minus dearest-fifth, other                    -0.002 [-0.023, +0.018]  t -0.2  MDE 0.029  n 104
+-- 6m
+IC(E/P) cyclical industries                                    -0.070 [-0.129, -0.010]  t -2.3  MDE 0.084  n 104
+IC(E/P) other industries                                       +0.012 [-0.052, +0.076]  t +0.4  MDE 0.090  n 104
+IC(E/P) defensive industries                                   +0.034 [-0.016, +0.091]  t +1.2  MDE 0.077  n 104
+S3s: cyclical - other   (H: < 0)                               -0.082 [-0.135, -0.025]  t -2.8  MDE 0.080  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.073 [-0.120, -0.030]  t -3.2  MDE 0.064  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.002 [-0.038, +0.042]  t +0.1  MDE 0.056  n 104
+-- 12m
+IC(E/P) cyclical industries                                    -0.075 [-0.150, -0.009]  t -2.1  MDE 0.101  n 104
+IC(E/P) other industries                                       +0.024 [-0.094, +0.136]  t +0.4  MDE 0.163  n 104
+IC(E/P) defensive industries                                   +0.056 [-0.023, +0.138]  t +1.4  MDE 0.114  n 104
+P1s: cyclical - other   (H: < 0)                               -0.099 [-0.206, +0.005]  t -1.8  MDE 0.150  n 104
+P1d: cyclical - defensive   (H: < 0)                           -0.131 [-0.237, -0.031]  t -2.5  MDE 0.146  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.125 [-0.233, -0.035]  t -2.5  MDE 0.141  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.017 [-0.087, +0.119]  t +0.3  MDE 0.148  n 104
+
+=== survivors only (alive today) - the biased view ===
+-- 3m
+IC(E/P) cyclical industries                                    -0.047 [-0.085, -0.013]  t -2.5  MDE 0.052  n 104
+IC(E/P) other industries                                       -0.001 [-0.048, +0.047]  t -0.0  MDE 0.069  n 104
+IC(E/P) defensive industries                                   +0.018 [-0.029, +0.064]  t +0.7  MDE 0.068  n 104
+S3s: cyclical - other   (H: < 0)                               -0.046 [-0.090, +0.002]  t -1.9  MDE 0.066  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.033 [-0.056, -0.014]  t -3.0  MDE 0.030  n 104
+  cheapest-fifth minus dearest-fifth, other                    -0.002 [-0.022, +0.017]  t -0.2  MDE 0.028  n 104
+-- 6m
+IC(E/P) cyclical industries                                    -0.060 [-0.119, +0.000]  t -2.0  MDE 0.085  n 104
+IC(E/P) other industries                                       +0.009 [-0.054, +0.073]  t +0.3  MDE 0.089  n 104
+IC(E/P) defensive industries                                   +0.027 [-0.022, +0.084]  t +1.0  MDE 0.078  n 104
+S3s: cyclical - other   (H: < 0)                               -0.069 [-0.125, -0.011]  t -2.3  MDE 0.082  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.066 [-0.114, -0.022]  t -2.8  MDE 0.066  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.000 [-0.038, +0.038]  t +0.0  MDE 0.055  n 104
+-- 12m
+IC(E/P) cyclical industries                                    -0.066 [-0.141, +0.000]  t -1.8  MDE 0.100  n 104
+IC(E/P) other industries                                       +0.019 [-0.098, +0.132]  t +0.3  MDE 0.163  n 104
+IC(E/P) defensive industries                                   +0.043 [-0.036, +0.129]  t +1.0  MDE 0.119  n 104
+P1s: cyclical - other   (H: < 0)                               -0.085 [-0.198, +0.025]  t -1.5  MDE 0.158  n 104
+P1d: cyclical - defensive   (H: < 0)                           -0.109 [-0.225, -0.007]  t -2.0  MDE 0.154  n 104
+  cheapest-fifth minus dearest-fifth, cyclical                 -0.118 [-0.228, -0.028]  t -2.3  MDE 0.144  n 104
+  cheapest-fifth minus dearest-fifth, other                    +0.013 [-0.088, +0.112]  t +0.2  MDE 0.144  n 104
+
+=== descriptive: IC(E/P, 12m) by cyclical SIC 2-digit group (>= 15 names per date) ===
+  SIC 13  -0.004 [-0.155, +0.201]  dates 67  names/date 18
+  SIC 28  -0.049 [-0.236, +0.059]  dates 27  names/date 14
+  SIC 36  -0.105 [-0.161, -0.050]  dates 104  names/date 25
+  SIC 37  -0.030 [-0.139, +0.091]  dates 62  names/date 15

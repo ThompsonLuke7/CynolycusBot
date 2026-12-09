@@ -13,11 +13,12 @@ class DealerPositioningConfig:
     # every poll — dropped. Re-add via DEALER_POSITIONING_SYMBOLS if it ever
     # lists dailies/weeklies.
     #
-    # SPX/SPXW index options are NOT served by the Schwab chains endpoint on this
-    # account — every poll tried SPX, SPXW, $SPX, ^SPX and got HTTP 400, spamming
-    # ~750 Bad Request responses/day for zero data. Dropped. Re-add via
-    # DEALER_POSITIONING_SYMBOLS only if a working SPX chain source is wired.
-    symbols: tuple[str, ...] = ("SPY", "QQQ", "SLV", "IWM", "GLD")
+    # SPX is polled as "$SPX" (see schwab_adapter.schwab_symbol); the bare "SPX"
+    # returns HTTP 400, which is why it was wrongly dropped as unsupported on
+    # 2026-07-15. Re-added 2026-12-07 after a live 200 with these parameters.
+    # strike_count 80 covers about ±40 SPX strikes ($5 apart), i.e. ±2.8%, so the
+    # 4% window is narrower than for SPY.
+    symbols: tuple[str, ...] = ("SPY", "QQQ", "SLV", "IWM", "GLD", "SPX")
     dte_offsets: tuple[int, ...] = (0, 1, 2)
     poll_seconds: int = 60
     output_root: Path = Path("Data/dealer_positioning")

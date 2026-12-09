@@ -1,0 +1,67 @@
+bars: 1609 alive securities that were ever top-1000, sessions 2016-06-01..2026-04-30
+events: 29,567 reports (BMO/AMC, reported EPS, top-1000 at the prior month-end), 1,470 tickers, reaction sessions 2017-01-05..2025-10-01; timing {'bmo': 15761, 'amc': 13806}
+  usable gaps: 29,567; reaction moves beyond +-100% (kept, flagged): 1
+
+== Q1. How much of a stock's yearly movement happens on its earnings reaction sessions? ==
+  stock-years: 6,973 (1,155 stocks), reaction sessions per year: median 4 = 1.5% of sessions
+  share of squared daily excess moves on reaction sessions: median 11.7%, mean 16.0% (IQR 5.1%-23.0%)
+  share of summed absolute daily excess moves on reaction sessions: median 5.0%
+  typical (median) absolute excess move: reaction session 3.55% vs any other session 0.88%
+  by year (median share of squared moves): 2017 15%, 2018 14%, 2019 16%, 2020 5%, 2021 9%, 2022 10%, 2023 15%, 2024 17%, 2025 10%
+
+== Q2. What happens after the earnings gap? (excess vs SPY; no costs) ==
+          events  share  median gap  open->close mean  open->close median  fades same day  keeps >= half of gap at close
+gap                                                                                                                     
+<= -10%     1262 +0.043      -0.138            -0.000              -0.004          +0.458                         +0.906
+-10..-5%    2526 +0.085      -0.067            -0.000              -0.002          +0.481                         +0.822
+-5..-2%     4381 +0.148      -0.032            -0.001              -0.001          +0.483                         +0.709
+-2..+2%    12948 +0.438      +0.001            +0.000              +0.000             NaN                            NaN
++2..+5%     4628 +0.157      +0.032            -0.001              -0.000          +0.501                         +0.682
++5..+10%    2584 +0.087      +0.067            -0.000              -0.003          +0.527                         +0.788
+>= +10%     1238 +0.042      +0.135            +0.001              +0.001          +0.494                         +0.877
+  'fades same day' = gap-up closes below its open (gap-down: closes above). 'keeps >= half' = the reaction-day
+  close keeps at least half of the opening gap.
+
+  CHASE at the reaction open: mean excess to h sessions later, minus the same-month all-event mean [95% CI]; median raw
+    <= -10%   n  1262   5d -0.30% [-0.98%, +0.42%] med -0.97%  20d -0.31% [-1.48%, +0.92%] med -1.21%  60d +1.82% [-1.04%, +5.76%] med -3.01%
+    -10..-5%  n  2526   5d -0.20% [-0.54%, +0.15%] med -0.45%  20d -0.49% [-1.02%, +0.07%] med -1.12%  60d +0.04% [-0.99%, +1.16%] med -2.17%
+    -5..-2%   n  4381   5d -0.04% [-0.24%, +0.18%] med -0.26%  20d +0.02% [-0.30%, +0.38%] med -0.62%  60d -0.41% [-1.01%, +0.12%] med -1.56%
+    -2..+2%   n 12948   5d +0.05% [-0.07%, +0.16%] med -0.11%  20d -0.02% [-0.30%, +0.27%] med -0.24%  60d -0.43% [-1.00%, +0.11%] med -1.09%
+    +2..+5%   n  4628   5d -0.02% [-0.23%, +0.17%] med -0.19%  20d +0.14% [-0.18%, +0.46%] med -0.18%  60d +0.03% [-0.54%, +0.62%] med -1.11%
+    +5..+10%  n  2584   5d +0.06% [-0.21%, +0.31%] med -0.23%  20d +0.03% [-0.46%, +0.51%] med -0.34%  60d +0.67% [-0.27%, +1.60%] med -1.01%
+    >= +10%   n  1238   5d +0.31% [-0.31%, +0.92%] med -0.31%  20d +0.91% [-0.62%, +2.37%] med +0.21%  60d +2.53% [+0.01%, +5.14%] med -0.48%
+
+  BUY at the reaction close: mean excess to h sessions later, minus the same-month all-event mean [95% CI]; median raw
+    <= -10%   n  1262   5d -0.16% [-0.65%, +0.33%] med -0.81%  20d -0.19% [-1.04%, +0.70%] med -1.10%  60d +1.93% [-0.69%, +5.83%] med -2.64%
+    -10..-5%  n  2526   5d -0.18% [-0.38%, +0.03%] med -0.43%  20d -0.47% [-0.90%, -0.01%] med -1.05%  60d +0.04% [-0.93%, +1.06%] med -2.31%
+    -5..-2%   n  4381   5d +0.05% [-0.10%, +0.22%] med -0.16%  20d +0.11% [-0.19%, +0.43%] med -0.55%  60d -0.32% [-0.89%, +0.18%] med -1.38%
+    -2..+2%   n 12948   5d -0.01% [-0.10%, +0.08%] med -0.17%  20d -0.08% [-0.34%, +0.20%] med -0.32%  60d -0.48% [-1.04%, +0.06%] med -1.25%
+    +2..+5%   n  4628   5d +0.02% [-0.13%, +0.17%] med -0.11%  20d +0.17% [-0.12%, +0.47%] med -0.18%  60d +0.08% [-0.45%, +0.64%] med -1.15%
+    +5..+10%  n  2584   5d +0.10% [-0.11%, +0.28%] med -0.01%  20d +0.07% [-0.41%, +0.51%] med -0.25%  60d +0.72% [-0.22%, +1.62%] med -0.85%
+    >= +10%   n  1238   5d +0.16% [-0.31%, +0.62%] med -0.12%  20d +0.75% [-0.63%, +2.12%] med +0.10%  60d +2.35% [-0.08%, +4.92%] med -0.40%
+
+  WAIT for the next open: mean excess to h sessions later, minus the same-month all-event mean [95% CI]; median raw
+    <= -10%   n  1262   5d -0.20% [-0.74%, +0.33%] med -0.85%  20d -0.05% [-0.96%, +0.92%] med -1.04%  60d +2.22% [-0.54%, +6.44%] med -2.21%
+    -10..-5%  n  2526   5d -0.13% [-0.34%, +0.09%] med -0.43%  20d -0.39% [-0.87%, +0.10%] med -0.98%  60d +0.23% [-0.75%, +1.29%] med -2.15%
+    -5..-2%   n  4381   5d +0.03% [-0.14%, +0.20%] med -0.23%  20d +0.15% [-0.16%, +0.49%] med -0.50%  60d -0.33% [-0.92%, +0.18%] med -1.50%
+    -2..+2%   n 12948   5d -0.02% [-0.13%, +0.08%] med -0.15%  20d -0.09% [-0.37%, +0.20%] med -0.34%  60d -0.54% [-1.12%, +0.02%] med -1.24%
+    +2..+5%   n  4628   5d -0.01% [-0.15%, +0.13%] med -0.12%  20d +0.15% [-0.14%, +0.46%] med -0.31%  60d +0.02% [-0.51%, +0.58%] med -1.39%
+    +5..+10%  n  2584   5d +0.07% [-0.14%, +0.26%] med +0.00%  20d +0.07% [-0.40%, +0.50%] med -0.31%  60d +0.74% [-0.25%, +1.65%] med -0.72%
+    >= +10%   n  1238   5d +0.50% [-0.02%, +0.98%] med +0.10%  20d +0.64% [-0.72%, +1.97%] med +0.01%  60d +2.48% [+0.02%, +5.00%] med -0.28%
+
+  gap >= +10% (n 1238): closes over the next 20 sessions relative to the reaction OPEN (raw): best median +7.8%, worst median -6.1%, day 20 median +1.8%; share ever closing below the open 78%, above it 83%
+
+  gap <= -10% (n 1262): closes over the next 20 sessions relative to the reaction OPEN (raw): best median +6.7%, worst median -7.8%, day 20 median -0.5%; share ever closing below the open 83%, above it 78%
+
+  by year (raw means, not month-adjusted):
+             n  gap>=+10 fade  gap>=+5 open_20  gap<=-5 open_20
+y                                                              
+2017 +2937.000         +0.411           +0.012           -0.012
+2018 +3111.000         +0.434           +0.012           +0.002
+2019 +3223.000         +0.473           +0.003           -0.018
+2020 +3297.000         +0.528           -0.002           +0.013
+2021 +3421.000         +0.585           -0.031           -0.029
+2022 +3493.000         +0.490           +0.009           +0.011
+2023 +3588.000         +0.493           +0.014           -0.004
+2024 +3679.000         +0.467           +0.004           -0.015
+2025 +2818.000         +0.524           -0.005           -0.001

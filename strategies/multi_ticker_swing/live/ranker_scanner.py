@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from core.decision_state_archive import archive_decision_state, utc_now
+from core.decision_state_archive import archive_decision_state, new_run_id, utc_now
 from strategies.multi_ticker_swing.config.pipeline_config import MODULE_ROOT
 from strategies.multi_ticker_swing.live.universe import TickerConfig, load_universe
 from strategies.multi_ticker_swing.live.feature_builder import LiveSwingFeatureBuilder
@@ -216,8 +216,13 @@ class RankerSwingScanner:
 
         signals.sort(key=lambda s: s.ev_score, reverse=True)
         top = signals[: self._max_entries]
+        # One id for this scan: the archive row's run_id and every signal carry it,
+        # so an entry minutes later (after 5m confirmation) links back by id.
+        run_id = new_run_id()
+        for s in signals:
+            s.decision_run_id = run_id
         self._archive_scan(feat_df, rec, signals, top, skipped=len(skip),
-                           inference_start=inference_start)
+                           inference_start=inference_start, run_id=run_id)
         if top:
             logger.info(
                 "30m ranker scan: %d signals → top %d  [%s]",
@@ -229,7 +234,7 @@ class RankerSwingScanner:
 
     def _archive_scan(self, feat_df: pd.DataFrame, rec: dict[str, dict[str, Any]],
                       signals: list[Signal], top: list[Signal], *, skipped: int,
-                      inference_start) -> None:
+                      inference_start, run_id: str | None = None) -> None:
         """Every scored name in this scan -> decision-state archive. Never raises.
 
         Bar time is each ticker's last 30m bar; a naive timestamp is read as UTC,
@@ -253,6 +258,7 @@ class RankerSwingScanner:
             frame.index.name = "ticker"
             archive_decision_state(
                 module="multi_ticker_swing_30m",
+                run_id=run_id,
                 candidates=frame.reset_index(),
                 bar_ts=pd.Series(bars),
                 score_col="ev_score",
