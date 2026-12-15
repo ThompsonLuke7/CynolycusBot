@@ -164,3 +164,64 @@ def test_mark_daily_short_position_gains_when_price_falls():
     d = xsec.mark_daily(trades, closes, ["2024-01-02", "2024-01-03", "2024-01-04"], k=1, cost_bp=0.0)
     assert d.iloc[0] == pytest.approx(0.05) and d.iloc[1] == pytest.approx(-(92 / 95 - 1))
     assert d.iloc[2] == pytest.approx(-(90 / 92 - 1))
+
+
+# ---------------------------------------------------------------------------
+# Retrain audit 2026-12-14: early stopping, inner split and feature hygiene
+# ---------------------------------------------------------------------------
+
+def test_inner_split_takes_the_last_sessions_and_embargoes_them():
+    from strategies.model_training.retrain.common import inner_split
+
+    sessions = np.repeat([f"2024-01-{d:02d}" for d in range(1, 21)], 3)      # 20 sessions x 3 rows
+    rows = np.ones(len(sessions), bool)
+    rows[-3:] = False                                                         # the last session is not training
+    a, b = inner_split(rows, sessions, inner_share=0.25, embargo_sessions=2)
+    tr_sessions = np.unique(sessions[rows])                                   # 19
+    cut = int(19 * 0.75)
+    assert set(sessions[b]) == set(tr_sessions[cut:])
+    assert set(sessions[a]) == set(tr_sessions[:cut - 2])                     # 2-session gap before validation
+    assert not set(a) & set(b) and np.isin(np.r_[a, b], np.flatnonzero(rows)).all()
+    with pytest.raises(ValueError, match="too few"):
+        inner_split(rows[:9], sessions[:9], inner_share=0.25, embargo_sessions=2)
+
+
+def test_feature_hygiene_drops_constant_near_constant_and_rank_duplicates():
+    from strategies.model_training.retrain.common import HYGIENE_RULE, feature_hygiene
+
+    rng = np.random.default_rng(0)
+    n = 5000
+    a = rng.normal(size=n)
+    rare = np.zeros(n)
+    rare[:20] = 1.0                                            # fires on 0.4% of rows
+    s = pd.DataFrame({"a": a, "const": 3.0, "rare": rare, "a_cubed": a ** 3,         # same ranks as a
+                      "b": rng.normal(size=n), "placeholder": rng.normal(size=n),
+                      "a_noisy": a + rng.normal(scale=1.0, size=n)})                 # related, not a copy
+    rule = {**HYGIENE_RULE, "always_drop": ["placeholder"], "dup_sample_rows": 3000}
+    h = feature_hygiene(s, list(s.columns), rule)
+    assert h["kept"] == ["a", "b", "a_noisy"]
+    assert h["constant"] == ["const"] and h["near_constant"] == ["rare"]
+    assert h["duplicate_of"] == {"a_cubed": "a"} and h["always_drop"] == ["placeholder"] and h["dropped"] == 4
+
+
+def test_early_stopping_picks_trees_per_fold_and_the_twin_reuses_them(tmp_path, monkeypatch):
+    cfg = _cfg()
+    cfg.pop("n_trees")
+    cfg["early_stopping"] = {"inner_share": 0.2, "rounds": 5, "max_trees": 60}
+    cfg["arms"] = {"base": [], "X": ["ctx_a"]}
+    b = _synthetic(tmp_path, cfg)
+    calls = []
+    real = xsec._fit
+    monkeypatch.setattr(xsec, "_fit", lambda X, y, p, n, s: calls.append(n) or real(X, y, p, n, s))
+    res = xsec.run(b, tmp_path / "res", cfg=cfg, variants=["top5"], log=lambda *_: None)
+    trees = res["variants"]["top5"]["trees_by_fold"]
+    assert len(trees) >= 4 and all(1 <= t["n_trees"] <= 60 for t in trees.values())
+    # per fold: model and twin with the fold's early-stopped count; then the final model with its own
+    per_fold = [t["n_trees"] for _, t in sorted(trees.items())]
+    assert calls[:-1] == [n for n in per_fold for _ in (0, 1)]
+    fin = json.loads((tmp_path / "res" / "top5" / "final_model_meta.json").read_text())
+    assert calls[-1] == fin["n_trees"] == fin["early_stopping"]["n_trees"]
+    # smoke runs still force a fixed count
+    calls.clear()
+    xsec.run(b, tmp_path / "smoke", cfg=cfg, variants=["top5"], n_trees_override=7, max_folds=1, log=lambda *_: None)
+    assert set(calls) == {7}

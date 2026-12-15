@@ -13,7 +13,8 @@ second cron, systemd timer, or Windows task for these scripts.
 | 14:20 / 16:20 | combined server | Meta runner | Read/score/trade only |
 | 14:25 / 16:25 | combined server | HTF and Momentum runners | Read/score/trade only |
 | 15:45 | combined server | Dealer Ranker | Near-close option-chain ranking pass |
-| 16:45 weekdays | combined server | `nightly_market_data.sh` | Bounded post-close collection/enrichment: CBOE, dealer snapshots, FINRA, discovery, priority news, themes, earnings |
+| 16:45 weekdays | combined server | `nightly_market_data.sh` | Bounded post-close collection/enrichment: CBOE, dealer snapshots, FINRA, discovery, priority news, themes, earnings, futures bars, stream minute bars vs SIP (best effort) |
+| Always (own process) | `run_live_server.sh` | Schwab book recorder | Books, level one, futures and ~2,850 option contracts (raw, gzip at day end); SIP-equivalent 1-minute bars for ~2,900 universe names (`Data/stream_recordings/schwab_equity_bars_1m`) and the latest national bid/ask (`Data/runtime/schwab_quotes_latest.feather`) |
 | Sunday/manual | operator | `weekly_refresh.sh` | Full-universe news, universe refresh, and weekly dynamic-theme work |
 
 All three shell workflows share `Data/runtime/live_data_jobs.lock`. Exit `75`

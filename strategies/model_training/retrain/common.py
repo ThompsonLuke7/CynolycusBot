@@ -157,16 +157,36 @@ HP_SPACE = {
 }
 
 
+def inner_split(train_idx: np.ndarray, sessions: np.ndarray, *, inner_share: float,
+                embargo_sessions: int) -> tuple[np.ndarray, np.ndarray]:
+    """(inner train, inner validation) row indices inside a fold's TRAINING rows: validation is the last
+    `inner_share` of its sessions; inner training stops `embargo_sessions` sessions before validation
+    starts, so no inner-training label reaches into the validation period. The test fold is never used."""
+    train_idx = np.flatnonzero(train_idx) if train_idx.dtype == bool else np.asarray(train_idx)
+    tr_sessions = np.unique(sessions[train_idx])
+    cut = int(len(tr_sessions) * (1 - inner_share))
+    if cut - embargo_sessions < 1 or cut >= len(tr_sessions):
+        raise ValueError(f"{len(tr_sessions)} training sessions are too few for an inner split "
+                         f"({inner_share:.0%} validation, {embargo_sessions}-session embargo)")
+    inner_val = train_idx[np.isin(sessions[train_idx], tr_sessions[cut:])]
+    inner_tr = train_idx[np.isin(sessions[train_idx], tr_sessions[:cut - embargo_sessions])]
+    return inner_tr, inner_val
+
+
+# Early stopping (retrain audit 2026-12-14): the tree count was inherited from older models with other
+# labels and inputs; each fold now picks its own on an embargoed inner split of its training rows, then
+# refits on all of them with that count. The shuffled-label twin reuses the model's count (early-stopped on
+# shuffled labels it would stop at a handful of trees and look weaker than an equally-sized model).
+EARLY_STOPPING = {"inner_share": 0.15, "rounds": 60, "max_trees": 1000}
+
+
 def nested_hp_search(train_idx: np.ndarray, sessions: np.ndarray, fit_score: Callable[[dict, np.ndarray, np.ndarray], float],
                      *, trials: int, seed: int, inner_share: float = 0.2, embargo_sessions: int = 2) -> dict[str, Any]:
     """Random search on an inner split of the fold's TRAINING rows (last `inner_share` of its sessions,
     embargoed). `fit_score(params, inner_train_idx, inner_val_idx)` fits and returns the unit's inner
     metric (higher is better). The test fold is never seen. Returns the best params and every trial."""
     rng = np.random.default_rng(seed)
-    tr_sessions = np.unique(sessions[train_idx])
-    cut = int(len(tr_sessions) * (1 - inner_share))
-    inner_val = train_idx[np.isin(sessions[train_idx], tr_sessions[cut:])]
-    inner_tr = train_idx[np.isin(sessions[train_idx], tr_sessions[:max(1, cut - embargo_sessions)])]
+    inner_tr, inner_val = inner_split(train_idx, sessions, inner_share=inner_share, embargo_sessions=embargo_sessions)
     log = []
     for t in range(trials):
         params = {k: v[rng.integers(len(v))] for k, v in HP_SPACE.items()}
@@ -175,6 +195,59 @@ def nested_hp_search(train_idx: np.ndarray, sessions: np.ndarray, fit_score: Cal
         log.append({"trial": t, **params, "inner_score": score, "seconds": round(time.time() - t0, 1)})
     best = max(log, key=lambda r: r["inner_score"])
     return {"best": {k: best[k] for k in HP_SPACE}, "trials": log}
+
+
+# ---------------------------------------------------------------------------
+# Feature hygiene (label-free; decided at export, recorded in the bundle manifest)
+# ---------------------------------------------------------------------------
+
+# feature-hygiene@1 (retrain audit 2026-12-14, research/retrain_audit_2026-12-14): a column that is
+# constant, one value on >= 99% of its non-blank rows, or a rank duplicate (|Spearman| >= 0.99) of a column
+# kept before it (greedy, in the unit's feature order) adds nothing a tree can use but chances to split on
+# noise. Measured on sampled rows from before the unit's selection window ends; labels are never read.
+# Arm (context block) columns are never screened: the arm is judged as a block. `always_drop`: per-unit
+# placeholders known to carry no information (e.g. the 30m sector/cap codes, "Unknown" for every name).
+HYGIENE_RULE = {"version": "feature-hygiene@1", "near_constant": 0.99, "dup_abs_spearman": 0.99,
+                "sample_rows": 200_000, "dup_sample_rows": 20_000}
+
+
+def hygiene_rows(frame: pd.DataFrame, *, before: str, n: int, seed: int, ts_col: str = "timestamp") -> pd.DataFrame:
+    """Up to `n` random rows of `frame` whose `ts_col` is before `before` (the selection window's end)."""
+    ts = pd.to_datetime(frame[ts_col], utc=True)
+    f = frame[(ts < pd.Timestamp(before, tz="UTC")).to_numpy()]
+    return f.sample(n, random_state=seed) if len(f) > n else f
+
+
+def feature_hygiene(sample: pd.DataFrame, features: list[str], rule: dict, *, seed: int = 0) -> dict[str, Any]:
+    """Apply `rule` to `features` on `sample` rows. Returns kept features (in order) and why each other
+    one was dropped."""
+    X = sample[features].apply(pd.to_numeric, errors="coerce").astype("float64")
+    always = [c for c in features if c in set(rule.get("always_drop", ()))]
+    cand = [c for c in features if c not in set(always)]
+    nun = X[cand].nunique()
+    const = [c for c in cand if nun[c] <= 1]
+    top = {c: (X[c].value_counts(normalize=True).iloc[0] if X[c].notna().any() else 1.0)
+           for c in cand if c not in set(const)}
+    near = [c for c in cand if c in top and top[c] >= rule["near_constant"]]
+    rest = [c for c in cand if c not in set(const) | set(near)]
+    dup: dict[str, str] = {}
+    if rest:
+        r = X[rest].sample(min(rule["dup_sample_rows"], len(X)), random_state=seed).rank()
+        r = r.fillna(r.mean())
+        with np.errstate(invalid="ignore", divide="ignore"):
+            a = np.abs(np.nan_to_num(np.corrcoef(r.to_numpy(float), rowvar=False)))
+        a = np.atleast_2d(a)
+        kept_i: list[int] = []
+        for i, c in enumerate(rest):
+            twin = next((j for j in kept_i if a[i, j] >= rule["dup_abs_spearman"]), None)
+            if twin is None:
+                kept_i.append(i)
+            else:
+                dup[c] = rest[twin]
+    dropped = set(always) | set(const) | set(near) | set(dup)
+    return {"rule": {k: v for k, v in rule.items()}, "sample_rows": int(len(X)), "features_in": len(features),
+            "always_drop": always, "constant": const, "near_constant": near, "duplicate_of": dup,
+            "kept": [c for c in features if c not in dropped], "dropped": len(dropped)}
 
 
 # ---------------------------------------------------------------------------

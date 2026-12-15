@@ -61,7 +61,7 @@ from strategies.momentum_expansion.features.hourly_block import hourly_block
 
 logger = logging.getLogger(__name__)
 
-VERSION = "momentum-htf-1h@1"
+VERSION = "momentum-htf-1h@2"            # @2: context-block@2 (2017-01 start, training regime votes)
 SESSION_BARS = RESEARCH / "session_bars_sip_adj"
 WORK = MODULE_ROOT / "data" / "work_1h_clock"
 EXPORT_DIR = MODULE_ROOT / "data" / "training_export_1h_clock"
@@ -352,13 +352,13 @@ def label_and_rank(df: pd.DataFrame, spy_fwd: pd.DataFrame, spy_entry: pd.Series
 
 
 def join_context(df: pd.DataFrame, sec: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    from signals.group_state.feature_block import (MARKET_FEATURES, OUT, STOCK_FEATURES, join_market_block,
-                                                   join_stock_block)
+    from signals.group_state.feature_block import (MARKET_FEATURES, MARKET_FILE, STOCK_FEATURES, STOCK_FILE,
+                                                   join_market_block, join_stock_block)
 
     sym = sec.set_index("sec_id")["symbol"]
     df["symbol"] = sym.reindex(df["entity"]).to_numpy()
-    stock = pd.read_parquet(OUT / "context_block_v1_stock.parquet")
-    market = pd.read_parquet(OUT / "context_block_v1_market.parquet")
+    stock = pd.read_parquet(STOCK_FILE)
+    market = pd.read_parquet(MARKET_FILE)
     js = join_stock_block(df[["timestamp", "symbol"]], stock, ticker_col="symbol")
     jm = join_market_block(df[["timestamp"]], market)
     for c in STOCK_FEATURES:
@@ -366,6 +366,12 @@ def join_context(df: pd.DataFrame, sec: pd.DataFrame) -> tuple[pd.DataFrame, lis
     for c in MARKET_FEATURES:
         df[c] = jm[c].to_numpy("float32")
     return df, STOCK_FEATURES + MARKET_FEATURES
+
+
+def _block_version() -> str:
+    from signals.group_state.feature_block import BLOCK_VERSION
+
+    return BLOCK_VERSION
 
 
 def build_matrix(work: Path, export_dir: Path, sec: pd.DataFrame) -> dict:
@@ -416,6 +422,7 @@ def build_matrix(work: Path, export_dir: Path, sec: pd.DataFrame) -> dict:
     manifest = {"version": VERSION, "created_utc": pd.Timestamp.now(tz="UTC").isoformat(),
                 "sealed_from": str(sealed.date()), "features": feats, "context_features": ctx_cols,
                 "label_columns": label_cols, "horizons_sessions": list(HORIZONS), "universe_size": UNIVERSE_SIZE,
+                "context_block": _block_version(),
                 "years": stats, "entities": len(entities), "session_bars": "session-bars@2",
                 "notes": "decision = 1h bar end; 4H features as of the last complete 4H bar (features_asof); "
                          "entry = next 1h bar open; returns exit at the close h sessions later; labels blanked "

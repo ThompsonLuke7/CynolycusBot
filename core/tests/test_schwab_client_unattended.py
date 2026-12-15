@@ -21,6 +21,7 @@ from core.API.Schwab_API import schwab_client
 @pytest.fixture(autouse=True)
 def _no_cached_client(monkeypatch):
     monkeypatch.setattr(schwab_client, "_cached_client", None)
+    monkeypatch.setattr(schwab_client, "_cached_generation", None)
 
 
 def test_missing_token_raises_instead_of_prompting(monkeypatch, tmp_path):
@@ -143,3 +144,26 @@ def test_successful_reauth_swaps_in_the_new_token_and_backs_up_the_old(monkeypat
     assert len(backups) == 1 and backups[0].read_text() == '{"live": 1}'
     assert not list(_live_token.parent.glob("*.pending.json"))
     assert schwab_client._cached_client is sentinel
+
+
+def test_cached_client_reloads_after_a_reauth_elsewhere(monkeypatch, tmp_path):
+    """2026-12-10: a re-auth in another process left this process's cached client
+    holding a dead refresh token until restart. A new creation_timestamp on disk
+    must make the next SchwabClient() reload; an unchanged one must reuse."""
+    token_path = tmp_path / "schwab_token.json"
+    token_path.write_text('{"creation_timestamp": 100}')
+    builds = []
+    monkeypatch.setattr(schwab_client, "TOKEN_PATH", token_path)
+    monkeypatch.setenv("SCHWAB_API_KEY", "k")
+    monkeypatch.setenv("SCHWAB_APP_SECRET", "s")
+    monkeypatch.setattr(schwab_client, "client_from_token_file",
+                        lambda **kwargs: builds.append(object()) or builds[-1])
+
+    first = schwab_client._create_or_load_client()
+    token_path.write_text('{"creation_timestamp": 100, "token": {"access_token": "rotated"}}')
+    assert schwab_client._create_or_load_client() is first, "an access-token refresh is not a re-auth"
+
+    token_path.write_text('{"creation_timestamp": 200}')
+    second = schwab_client._create_or_load_client()
+    assert second is not first and len(builds) == 2
+    assert schwab_client._create_or_load_client() is second

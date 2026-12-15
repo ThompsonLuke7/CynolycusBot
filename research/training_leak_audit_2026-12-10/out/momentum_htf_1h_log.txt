@@ -1,0 +1,8 @@
+[   101s] momentum_htf AAPL: 16 cuts
+[   191s] momentum_htf NVDA: 16 cuts
+[   282s] momentum_htf XOM: 16 cuts
+[   396s] momentum_htf AMD: 16 cuts
+[   505s] momentum_htf F: 16 cuts
+[   560s] momentum_htf PLTR: 16 cuts
+[   560s] {"unit": "momentum_htf_1h", "features_checked": 85, "cuts": 96, "uses_future": {}, "start_over_0.01sd": {}}
+[   560s] not checked (0): []

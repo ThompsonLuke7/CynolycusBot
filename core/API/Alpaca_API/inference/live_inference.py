@@ -292,6 +292,16 @@ def build_15m(
     return df_15
 
 
+# Where the tree frame's higher-timeframe bins are cut from. The live SPY setup models
+# (competition_20260619, swing_support_single) were trained on the 10-minute tree table that
+# starts 2020-12-01, so pandas cut its 4h bars from midnight EST: 08:00/12:00 ET in winter,
+# 09:00/13:00 in summer (BOP__4h rebuilt on that origin matched the table at corr 0.95-0.997
+# in 2021/2023/2025, the summer-time origin 0.40-0.78). Left to pandas, live cut them from
+# midnight of the buffer's first day, so a buffer starting in summer time (every December)
+# cut them at 07:00/11:00/15:00. 30m/1h/1d bins are the same from either midnight.
+TREE_HTF_ORIGIN = pd.Timestamp("2020-12-01", tz="America/New_York")
+
+
 def build_tree_feature_frame_from_1m(
     df_1m: pd.DataFrame,
     *,
@@ -308,6 +318,7 @@ def build_tree_feature_frame_from_1m(
     include_vix_features: bool = True,
     vix_ticker: str = "VIXY",
     vix_parquet_path: str | Path | None = None,
+    htf_origin: pd.Timestamp = TREE_HTF_ORIGIN,
 ) -> pd.DataFrame:
     if df_1m.empty:
         return pd.DataFrame()
@@ -326,6 +337,7 @@ def build_tree_feature_frame_from_1m(
         include_custom=include_custom,
         resample_label=resample_label,
         resample_closed=resample_closed,
+        resample_origin=htf_origin,
         tz=tz,
         include_vix_features=include_vix_features,
     )
@@ -403,13 +415,14 @@ def _tree_timeframe_features(
     include_time_features: bool,
     resample_label: str,
     resample_closed: str,
+    resample_origin: pd.Timestamp,
     tz: str | None,
     include_vix_features: bool,
 ) -> pd.DataFrame:
     """One timeframe's tree features, not yet aligned: indicators, LSTM-derived features and
     the VIXY suite on ``rule`` bars. Empty when the buffer has no bar. Call it inside
     ``_quiet_feature_ops``."""
-    bars = resample_ohlcv(df, rule, label=resample_label, closed=resample_closed)
+    bars = resample_ohlcv(df, rule, label=resample_label, closed=resample_closed, origin=resample_origin)
     if bars.empty:
         return bars
     feats = _add_feature_set(
@@ -427,6 +440,7 @@ def _tree_timeframe_features(
             timeframe_rule=rule,
             resample_label=resample_label,
             resample_closed=resample_closed,
+            resample_origin=resample_origin,
         )
     return feats
 
@@ -439,9 +453,11 @@ def _tree_timeframe_features(
 TREE_BASE_TAIL_SESSIONS = 20
 _MINUTES_PER_SESSION = 390
 # Window-dependent levels, which a later-starting tail shifts by a constant (running sums and
-# their averages) or scales by a factor. pandas-ta's PVI is the window's first close times a
-# one-bar ratio (its kernel reads result[i - i]); its VHM divides by statistics.pstdev(volume,
-# 610), the whole window's standard deviation (610 lands in the mean argument). The live
+# their averages) or scales by a factor. pandas-ta's VHM divides by statistics.pstdev(volume,
+# 610): 610 lands in the mean argument, so it is one number for the whole window. PVI is listed
+# but does not move with the window (feature audit 2026-12-09): with overlay off it starts at
+# 100 and its kernel reads result[i - i], so it is 100 times a one-bar ratio, and the factor
+# fitted for it is 1; PVIe_255 is a slow EMA of that ratio. The live
 # competition model uses them on every timeframe; without carrying the cached level forward
 # its long probability moved by up to 0.018 against the full build (replay of 2026-12-04/07).
 _RUNNING_SUM_COLUMNS = re.compile(r"^(?:OBV|OBVe_\d+|AD|PVT|NVI_\d+)$")
@@ -506,8 +522,10 @@ class IncrementalTreeFrame:
         include_custom: bool = True,
         include_date_features: bool = True,
         include_htf_date_features: bool = True,
+        htf_origin: pd.Timestamp = TREE_HTF_ORIGIN,
     ) -> None:
         self._label_timeframe = label_timeframe
+        self._htf_origin = htf_origin
         self._resample_label = resample_label
         self._resample_closed = resample_closed
         self._tz = tz
@@ -556,6 +574,7 @@ class IncrementalTreeFrame:
             include_time_features=True if base else dates,
             resample_label=self._resample_label,
             resample_closed=self._resample_closed,
+            resample_origin=self._htf_origin,
             tz=self._tz,
             include_vix_features=self._include_vix_features,
         )
@@ -568,11 +587,12 @@ class IncrementalTreeFrame:
     def _htf_key(self, df: pd.DataFrame, vix_1m: pd.DataFrame | None, rule: str) -> tuple:
         """The newest bar's start, the two closed bars before it, and the VIXY minutes they span.
 
-        Resampled over the whole buffer, never a recent slice: pandas anchors fixed-length bins
-        at midnight of the first day, on the UTC timeline. A buffer that starts in summer time
-        puts December's 4h bins at 07:00/11:00/15:00 ET, while a five-session slice puts them at
-        08:00/12:00 (replay 2026-12-08: the slice missed the 11:00 and 15:00 closes)."""
-        bars = resample_ohlcv(df, rule, label=self._resample_label, closed=self._resample_closed)
+        Resampled over the whole buffer from the same origin as the features. Before the origin
+        was fixed (TREE_HTF_ORIGIN), pandas cut the bins from midnight of the data's first day,
+        and a five-session slice cut 4h bins an hour away from the whole buffer's (replay
+        2026-12-08: the slice missed the 11:00 and 15:00 closes)."""
+        bars = resample_ohlcv(df, rule, label=self._resample_label, closed=self._resample_closed,
+                              origin=self._htf_origin)
         if bars.empty:
             return ()
         newest = bars.index[-1]
@@ -656,6 +676,7 @@ class IncrementalTreeFrame:
         after = df.loc[df.index > cached_max]
         new_bars = resample_ohlcv(
             after, self._label_timeframe, label=self._resample_label, closed=self._resample_closed,
+            origin=self._htf_origin,
         ) if not after.empty else after
         new_bars = complete_rows_only(
             new_bars.loc[new_bars.index > cached_max], last_minute=last_minute, rule=self._label_timeframe,

@@ -1,5 +1,6 @@
 import copy
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -197,7 +198,7 @@ def _small_cfg():
     cfg["data_end"] = "2023-01-01"
     cfg["selection_end"] = "2022-10-01"
     cfg["policy"]["percentile_window_sessions"] = 10
-    cfg["n_trees"] = {"long": 15, "short": 15}
+    cfg["early_stopping"] = {"inner_share": 0.2, "rounds": 5, "max_trees": 40}   # the run's path, kept small
     cfg["report"]["n_examples"] = 1
     cfg["report"]["example_bars"] = SESSION_MIN
     for side in ("b_long", "b_short"):
@@ -251,6 +252,12 @@ def test_end_to_end_small_run_resumes_and_packs(tmp_path):
     minute, ten = pol["every_minute"]["model"]["holdout"]["live"], pol["every_10_min"]["model"]["holdout"]["live"]
     assert minute["trades"] > 0 and ten["trades"] > 0
     assert {r["cadence"] for r in res["headline"]} == {"every_minute", "every_10_min"}
+    # early stopping: every fold chose its own tree count (<= max) on its inner split; the final model too
+    trees = v["b_long"]["trees_by_fold"]
+    assert len(trees) == 4 and all(1 <= t["n_trees"] <= 40 for t in trees.values())
+    fin = json.loads((out / "b_long" / "final_model_meta.json").read_text())
+    assert fin["early_stopping"]["metric"] == "logloss" and fin["n_trees"] == fin["early_stopping"]["n_trees"]
+    assert json.loads((out / "a_long" / "final_model_meta.json").read_text())["early_stopping"]["metric"] == "ndcg"
     for f in ("results.json", "leak_screen.json", "b_long/report/report.md", "b_long/final_model.ubj",
               "b_long/report/plots/metric_by_year.png"):
         assert (out / f).exists(), f
@@ -312,3 +319,21 @@ def test_fold_store_refuses_checkpoints_from_another_recipe(tmp_path):
     pd.DataFrame({"x": [1]}).to_parquet(tmp_path / "old" / "b_long__fold0.parquet")
     with pytest.raises(RuntimeError, match="unstamped"):
         FoldStore(tmp_path / "old", stamp={"config_hash": "a", "n_trees_override": None})
+
+
+def test_bundle_window_starts_at_the_warm_session_and_stops_before_the_sealed_test():
+    cfg = copy.deepcopy(spy.CONFIG)
+    ts = pd.Series(pd.to_datetime(["2016-12-30 20:59", "2017-01-03 14:31", "2026-09-30 19:59",
+                                   "2026-10-01 13:31"], utc=True))
+    assert spy.in_window(ts, cfg).tolist() == [False, True, True, False]
+    # The window starts in ET: 2017-01-03 00:30 ET is in, 2017-01-02 23:59 ET is not.
+    edge = pd.DatetimeIndex(pd.to_datetime(["2017-01-03 04:59", "2017-01-03 05:30"], utc=True))
+    assert spy.in_window(edge, cfg).tolist() == [False, True]
+    # Arm X's context block covers every exported session (a blank stretch would mark the era for arm X).
+    block_file = Path(spy.__file__).resolve().parents[3] / cfg["context_block"]["file"]
+    if block_file.exists():                                    # research data, absent on a fresh checkout
+        block = pd.read_parquet(block_file, columns=["session"])
+        assert pd.Timestamp(block["session"].min()) <= pd.Timestamp(cfg["data_start"])
+    assert cfg["grid"]["version"] == "spy-minute-grid@2" and cfg["grid"]["source"].endswith("minute_grid_sip")
+    # Every training row is warm, and the first fold still has a year of rows before it.
+    assert pd.Timestamp(cfg["data_start"]) <= pd.Timestamp(cfg["folds"]["starts"][0]) - pd.DateOffset(years=1)

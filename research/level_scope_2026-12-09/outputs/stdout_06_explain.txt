@@ -1,0 +1,36 @@
+1. Hold rate vs a driftless random walk from the same entry (resolved events)
+   fake: actual 62.1%, random walk 63.7%, n 44379
+   real: actual 62.0%, random walk 64.2%, n 22376
+   real OPT_D0   : actual 62.3%, random walk 64.0%, n 10303
+   real OPT_D012 : actual 56.8%, random walk 59.0%, n 1041
+   real TA       : actual 62.2%, random walk 64.9%, n 11032
+
+2. Per-session hold rate, real vs fake (sessions with >= 15 of each: 664): corr +0.55
+                       mean_real  mean_fake
+mean_fake                                  
+fake lines held least      0.534      0.490
+2                          0.598      0.594
+3                          0.650      0.662
+fake lines held most       0.702      0.776
+
+3. Fade every event, exit at the barrier close (per share; cost $0.02 round trip)
+   fake: gross $+0.0091, net $-0.0109 [-0.0229, +0.0010], win 62.1%, n 44379
+   real: gross $+0.0032, net $-0.0168 [-0.0303, -0.0027], win 62.0%, n 22376
+
+4. Example sessions (rule: best / median / worst real-level hold rate, >= 15 real events each)
+            mean_real  size_real  mean_fake  size_fake
+day                                                   
+2026-04-06      0.893         28      0.732         41
+2023-09-05      0.900         20      0.836         67
+2023-05-16      0.913         23      0.891         46
+2024-03-13      0.929         28      0.735         34
+2024-02-08      0.931         29      0.929         28
+2025-04-28      0.222         18      0.400         15
+2024-07-18      0.256         39      0.506         81
+2023-03-03      0.267         15      0.440         50
+2023-10-17      0.292         24      0.675         83
+2023-12-04      0.294         17      0.696         23
+   chart: outputs/plots/explain_2024-02-08.png  (SPY 2024-02-08 (real levels' best session): real levels held 27/29 = 93%; fake lines held 26/28 = 93% (all 3 copies))
+   chart: outputs/plots/explain_2023-03-14.png  (SPY 2023-03-14 (median session): real levels held 23/37 = 62%; fake lines held 60/100 = 60% (all 3 copies))
+   chart: outputs/plots/explain_2025-04-28.png  (SPY 2025-04-28 (real levels' worst session): real levels held 4/18 = 22%; fake lines held 6/15 = 40% (all 3 copies))
+   chart: outputs/plots/explain_2026-12-08.png  (SPY 2026-12-08 (your annotated chart; live 0-2 DTE levels): real levels held 8/19 = 42%; fake lines held 11/15 = 73% (all 3 copies))

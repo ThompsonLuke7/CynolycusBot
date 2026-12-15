@@ -42,6 +42,18 @@ LEDGER = REPO / "Data" / "research" / "databento" / "manifest_opra.jsonl"
 MINUTES = REPO / "Data" / "research" / "minute_bars_sip_split" / "SPY"
 
 
+def with_retry(fn, *args, tries: int = 6, **kwargs):
+    """Retry Databento 5xx errors and dropped streams ("Response ended prematurely") with backoff; 4xx (402 etc.)
+    raise at once. A retried download rewrites the .part file from the start."""
+    for i in range(tries):
+        try:
+            return fn(*args, **kwargs)
+        except db.common.error.BentoError as exc:
+            if isinstance(exc, db.common.error.BentoClientError) or i == tries - 1:
+                raise
+            _time.sleep(15 * (i + 1))
+
+
 def prior_close(day: date) -> float:
     """Last regular-session SPY close before `day` (SIP minute store, split-adjusted as stored)."""
     frames = []
@@ -60,10 +72,10 @@ def prior_close(day: date) -> float:
     return float(b.sort_values("timestamp")["close"].iloc[-1])
 
 
-def ladder_symbols(day: date, half_width: int, dte_max: int) -> tuple[list[str], float]:
+def ladder_symbols(day: date, half_width: int, dte_max: int, dte_min: int = 0) -> tuple[list[str], float]:
     pc = prior_close(day)
     center = int(round(pc))
-    expiries = sorted(trading_expiration_buckets(day, range(dte_max + 1)))
+    expiries = sorted(trading_expiration_buckets(day, range(dte_min, dte_max + 1)))
     syms = [f"SPY   {date.fromisoformat(e):%y%m%d}{cp}{k * 1000:08d}"
             for e in expiries for cp in "CP" for k in range(center - half_width, center + half_width + 1)]
     return syms, pc
@@ -84,6 +96,7 @@ def main() -> None:
     ap.add_argument("--schemas", default="definition,statistics,cbbo-1m")
     ap.add_argument("--half-width", type=int, default=45)
     ap.add_argument("--dte-max", type=int, default=2)
+    ap.add_argument("--dte-min", type=int, default=0, help="first weekday offset, e.g. 3 to add days 3-4 only")
     ap.add_argument("--q-start", default="09:30", type=time.fromisoformat)
     ap.add_argument("--q-end", default="16:00", type=time.fromisoformat)
     ap.add_argument("--download", action="store_true")
@@ -97,7 +110,7 @@ def main() -> None:
 
     plan, total = [], 0.0
     for d in days:
-        syms, pc = ladder_symbols(d, args.half_width, args.dte_max)
+        syms, pc = ladder_symbols(d, args.half_width, args.dte_max, args.dte_min)
         for s in schemas:
             path = OUT / s / f"SPY_{args.tag}" / f"{d.isoformat()}.dbn.zst"
             if path.exists():
@@ -105,7 +118,7 @@ def main() -> None:
             start, end = windows(d, s, args.q_start, args.q_end)
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                usd = client.metadata.get_cost(dataset=DATASET, schema=s, symbols=syms, stype_in="raw_symbol",
+                usd = with_retry(client.metadata.get_cost, dataset=DATASET, schema=s, symbols=syms, stype_in="raw_symbol",
                                                start=start, end=end)
             plan.append((d, s, syms, pc, start, end, path, usd))
             total += usd
@@ -122,13 +135,13 @@ def main() -> None:
         t0 = _time.time()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            client.timeseries.get_range(dataset=DATASET, schema=s, symbols=syms, stype_in="raw_symbol",
+            with_retry(client.timeseries.get_range, dataset=DATASET, schema=s, symbols=syms, stype_in="raw_symbol",
                                         start=start, end=end, path=part)
         part.rename(path)
         with LEDGER.open("a") as f:
             f.write(json.dumps({"dataset": DATASET, "schema": s, "tag": args.tag, "session": d.isoformat(),
                                 "n_symbols": len(syms), "prior_close": pc, "half_width": args.half_width,
-                                "dte_max": args.dte_max, "window_utc": [start.isoformat(), end.isoformat()],
+                                "dte_max": args.dte_max, "dte_min": args.dte_min, "window_utc": [start.isoformat(), end.isoformat()],
                                 "quoted_usd": usd, "file_bytes": path.stat().st_size,
                                 "warnings": [str(w.message)[:200] for w in caught][:3],
                                 "seconds": round(_time.time() - t0, 1), "study": "options_levels_2026-12-08",

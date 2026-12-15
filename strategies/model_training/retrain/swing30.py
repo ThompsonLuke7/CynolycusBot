@@ -16,6 +16,12 @@ a high-RAM runtime for this unit, like momentum.
 Survivorship: still today's list, not point-in-time; delisted names are absent, so results lean optimistic. A PIT
 universe would need 30m bars built from the 1m SIP store, while live trades on IEX bars (a feed-parity problem).
 Sealed: no row from 2026-10-01; labels and outcomes reaching it are blanked.
+@3 (retrain audit 2026-12-14, research/retrain_audit_2026-12-14): the matrix is rebuilt with the gap fix
+(gap_pct / gap_to_atr / overnight_ret were the previous BAR's change and blank on the 09:30 bar, so the label
+builder's dropna removed every 10:00 decision; now the session's open vs the previous regular close), the
+opening-gap fill rate (was always 0) and the 30m raw store caught up for the 238 names whose bars stopped
+on 2026-04-14 / June (tier 3 and v3-only names; live only refreshes tiers 1-2). sector_id and
+market_cap_bucket are dropped (always "Unknown"), plus feature hygiene and per-fold early stopping (xsec).
 """
 from __future__ import annotations
 
@@ -27,15 +33,17 @@ import numpy as np
 import pandas as pd
 
 from strategies.model_training.retrain import xsec
-from strategies.model_training.retrain.common import config_hash, leak_screen, write_json
+from strategies.model_training.retrain.common import (EARLY_STOPPING, HYGIENE_RULE, config_hash, feature_hygiene,
+                                                       hygiene_rows, leak_screen, write_json)
 from strategies.model_training.retrain.momentum_htf import CONTEXT_FEATURES
 
 UNIT = "swing_30m"
 HOLD_BARS = 26
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "swing-30m-retrain@2",
-    "source": "Data/research/swing_30m_wide_20261203",
+    "version": "swing-30m-retrain@3",
+    "context_block": "context-block@2",          # arm X columns; votes complete from 2021 (was 27% in 2021)
+    "source": "Data/research/swing_30m_wide_20261214",   # @3: gap fix + raw store caught up (docstring)
     "bundle_glob": "swing_*.parquet",
     "closes_file": "closes.parquet",
     "data_end": "2026-10-01",
@@ -48,7 +56,8 @@ CONFIG: dict[str, Any] = {
     },
     "model": {"objective": "binary:logistic", "tree_method": "hist", "learning_rate": 0.03, "max_depth": 6,
               "subsample": 0.75, "colsample_bytree": 0.7, "min_child_weight": 20, "gamma": 0.1, "reg_alpha": 0.1},
-    "n_trees": {"long": 500, "short": 500},
+    "early_stopping": dict(EARLY_STOPPING),
+    "hygiene": {**HYGIENE_RULE, "always_drop": ["sector_id", "market_cap_bucket"]},
     "seeds": {"long": 44, "short": 45},
     "folds": {"starts": ["2022-01-01", "2022-07-01", "2023-01-01", "2023-07-01", "2024-01-01", "2024-07-01",
                          "2025-01-01", "2025-07-01", "2026-01-01", "2026-07-01"], "end": "2026-10-01",
@@ -175,20 +184,22 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG, chunk: int = 15
     writing swing_<year>_<chunk>.parquet parts, so a ~16M-row matrix never sits in memory at once."""
     import pyarrow.parquet as pq
 
-    from signals.group_state.feature_block import OUT as CTX, join_market_block, join_stock_block
+    from signals.group_state.feature_block import BLOCK_VERSION, MARKET_FILE, STOCK_FILE, join_market_block, \
+        join_stock_block
     from strategies.multi_ticker_swing.config.pipeline_config import FEATURE_COLUMNS
 
     src = repo / cfg["source"]
     built = json.loads((src / "manifest.json").read_text())
     mpath = src / "training_matrix.parquet"
     tickers = sorted(set(pq.read_table(mpath, columns=["ticker"]).column("ticker").to_pylist()))
-    ctx = (join_stock_block, join_market_block, pd.read_parquet(CTX / "context_block_v1_stock.parquet"),
-           pd.read_parquet(CTX / "context_block_v1_market.parquet"))
+    if BLOCK_VERSION != cfg["context_block"]:
+        raise RuntimeError(f"context block is {BLOCK_VERSION}, the unit expects {cfg['context_block']}")
+    ctx = (join_stock_block, join_market_block, pd.read_parquet(STOCK_FILE), pd.read_parquet(MARKET_FILE))
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("*.parquet"):
         old.unlink()
     rows, ents, lo, hi, ylong, yshort, ctx_cov, n_checked, max_rho = 0, set(), None, None, [], [], [], 0, 0.0
-    feats, closes = None, []
+    feats, closes, samples = None, [], []
     for k in range(0, len(tickers), chunk):
         part_t = tickers[k:k + chunk]
         m = pd.read_parquet(mpath, filters=[("ticker", "in", part_t)])
@@ -198,6 +209,8 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG, chunk: int = 15
         elif feats_k != feats:
             raise RuntimeError(f"feature list differs in ticker chunk {k // chunk}")
         closes += cl
+        n_sample = -(-cfg["hygiene"]["sample_rows"] * len(part_t) // len(tickers))
+        samples.append(hygiene_rows(out[["timestamp", *feats]], before=cfg["selection_end"], n=n_sample, seed=k))
         for year, part in out.groupby(out["timestamp"].dt.year):
             part.to_parquet(out_dir / f"swing_{year}_{k // chunk:02d}.parquet", index=False, row_group_size=200_000)
         rows += len(out)
@@ -212,14 +225,16 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG, chunk: int = 15
         max_rho = max(max_rho, max((abs(x["rho_rest_of_day"]) for x in top), default=0.0))
         del m, out
     pd.concat(closes, ignore_index=True).to_parquet(out_dir / cfg["closes_file"], index=False)
+    hygiene = feature_hygiene(pd.concat(samples, ignore_index=True), feats, cfg["hygiene"])
     rate = lambda xs: float(sum(a for a, _ in xs) / max(sum(b for _, b in xs), 1))  # noqa: E731
-    meta = {"unit": UNIT, "features": feats, "arm_features": cfg["arms"], "config_hash": config_hash(cfg),
+    meta = {"unit": UNIT, "features": hygiene["kept"], "hygiene": hygiene, "arm_features": cfg["arms"],
+            "config_hash": config_hash(cfg),
             "rows": int(rows), "tickers": len(ents), "span": [str(lo), str(hi)], "matrix_built": built,
             "local_rest_of_session_screen": {"n_checked": n_checked, "max_abs_rho": max_rho},
             "label_rates": {"long": rate(ylong), "short": rate(yshort)},
             "context_coverage": rate(ctx_cov)}
     write_json(out_dir / "bundle_manifest.json", meta)
-    return {"rows": meta["rows"], "features": len(feats), "span": meta["span"]}
+    return {"rows": meta["rows"], "features": len(meta["features"]), "span": meta["span"]}
 
 
 def run(bundle_dir: Path, out_dir: Path, **kw) -> dict[str, Any]:

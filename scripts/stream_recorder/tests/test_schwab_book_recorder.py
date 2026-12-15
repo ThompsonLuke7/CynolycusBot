@@ -210,11 +210,12 @@ def test_option_refresh_holds_streamed_contracts_inside_the_wider_band(monkeypat
 
 
 def test_option_choice_returns_the_core_and_a_two_strike_wider_band():
-    from datetime import date
+    from datetime import date, timedelta
 
     import scripts.stream_recorder.schwab_book_recorder as rec
 
-    chain = _chain(100.4, ["2026-12-08"], list(range(90, 111)))
+    # an expiry after today: the chooser drops expired ones (a fixed 2026-12-08 broke this test from 12-09)
+    chain = _chain(100.4, [(date.today() + timedelta(days=3)).isoformat()], list(range(90, 111)))
 
     class Response:
         def raise_for_status(self):

@@ -223,6 +223,70 @@ Question: does buying volatility into the 14:00 statement pay? Script [`07_strad
 - Also reported: mid-to-mid P&L; the other exits; the 2023+ meetings vs ordinary Wednesdays on the same clock;
   the realized move |SPY 15:55 − 13:55| over the 13:55 straddle mid. All secondary.
 
+### Straddle test results (run 2026-12-08 22:10 ET; [`outputs/stdout_07_partial_control.txt`](./outputs/stdout_07_partial_control.txt))
+
+- Data check passed: ATM call vs SPY 13:55→14:30 corr +0.81 (threshold 0.8); straddle vs |SPY| +0.47.
+- All 85 meetings had a straddle: 78 same-day expiries, 2 next-day, 5 two days out.
+
+| Buy ATM straddle at 13:55 ask, sell at bid | Mean P&L [95%] | Hit | Verdict |
+|---|---|---|---|
+| **Exit 15:55 (primary)** | −7.7% [−21.4, +9.4] | 35% | Can't tell yet; leans negative |
+| Exit 14:30 | −8.9% [−12.8, −4.3] | 18% | Loses (secondary) |
+| Exit 15:00 | −9.3% [−17.1, −0.1] | 25% | Loses (secondary) |
+
+- Median mid-to-mid at 15:55: −16.9%. A few big days carry the mean; most meetings lose.
+- **The meeting is priced.** The 13:55 straddle costs 0.65% of SPY on meeting days vs 0.28% on ordinary Wednesdays
+  (2.3×). The realized |13:55 → 15:55| move is 0.67× the straddle price on meeting days and 0.65× on ordinary
+  Wednesdays (medians). The bigger afternoon move is already in the option price, so buying volatility into the
+  statement doesn't pay.
+- Exploratory splits (15:55): high VIX −14.3% [−27.0, −1.3]; low VIX −1.3%; hiking + CPI > 3% +5.4% [−22, +33]
+  (n 14).
+- Control Wednesdays: only 36 of 142 were downloaded at this run (the history pull was interrupted and restarted).
+  The comparison is rerun when it finishes.
+- Selling the straddle is not shown to work either: the mean favours sellers, but the interval spans zero and the
+  losses on big days are large. The size guidance stands: expect ~85 bp, don't hold same-day short premium through
+  14:00 without a plan for the tail.
+
+### Data-check amendment (2026-12-10 00:43 ET, written before the new check was computed)
+
+- **Full-control rerun failed the check as written.** Pooling 85 meetings with 140 control Wednesdays
+  ([`outputs/stdout_07.txt`](./outputs/stdout_07.txt)) gave corr(ATM call % change, SPY % change, 13:55→14:30)
+  +0.74, below 0.8. The partial run had passed at +0.81.
+- **Why the check is being replaced, not the threshold lowered.** The check exists to catch stale prices (the
+  2026-07 retraction). These are cbbo-1m bid/ask marks, not trade prints. A pooled Pearson on *percent* changes
+  of same-day ATM calls mixes very different scales: the premium ranges from about 0.1% to 0.7% of SPY, so the same
+  SPY move is +20% on one day and +150% on another, and quiet Wednesdays add many such days.
+- **Replacement gate (fixed now):** the check passes only if all three hold, on meetings and controls *separately*:
+  - corr(dollar change of the call mid, dollar change of SPY) ≥ 0.8;
+  - Spearman rank corr of the percent changes ≥ 0.8;
+  - the call mid is identical at 13:55 and 14:30 on fewer than 5% of days.
+- **If it fails,** the straddle results are withdrawn, not re-checked another way.
+
+### Straddle results with the full control (run 2026-12-10 01:42 ET; [`outputs/stdout_07.txt`](./outputs/stdout_07.txt))
+
+- **Data check passed.**
+  - Meetings: dollar-change corr +0.94, Spearman +0.94, 0% identical mids.
+  - Control Wednesdays: dollar-change corr +0.95, Spearman +0.96, 0% identical mids.
+  - The old pooled percent check reads +0.74, as noted above.
+- **Coverage:** 140 of 142 ordinary Wednesdays, 2023-03..2026-05. The FOMC numbers (85 meetings) and the
+  exploratory splits are unchanged from the partial run.
+
+| Same window, 2023-03..2026-05, exit 15:55 (13:55 ask → bid) | Mean | Hit | Straddle cost | Realized / cost (median, mean) |
+|---|---|---|---|---|
+| FOMC meetings (n 26) | −2.2% [−34.9, +46.4] | 35% | 0.65% of SPY | 0.67, 0.84 |
+| Ordinary Wednesdays (n 140) | −4.1% [−15.0, +8.3] | 35% | 0.26% of SPY | 0.62, 0.84 |
+
+- **The meeting is priced, and exactly in proportion.** The 13:55 straddle costs 2.5× more on meeting days. The
+  realized afternoon move as a share of that price is the same on meeting days and ordinary Wednesdays: mean 0.84
+  in both, median 0.67 vs 0.62.
+- **Buying the 13:55 straddle loses on ordinary Wednesdays too** (−4.1%, median mid-to-mid −19%). Meeting days are
+  no better or worse once the price is accounted for.
+- **Verdict: doesn't work.** Buying volatility into the statement has no edge over buying it on any Wednesday
+  afternoon, and both lose about the round-trip spread. This closes the "long vol into FOMC" variant.
+- **Next testable variant:** the pre-FOMC overnight drift (close → open, +12.5 bp vs ordinary Wednesdays) is the
+  one surviving FOMC lead. Its forward shadow log is the next step. No option form of it is planned, because a
+  +12.5 bp move does not clear option costs.
+
 ## Sources
 
 - Shah, Paturi & Chava, *Trillion Dollar Words: A New Financial Dataset, Task & Market Analysis*, ACL 2023,

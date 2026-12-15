@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import dataclasses
 import ctypes.util
 import gc
 import logging
@@ -1113,6 +1114,20 @@ def run_combined(
         )
 
         structure_config = load_intraday_structure_config(intraday_structure_config)
+        from UI.shared_stream import SHARED_STREAM_FEED
+
+        if (structure_config.opening_discovery.enabled
+                and structure_config.opening_discovery.stream_feed != SHARED_STREAM_FEED):
+            # Mixed feeds read every volume pace ~30x low (2026-11-25..12-09): refuse to run blind.
+            logger.error(
+                "intraday structure: opening_discovery.stream_feed=%r but the shared stream is %r; "
+                "opening discovery DISABLED until they match",
+                structure_config.opening_discovery.stream_feed, SHARED_STREAM_FEED,
+            )
+            structure_config = dataclasses.replace(
+                structure_config,
+                opening_discovery=dataclasses.replace(structure_config.opening_discovery, enabled=False),
+            )
         liquidity_symbols = LiquidityCandidateFeed(
             structure_config.liquidity_universe.universe_path,
             top_n=structure_config.liquidity_universe.top_n,
@@ -1630,13 +1645,17 @@ def run_combined(
     if catalyst_poll:
         from UI.intraday_poller import IntradayPollerSupervisor
 
+        # From 07:00: pre-market releases (earnings, upgrades) are scored before
+        # the open instead of being found at 09:30 already hours old.
         poller_supervisor = IntradayPollerSupervisor(
             interval=catalyst_poll_interval,
+            open_hm=(7, 0),
             stop_event=stop_evt,
         )
         poller_supervisor.start()
-        logger.info("Intraday catalyst poller scheduled 09:30–16:00 America/New_York (weekdays)")
-        print(f"  Catalyst poller:         RTH every {catalyst_poll_interval}s ET (live news ledger)")
+        logger.info("Intraday catalyst poller scheduled 07:00–16:00 America/New_York (weekdays): "
+                    "Alpaca news every 60s, Google/Fed every %ss", catalyst_poll_interval)
+        print(f"  Catalyst poller:         07:00-16:00 ET, Alpaca 60s + Google/Fed {catalyst_poll_interval}s (live news ledger)")
 
     # ------------------------------------------------------------------
     # 5b-ii. Between-bar risk pass for the 4H modules. Their signals are 4H

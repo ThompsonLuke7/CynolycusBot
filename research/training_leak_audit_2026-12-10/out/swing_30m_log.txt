@@ -1,0 +1,8 @@
+[   135s] swing_30m AAPL: 16 cuts; worst future 0 sd
+[   259s] swing_30m NVDA: 16 cuts; worst future 0 sd
+[  1182s] swing_30m XLE: 16 cuts; worst future 0 sd
+[  1451s] swing_30m SOFI: 16 cuts; worst future 0 sd
+[  2743s] swing_30m MARA: 16 cuts; worst future 0 sd
+[  4222s] swing_30m COST: 16 cuts; worst future 0 sd
+[  4223s] {"unit": "swing_30m", "features_checked": 152, "cuts": 96, "uses_future": {}, "start_over_0.01sd": {"daily_rsi_14": 0.2606477908479855, "daily_ema_dist_20": 0.04603088384518219, "daily_ema_dist_50": 0.4176462468436436, "daily_trend_state": 2.0025990738932653}}
+[  4223s] not checked (0): []

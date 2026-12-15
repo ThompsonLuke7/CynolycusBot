@@ -3135,3 +3135,91 @@ User: repo = architecture, data is clutter (public visibility fine, no history p
 
 {2026-12-08 17:48 ET} {agent: Claude} {SPY tree-frame cache (live_inference); retrain checklist}
 Checked the retrain first: SPY is in it (spy.py@3, kit unrun since 12-02/03) and keeps the same indicator recipe on a 1-minute grid, so the cache carries over; only the new-row scoring for today's two entry models is throwaway. Built IncrementalTreeFrame (10m over a 20-session tail; 30m/1h/4h/1d over the whole buffer only at their bar close; running sums/PVI/VHM continued from cached rows) + new-rows-only setup scoring; flag incremental_tree_frame (default on). Replay scripts/spy_tree_frame_parity.py 12-04/12-07: 0 feature mismatches, both models' probs identical at 20/20; tree step 3.6 s median (15-19 s hourly) vs 33 s; scoring 6.5->0.8 s; 89 tests pass. Found: 4h bins shift with DST by buffer start (checklist #37), VHM whole-series scale (#38). Next: restart the combined server after hours to load it; watch SLOW SUBPHASE lines.
+
+2026-12-08 22:10 ET Claude research/options_levels, research/level_noise, research/fomc_reaction, Databento
+User raised the cap. OPRA rebuild check passed (OI 100% = live; walls/magnets 92-98%); bought FOMC 2010-26 futures 1m ($1.91), FOMC straddle pull ($0.82); 815-day SPY ladder history ~25% in ($7.67), restarted 10 workers with 5xx retry. Noise filters (62 days): no rule/candle size separates real levels from shifted fakes (±2 pp, MDE 4); visit rule adopted.
+Straddle test: buy ATM 13:55 -> 15:55 -7.7% [-21,+9], 14:30 exit -8.9% [-13,-4]; FOMC straddle priced 2.3x normal, realized/price same -> long vol doesn't pay. Next: finish history, rerun Wednesday control, fixed visit/dwell test on 815 days; quote Through-Week expiries.
+
+{2026-12-09 01:29 ET} {agent: Claude} {daily review 12-07/08; 12-08 runners; intraday_structure opening discovery; news}
+Report research/daily_live_reports/2026-12-07_to_2026-12-08.md: equity −$33.4k (−10.0%, 332.2k→298.8k; IWM −1.93% at ~4x beta + calls −11k), realized −$5.6k, $0 BP all period (188 refusals; intraday structure skipped all 139 picked contracts). Server died 12-07 23:23 (silent), WSL 12-08 18:29 + 12-09 00:14; 00:40 relaunch is self-catching up readiness (stamp 01:23) + 12-08 nightly. Schwab expires 12-14 10:08.
+Runners: no module caught APP/AVAV/IBM; opening-discovery scanner dark since 11-25 (IEX stream vol / SIP ADV, pace 0.02-0.07; fix not applied, needs user go-ahead). Replay with SIP: IBM flagged 09:40; base rate (31 pre-seal sessions, research/in_play_scanner_2026-12-08) can't tell (+0.19%/trade vs control, MDE 0.45%), cap fills 09:33; acceleration trigger lead. Also news false ticker links (APP/ON/YOU). Next: user OKs the units fix + pre-registered long-only acceleration/catalyst test on 2025.
+
+{2026-12-09 01:35 ET} {agent: Claude} {SPY feature audit; spy.py@4 + kit; live 4h origin}
+Audit (research/spy_feature_audit_2026-12-08, all 1,562 grid feats, future-bar + data-start tests): ICS_26 = pandas-ta close.shift(-25) future close (leak screen missed it: raw-level rho -0.01, vs close +0.43); VHM_610 whole-series scale; 19 slow daily feats wrong from a 128-session buffer; rest <=0.0055 sd. spy.py@4 excludes all (1,446 feats); kit SPY bundle re-exported (+spy.py, manifest; @3 in _archive), bundle leak screen clean; full smoke skipped (WSL 1 GB free during nightly).
+Live models were trained on midnight-EST 4h bins; December buffers cut them an hour off (291-335 feats, short prob up to 0.066): pinned via TREE_HTF_ORIGIN (grid HTF_ORIGIN, grid unchanged); parity replay exact, 47 tests pass. Next: restart server after hours; upload SPY bundle+spy.py; run smoke when memory is free.
+
+{2026-12-11 00:47 ET} {agent: Claude} {retrain leak audit: swing_30m, momentum/HTF, Meta, ctx block; meta@3 + kit}
+research/training_leak_audit_2026-12-10: no feature look-ahead in swing_30m (152x96 cuts), momentum/HTF (85x96), Meta regime panel or ctx block; every label stays inside its fold embargo. LEAK: Meta days_to_earnings used the realized report date (unannounced part IC -0.02, t -8..-14), and NaN day counts marked later-delisted names (72% vs 11%).
+Fixed: meta.py@3 drops both day counts (flags kept), bundle re-exported (0 other cells changed, @2 archived), kit code+manifest updated, checklist #41/#42. Open (user's call): era markers (Meta regime NaN to mid-2021, macro to 2022, momentum ctx 2017-18) + ctx loader 60-bar filter; upload kit Meta+SPY.
+
+{2026-12-11 00:49 ET} {agent: Claude} {level scope / options levels / FOMC straddle / data spend}
+research/level_scope_2026-12-09 (prereg frozen, single run 12-10): 764 SPY sessions, TA/OPT D012/confluence/dwell all Doesn't work vs shifted fakes (MDE 1.6 pp); next-5-days/through-Friday no better than 0-2 DTE, D01 enough, same-day D0 +1.9 pp (consistent, below +3 pp floor). OI now = pre-09:35 messages (half-day post-close zeros broke the venue check; values unchanged); fetch retry covers dropped streams.
+FOMC straddle full control (140 Wednesdays): priced in proportion, closed. Databento spend $113.49/$125; next = user picks D0 2016-22 replication (~$8) vs ~10 ES holdout sessions; re-probe Schwab futures book after approval.
+
+{2026-12-11 00:50 ET} {agent: Claude} {intraday structure / news / live ops / Schwab / dealer exec}
+Fixed 12-10 (issues 1-10 of the 12-07/08 review): opening-discovery IEX-ADV pace + window budgets to 15:00 + flush-reclaim (12-10: 96 promoted, PASS); Alpaca news poller 60 s (564 rows 12-10) + ticker rules C/D/E; Schwab clients reload on a new login (dealer resumes, warns before expiry; expiry 12-14 10:08 ET); Dealer Ranker horizon = 25 trading sessions (7 exits 12-10); HUP trap + single-instance crash logger. 4H modules still age per run (1.35-1.69 of 2/session): user's call.
+Server died 12-10 17:29 to a Windows Update reboot (KB5143579) mid-nightly; restarted 12-11 00:47, startup catch-ups (readiness, nightly) running. Prereg research/in_play_prereg_2026-12-10 sha256 b3a80f9d695d79529127905f65a6e4b99ca01e75d66f931649a531ae4428ad04 (frozen pre-D1 dcf71084a6da5b87df0223ecd1cdca64c88a4211bf2e319d8c087a4df00d18dc); 2025 replay running. Account 2.07x gross, cap off: user's call.
+
+{2026-12-11 01:19 ET} {agent: Codex} {Amethyst Daily levels and expiration ranges}
+Daily adds 20/60-session highs and lows, confirmed swing support/resistance, and up to 3 additional gross-GEX strikes on each side. Custom calendar DTE bounds filter both the chain request and aggregation, with 31–89 prefilled.
+Updated both dashboard modules and Amethyst tests. 385 passed, 1 opt-in replay skipped. Request-handler and JavaScript smoke checks passed with NVDA daily bars and a fake chain. Available on the next Amethyst server start.
+
+{2026-12-11 01:26 ET} {agent: Claude} {intraday structure research}
+research/in_play_prereg_2026-12-10 single run (2025, 250 sessions, 21,280 emissions): P1 acceleration longs Doesn't work (−0.12%/trade net vs same-moment universe, upper95 +0.004%, 1/4 quarters); P2 flush-reclaim Can't tell (+0.07%, upper95 +0.23%, ~2,055 more sessions). Gap leaders lose both sides (longs −0.21% t −4.1).
+Scanner flag is not an edge by itself; no live change. Next: P3 news forward test (≥100 trades each arm), engine selection value (scanner vs regular candidates), exit-shape variant pre-registered on 2024.
+
+{2026-12-14 02:04 ET} {agent: Codex} {Amethyst Daily level guide}
+Added a Daily chart Level guide for swing support/resistance, 20D/60D ranges, and gross GEX ranks and arrows. Added Net GEX and Total GEX header tooltips in the Strike Matrix.
+34 focused tests passed and the JavaScript smoke check verified Daily-only visibility and header tooltips using local NVDA candles and a simulated chain. Available on the next Amethyst server start.
+
+{2026-12-14 02:22 ET} {agent: Claude} {level scope follow-up: explanation, context splits, Colab unit spy_levels}
+Explained the null: ~62% "bounce" = random-walk odds from the entry (64%), real & fake alike; day type drives it (real/fake corr +0.55); fade-all −$0.017/sh real. Dates: 2024-02-08 real 93% vs fake 93%, 12-08 real 42% vs fake 73% (charts in research/level_scope_2026-12-09/outputs/plots). 48 contexts: 0 pass 2023-24; only the known options-level +1.9 pp.
+New retrain unit spy_levels (levels.py, R/F/twin, prereg 08 frozen 02:13 ET; 5 tests, 38 pass; kit bundle 8 MB, smoke = code check only). User: hold the remaining ~$11.50 credit. Next: user runs Colab (ENABLED=['spy_levels']) and imports the tar.
+
+{2026-12-14 03:40 ET} {agent: Claude} {retrain history backfill: regime panel, macro calendar, context block, kit}
+research/history_backfill_2026-12-14 (user: 2015 floor; Alpaca has nothing before 2016-01-04): training regime panel (signals/market_regime/training_panel.py, SIP split-only + Yahoo 2015 warm-up, votes from 2016-03; price feats match live r>=0.998), calendar FOMC 2015-2027, context-block@2 from 2017 (young names as-of 60th bar). XLF 2016-09-19 XLRE distribution unadjusted by Alpaca (fixed in panel).
+Re-exported: momentum-htf-1h@2 (non-ctx cols identical), meta@4 (rows identical), SPY + swing arm X; no regime/macro/ctx era gap left; 225 tests pass. Open (user): live panel volume z's IEX/SIP mix (#44), SPY 2020 warm-up (#45, start 2020-12-18?); upload the 4 kit bundles + code + manifest + notebook.
+
+{2026-12-14 07:49 ET} {agent: Claude} {weekly refresh verified; readiness; audits}
+Weekly 01:43-07:12 status=success (11/11 exit 0; bars 3,104/0 err; fixed groups 11-19; label gate ok v4 0.725, regression 58/60, 146 themes), forced readiness 07:12-07:46 exit 0; live_readiness ok; shadow due [] (next 12-24); 1d/px freshness PASS; integrity 0 FAIL; parity FAILs = last week's set, fewer feats.
+New: econ calendar NFP first-Friday rule lands on holidays (2021-01-01, 2027-01-01; real ~1 wk later) -> days_to_macro_event wrong late Dec (unfixed); HTF credit z -2.9 out of range = real HYG/IEI drop; treasury "frozen" = real unchanged yields, feed current. Schwab token expires TODAY 10:08 ET: reauth before the open.
+
+{2026-12-14 10:41 ET} {agent: Codex} {Amethyst level visibility and evidence}
+Added a Levels menu with category and per-line checkboxes, Show all / Hide all, and a chart summary driven by visible levels. Replaced the magnet direction copy with its distance from price. 35 focused tests and the simulated NVDA UI smoke passed.
+Reviewed the 764-session SPY study: real 62.0% vs shifted 62.1%, primary hold MDEs 1.6–2.2 pp. Keep the registered real-vs-fake context test and evaluate any sparse Daily variant on unseen sessions. UI changes load on the next Amethyst start.
+
+{2026-12-14 17:00 ET} {agent: Claude} {retrain kit SPY, volume feeds}
+User approved SPY warm-up trim: spy-daytrader-retrain@5 rows from 2020-12-18 (`data_start`), bundle re-exported (550,120 rows, every feature warm; folds unchanged); 39 retrain tests pass. Volume: live daily cache is SIP since 2026Q2 (free); only the leftover IEX year in the 252-day window is off.
+Schwab daily volume = SIP; Schwab 1-min = 69-92% of SIP vs IEX 2-7% (schwab_volume_probe.py). Paid real-time SIP $99/mo, not justified until a module earns. Next: user's call on the free live panel volume rebuild; upload kit.
+
+{2026-12-14 17:04 ET} {agent: Claude} {economic calendar, macro features, retrain kit Meta @5}
+NFP/CPI date rules (first Friday / weekday near the 12th) were wrong in 27/114 of 144 months 2015-2026 (incl. NFP on 2021-01-01, 2027-01-01); now hard-coded BLS release dates 2015-2027, 310/310 matched to FRED; parquet rebuilt (backup in research/econ_calendar_fix_2026-12-14/raw). 62% of sessions' macro feats change; live picks it up at tonight's readiness (no restart).
+Meta kit re-exported as meta-ranker-retrain@5 (only the 8 macro cols changed; @4 archived); alignment audit now FAILs per event kind when a schedule runs out (extend for 2028 by fall 2027). 121 tests pass. Next: upload kit (Meta @5) before the Colab retrain.
+
+{2026-12-14 17:04 ET} {agent: Codex} {Alpaca paper-account performance audit}
+Reviewed Dec 9–14 in research/daily_live_reports/2026-12-09_to_2026-12-14.md. Equity −15.47%, max closing drawdown 16.01%; options drove 76.6% of the loss. Matched 358 Alpaca fills and all 123 sell orders to local records.
+Confirmed zero closing buying power and thin maintenance cushion on Dec 14. Next: review Dec 18 exposure, replay portfolio entry limits, and test an earlier intraday exit deadline.
+
+{2026-12-14 17:09 ET} {agent: Claude} {pre-retrain audit: hypotheses, feature quality, data sources, ML choices}
+research/retrain_audit_2026-12-14: data is clean (no blank-era columns, flat label rates) but 30m gap_pct/overnight_ret are bar-to-bar (blank at 09:30 -> dropna removes every 10:00 decision), gap_fill_rate always 0, sector_id constant; SPY 254/1,446 columns constant/near-constant/duplicate; no early stopping (inherited tree counts). No model reads news (archive 99% 2026); 5 war days: direction mixed, vol 1.2-2x, SPY up 5 sessions later each time.
+Nothing changed in the kit. Next: user picks fixes (30m gap rebuild, hygiene drop, per-fold early stopping); after the run compare Meta vs momentum's own OOF on 16:00 rows.
+
+{2026-12-14 23:01 ET} {agent: Claude} {live data feeds, Schwab stream}
+Schwab level-one stream = SIP: running volume cut into minutes 98.9-101.5% of SIP per day, minute corr 0.993-1.000, closes ~1 bp (8 names, 12-08..11); REST candles 69-92%. Caps measured (recorder paused ~4 min 22:54-22:59): LEVELONE_EQUITIES 3,000, OPTIONS 3,000, CHART_EQUITY 300; 2,968 stock slots free vs 2,903 eligible.
+Found: Momentum/HTF/Meta labels fill at bar close but live decides 20-25 min late (checklist #46). research/live_feed_sip_vs_schwab_2026-12-14. Next: user go-ahead on shadow minute builder, risk pass on NBBO, SIP retrain for SPY/swing.
+
+{2026-12-15 00:58 ET} {agent: Claude} {stream recorder, nightly pipeline, SPY/swing SIP data, storage}
+Collector live 12-14 23:33: recorder builds SIP-equivalent 1m bars for 2,888 universe names (schwab_equity_bars_1m, bars not raw, ~20 MB/day) + NBBO snapshot; nightly 9d sip_check vs Alpaca SIP + gap fill (smoke OK: vol 0.995, 0.2 bp); option-chain refresh no longer stalls the stream; 51 tests pass.
+SPY SIP grid @2 built (warm 2016-05-27; feats corr 0.993 vs IEX, PVOL 54x; labels agree 98.7%); swing SIP 30m fetch running (done ~12-15 evening). Next: spy@7 + re-export after audit session frees spy.py; swing rebuild + swing30@4; storage deletions/compaction need user OK (README Storage).
+
+{2026-12-15 01:41 ET} {agent: Claude} {retrain kit: audit fixes applied, 30m rebuild, advisory review}
+User-approved: 30m gap = session open vs prior regular close (10:00 decisions back; 1.47M rows), gap-fill rate fixed, 238 stale 30m raw names caught up (repair, backup kept), matrix rebuilt (swing_30m_wide_20261214); export-time feature hygiene (SPY 1446->1188, 30m 152->137, mom 91->90, Meta own 35->28) + per-fold early stopping (logloss kept: AUC stop no better on 8 selection folds). Kit spy@6/30m@3/mom@2/meta@6, 17.4 GB; 203 tests pass.
+research/retrain_audit_2026-12-14/ADVICE.md: IC hurdles (SPY ~0.047, others ~0.006-0.008), momentum lacks 12-1 returns, proposed ship rule (user decision). SIP session does spy@7/30m@4 next; then upload the kit.
+
+{2026-12-15 01:49 ET} {agent: Claude} {SPY retrain kit, context block}
+spy-daytrader-retrain@7 in the kit: SIP grid @2, rows 2017-01-03..2026-09-30 (929,449; @6 had 550,120), 1,196 feats, hash 5a36d2c5; data_start = context-block@2 start (grid warm 2016-05-27); 47 retrain tests pass; kit 18.2 GB.
+Found: block sector columns blank 2020-04..09 (confident-member share halved after the crash) -> checklist #51 Open (arm X era marker; fix = @3, user's call). Next: swing SIP rebuild + swing30@4 + kit when the 30m fetch ends (12-15 evening).
+
+{2026-12-15 11:43 ET} {agent: Codex} {Swing capture, subgroup context and watchlist audit}
+Ran trace.py and validation.py in research/swing_capture_2026-12-15. HTF caught MU (+$5,005 paper), 30m caught late AMD and opened a one-day AAPL call. Nov 25 liquid watchlist improved early capture but gave much back. Three 2017–25 alerts inconclusive on returns (MDE 0.38–0.61 pp).
+39 focused tests passed, four existing partial-trim assertions failed. No trading changes. Next compare liquid vs full ranks, rotation risk and exit duration through walk-forward and shadow tests, checking partial-fill reconciliation.

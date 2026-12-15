@@ -121,23 +121,13 @@ TRAIN_BARS = {
     VOL_PROXY: REPO_ROOT / "Data/research/regime_40y/bars_5m/VIXY.parquet",
 }
 
-# Scheduled FOMC statement days (14:00 ET).  2016-2021 copied from the E5 research
-# script (federalreserve.gov historical pages); 2022+ from the shared economic
-# calendar.  Unscheduled actions are not 14:00 events and are excluded.
-_FOMC_2016_2021 = (
-    "2016-01-27", "2016-03-16", "2016-04-27", "2016-06-15", "2016-07-27", "2016-09-21", "2016-11-02", "2016-12-14",
-    "2017-02-01", "2017-03-15", "2017-05-03", "2017-06-14", "2017-07-26", "2017-09-20", "2017-11-01", "2017-12-13",
-    "2018-01-31", "2018-03-21", "2018-05-02", "2018-06-13", "2018-08-01", "2018-09-26", "2018-11-08", "2018-12-19",
-    "2019-01-30", "2019-03-20", "2019-05-01", "2019-06-19", "2019-07-31", "2019-09-18", "2019-10-30", "2019-12-11",
-    "2020-01-29", "2020-04-29", "2020-06-10", "2020-07-29", "2020-09-16", "2020-11-05", "2020-12-16",
-    "2021-01-27", "2021-03-17", "2021-04-28", "2021-06-16", "2021-07-28", "2021-09-22", "2021-11-03", "2021-12-15",
-)
-
 
 def fomc_statement_days() -> frozenset[pd.Timestamp]:
+    """Scheduled FOMC statement days (14:00 ET), 2015 on, from the shared economic calendar (which now
+    holds the 2016-2021 dates this module used to keep; unscheduled actions are excluded there)."""
     from signals.events.economic_calendar import _FOMC_DATES
 
-    return frozenset(pd.Timestamp(d) for d in (*_FOMC_2016_2021, *_FOMC_DATES))
+    return frozenset(pd.Timestamp(d) for d in _FOMC_DATES)
 
 
 def range_bucket(ratio: float | None) -> str:

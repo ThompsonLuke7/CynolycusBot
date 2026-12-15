@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
-from UI.amethyst_dashboard import AmethystDashboardApp, _PAGE, _json_safe
+from UI import dealer_positioning_dashboard as dealer_dashboard
+from UI.amethyst_dashboard import AmethystDashboardApp, _PAGE, _daily_price_levels, _json_safe
 from UI.dealer_positioning_dashboard import _select_expirations_for_scope
 
 pytestmark = pytest.mark.safe
@@ -258,10 +260,96 @@ def test_through_month_accepts_a_holiday_shifted_monthly():
     assert selected == ("2027-06-11", "2027-06-17")
 
 
+def test_custom_dte_queries_and_aggregates_only_the_selected_expirations(tmp_path, monkeypatch):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 11, 15, tzinfo=timezone.utc).astimezone(tz)
+
+    requested = []
+
+    class ChainClient:
+        def __init__(self, config):
+            pass
+
+        def get_option_chain(self, symbol, ref_date, *, from_date, to_date):
+            requested.append((from_date, to_date))
+            return {"underlyingPrice": 100.0, "options": [
+                {"expirationDate": expiry, "putCall": "CALL", "strikePrice": strike, "openInterest": 100, "gamma": 0.05}
+                for expiry, strike in [("2027-01-10", 101), ("2027-01-11", 102), ("2027-02-19", 103),
+                                       ("2027-03-10", 104), ("2027-03-11", 105)]
+            ]}
+
+    monkeypatch.setattr(dealer_dashboard, "datetime", FixedClock)
+    monkeypatch.setattr("strategies.dealer_positioning.schwab_adapter.SchwabDealerDataClient", ChainClient)
+    dealer = dealer_dashboard.DealerDashboardApp()
+    app = AmethystDashboardApp(bars_root=tmp_path, grid_loader=lambda symbol, scope, window: dealer.chain_grid(
+        symbol=symbol, expiration_scope=scope, strike_window_pct=window,
+    ))
+    app._tape = SimpleNamespace(query=lambda **kwargs: kwargs)
+
+    view = app.view(symbol="SPY", expiration_scope="custom:031:089")
+    assert view["expiration_scope"] == "custom:31:89"
+    assert view["grid"]["expirations"] == ["2027-01-11", "2027-02-19", "2027-03-10"]
+    assert [row["strike"] for row in view["rows"]] == [102, 103, 104]
+    assert app.flow({"symbol": "SPY", "scope": "custom:31:89"})["expiry"] == date(2027, 1, 11)
+    empty = app.view(symbol="SPY", expiration_scope="custom:91:120")
+    assert empty["rows"] == []
+    assert empty["error"] == "No listed expirations in 91–120 calendar DTE"
+    app.view(symbol="SPY", expiration_scope="custom:31:89")
+    assert requested == [(date(2027, 1, 11), date(2027, 3, 10)), (date(2027, 3, 12), date(2027, 4, 10))]
+
+
+@pytest.mark.parametrize("scope", ["custom", "custom:89:31", "custom:-1:89", "custom:31.5:89"])
+def test_custom_dte_rejects_invalid_bounds(tmp_path, scope):
+    app = AmethystDashboardApp(bars_root=tmp_path, grid_loader=lambda *_: pytest.fail("unexpected chain request"))
+    with pytest.raises(ValueError, match="calendar DTE"):
+        app.view(symbol="SPY", expiration_scope=scope)
+
+
+def test_daily_price_levels_use_completed_sessions_and_confirm_swings():
+    bars = [{"timestamp": stamp.isoformat(), "high": 101, "low": 99, "close": 100}
+            for stamp in pd.bdate_range(end="2026-11-27", periods=61, tz="UTC")]
+    bars[1]["high"], bars[2]["low"] = 130, 70
+    bars[-15]["high"], bars[-14]["low"] = 110, 90
+    bars[-10]["high"], bars[-9]["low"] = 104, 96
+    bars[-3]["high"], bars[-1]["high"] = 107, 200
+
+    def levels(hour):
+        # November 27 is a half-day with a 13:00 ET close.
+        return {level["label"]: level["price"] for level in _daily_price_levels(
+            bars, 100, now=datetime(2026, 11, 27, hour, tzinfo=timezone.utc),
+        )}
+
+    assert levels(17) == {"20D High": 110, "20D Low": 90, "60D High": 130, "60D Low": 70,
+                          "Support 1": 96, "Resistance 1": 104}
+    assert levels(18)["20D High"] == 200
+
+
 def test_page_refreshes_the_chain_and_offers_a_volume_view():
     assert "setInterval(refreshChain,CHAIN_REFRESH_MS)" in _PAGE
     assert "data-mode=volume" in _PAGE
     assert "Levels as of " in _PAGE
+
+
+def test_page_exposes_daily_level_guide_and_gex_column_help():
+    assert "id=levelGuide name=chart-tools hidden" in _PAGE
+    assert "<summary class=mini>Level guide</summary>" in _PAGE
+    assert "<dt>Support and Resistance</dt>" in _PAGE
+    assert "<dt>Gross GEX ↑ / ↓</dt>" in _PAGE
+    assert "guide.hidden=TF!=='1d'" in _PAGE
+    assert "MATRIX_HEADER_HELP[key]" in _PAGE
+
+
+def test_levels_menu_exposes_categories_and_individual_level_selection():
+    assert "id=levelMenu name=chart-tools" in _PAGE
+    for kind in ("floor", "ceiling", "magnet", "flip", "vega", "volume", "dailyGex", "dailyRange",
+                 "support", "resistance", "session", "round"):
+        assert f"data-level-kind={kind}" in _PAGE
+    assert "<summary>Individual levels</summary>" in _PAGE
+    assert "id=showLevels" in _PAGE and "id=hideLevels" in _PAGE
+    assert "groupLevels(levels)" in _PAGE
+    assert "Potential upswing toward" not in _PAGE
 
 
 def test_amethyst_shows_repriced_zero_gamma_as_the_flip(tmp_path):
@@ -279,19 +367,24 @@ def test_amethyst_shows_repriced_zero_gamma_as_the_flip(tmp_path):
 
 
 def test_amethyst_ranks_magnets_by_strength_and_marks_busiest_strikes(tmp_path):
-    def row(strike, net_gex, volume, tags=()):
+    def row(strike, net_gex, volume, tags=(), *, gross_gex=None):
         return {"strike": strike, "net_gex": net_gex, "call_volume": volume, "put_volume": 0.0,
-                "call_oi": 100.0, "put_oi": 0.0, "tags": list(tags)}
+                "call_oi": 100.0, "put_oi": 0.0, "tags": list(tags),
+                "total_abs_gex": abs(net_gex) if gross_gex is None else gross_gex}
 
     def grid(symbol, scope, window_pct):
         return {
-            "levels": {"spot": 100.4, "next_magnet_above": 102.0},
+            "levels": {"spot": 100.4, "next_magnet_above": 102.0, "call_wall": 125.0},
             "rows": [
                 row(80.0, -900.0, 9000.0),  # bigger than anything, but outside the 3% band
                 row(99.0, -40.0, 500.0),
                 row(101.0, -10.0, 800.0),
                 row(102.0, -9.0, 100.0, ["magnet above"]),  # under 25% of the largest
                 row(103.0, 20.0, 300.0),
+                row(115.0, 0.0, 0.0, gross_gex=700.0),
+                row(120.0, -30.0, 0.0),
+                row(125.0, 1500.0, 0.0),
+                row(130.0, 2.0, 0.0),
                 *[row(strike, 0.0, 0.0) for strike in (97.5, 98.0, 98.5, 99.5, 100.0, 100.5)],
             ],
             "volume_gex_by_strike": {101.0: 5.0},
@@ -303,6 +396,8 @@ def test_amethyst_ranks_magnets_by_strength_and_marks_busiest_strikes(tmp_path):
     assert [(m["strike"], m["strength"]) for m in levels["magnets"]] == [(99.0, 1.0), (103.0, 0.5), (101.0, 0.25)]
     assert [h["strike"] for h in levels["volume_hotspots"]] == [101.0, 99.0, 103.0]
     assert levels["next_magnet_above"] == 101.0 and levels["next_magnet_below"] == 99.0
+    assert levels["daily_gex_above"] == [115.0, 120.0, 102.0]
+    assert levels["daily_gex_below"] == [80.0]
     by_strike = {r["strike"]: r for r in payload["rows"]}
     assert by_strike[102.0]["tags"] == []
     assert by_strike[101.0]["tags"] == ["magnet 25%", "volume #1"]
@@ -355,7 +450,7 @@ def test_extended_context_builds_premarket_and_prior_day_levels(tmp_path):
     assert early["levels"]["opening_range_complete"] is False  # 09:40: the range is still forming
     assert early["levels"]["premarket_complete"] is False  # 09:30 is not yet 16 minutes old
     assert [b["session"] for b in late["bars"]] == ["post", "pre", "pre"]
-    assert "function markConfluence" in _PAGE and "data-indicator=roundNumbers>" in _PAGE
+    assert "function markConfluence" in _PAGE and "data-level-kind=round>" in _PAGE
     assert "etSeconds(Date.parse(t))" in _PAGE  # intraday axis in New York wall-clock time
     assert "intraday.extended_bars=prior.extended_bars" in _PAGE  # quote-only refreshes keep the candles
     assert "data-indicator=dayLines checked" in _PAGE and "syncDayLines(bars)" in _PAGE and "onRegular(" in _PAGE

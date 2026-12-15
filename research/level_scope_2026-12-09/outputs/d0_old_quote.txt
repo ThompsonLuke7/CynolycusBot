@@ -1,0 +1,50 @@
+Traceback (most recent call last):
+  File "/home/luket/repos/CynolycusBot/research/options_levels_2026-12-08/01_fetch_ladder.py", line 154, in <module>
+    main()
+  File "/home/luket/repos/CynolycusBot/research/options_levels_2026-12-08/01_fetch_ladder.py", line 121, in main
+    usd = with_retry(client.metadata.get_cost, dataset=DATASET, schema=s, symbols=syms, stype_in="raw_symbol",
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/luket/repos/CynolycusBot/research/options_levels_2026-12-08/01_fetch_ladder.py", line 50, in with_retry
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/luket/repos/CynolycusBot/.venv/lib/python3.12/site-packages/databento/historical/api/metadata.py", line 480, in get_cost
+    response: Response = self._post(
+                         ^^^^^^^^^^^
+  File "/home/luket/repos/CynolycusBot/.venv/lib/python3.12/site-packages/databento/common/http.py", line 113, in _post
+    check_http_error(response)
+  File "/home/luket/repos/CynolycusBot/.venv/lib/python3.12/site-packages/databento/common/http.py", line 249, in check_http_error
+    raise BentoClientError(
+databento.common.error.BentoClientError: 422 symbology_invalid_request
+None of the symbols could be resolved
+documentation: https://databento.com/docs/api-reference-historical/basics/symbology
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+  File "/home/luket/repos/CynolycusBot/research/options_levels_2026-12-08/01_fetch_ladder.py", line 86, in windows
+    return (datetime.combine(day, q_start, ET).astimezone(timezone.utc),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: combine() argument 2 must be datetime.time, not str
+2016-02-03 Wed no D0 listing {'definition': None, 'statistics': None, 'cbbo-1m': None}
+2016-10-21 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0096}
+2016-11-14 Mon no D0 listing {'definition': None, 'statistics': None, 'cbbo-1m': None}
+2017-06-21 Wed D0 listed {'definition': 0.0002, 'statistics': 0.0001, 'cbbo-1m': 0.0066}
+2017-07-03 Mon no D0 listing {'definition': None, 'statistics': None, 'cbbo-1m': None}
+2017-10-16 Mon no D0 listing {'definition': None, 'statistics': None, 'cbbo-1m': None}
+2018-01-10 Wed D0 listed {'definition': 0.0001, 'statistics': 0.0, 'cbbo-1m': 0.0037}
+2018-04-13 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0089}
+2019-05-17 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0088}
+2019-06-03 Mon D0 listed {'definition': 0.0002, 'statistics': 0.0001, 'cbbo-1m': 0.0075}
+2019-11-27 Wed D0 listed {'definition': 0.0002, 'statistics': 0.0001, 'cbbo-1m': 0.0061}
+2020-02-21 Fri D0 listed {'definition': 0.0002, 'statistics': 0.0001, 'cbbo-1m': 0.0086}
+2020-04-01 Wed D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2020-08-17 Mon D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0092}
+2020-12-16 Wed D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0092}
+2021-04-16 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0092}
+2021-04-28 Wed D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0092}
+2021-09-22 Wed D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-03-07 Mon D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-06-06 Mon D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-06-22 Wed D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-07-22 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-08-29 Mon D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+2022-12-02 Fri D0 listed {'definition': 0.0003, 'statistics': 0.0001, 'cbbo-1m': 0.0105}
+listed 20/24; mean $0.0094/day, median $0.0095

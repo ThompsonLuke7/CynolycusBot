@@ -62,6 +62,22 @@ def _backup_existing_token() -> Path | None:
 # common (non-force_manual) path removes the race entirely.
 _client_lock = threading.Lock()
 _cached_client = None
+#: creation_timestamp of the refresh token the cached client was loaded from. A
+#: different value on disk means a re-auth happened elsewhere and the cached
+#: client's refresh token is dead (2026-12-10: the 12-14 10:08 ET expiry falls
+#: mid-session, and the in-server dealer runner could only recover by restart).
+_cached_generation: float | None = None
+
+
+def _token_generation() -> float | None:
+    """Current refresh-token generation on disk; ``None`` when unknown (also when this
+    module runs as a script without the repo root on ``sys.path``)."""
+    try:
+        from core.schwab_token_status import token_generation
+
+        return token_generation(TOKEN_PATH)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def reset_cached_client() -> None:
@@ -70,9 +86,10 @@ def reset_cached_client() -> None:
     A long-running process (the stream recorder) otherwise keeps the client it loaded at startup. After the weekly
     re-auth in another process its refresh token is dead, and every reconnect failed with invalid_grant until a
     manual restart (2026-12-07: re-auth at 10:08 ET, recorder dark from 10:37 ET)."""
-    global _cached_client
+    global _cached_client, _cached_generation
     with _client_lock:
         _cached_client = None
+        _cached_generation = None
 
 
 def _reauth_command() -> str:
@@ -96,11 +113,15 @@ def _create_or_load_client(force_manual: bool = False):
     - Create a new token via a manual browser flow (first run), or
     - Load & refresh an existing token from disk (later runs).
     """
-    global _cached_client
+    global _cached_client, _cached_generation
     if not force_manual:
         with _client_lock:
             if _cached_client is not None:
-                return _cached_client
+                generation = _token_generation()
+                if generation is None or generation == _cached_generation:
+                    return _cached_client
+                # A new login since this client was loaded: reload from disk below.
+                _cached_client = None
             if not TOKEN_PATH.exists():
                 # Never fall through to the interactive flow on this path. Its
                 # callers are unattended (combined_server threads, nightly jobs,
@@ -115,6 +136,7 @@ def _create_or_load_client(force_manual: bool = False):
                     f"cannot run in an unattended process. Re-auth with: {_reauth_command()}"
                 )
             api_key, app_secret = _app_credentials()
+            _cached_generation = _token_generation()
             _cached_client = client_from_token_file(
                 token_path=str(TOKEN_PATH),
                 api_key=api_key,
@@ -151,6 +173,7 @@ def _create_or_load_client(force_manual: bool = False):
     client = client_from_token_file(token_path=str(TOKEN_PATH), api_key=api_key, app_secret=app_secret)
     with _client_lock:
         _cached_client = client
+        _cached_generation = _token_generation()
     return client
 
 

@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from core.schwab_token_status import token_generation
+
 logger = logging.getLogger(__name__)
 
 # A chain snapshot is reused inside a single decision pass but must not go stale
@@ -48,6 +50,13 @@ _cache_lock = threading.Lock()
 _client_lock = threading.Lock()
 _client: Any = None
 _client_failed = False
+#: Refresh-token generation the client (or the remembered failure) belongs to, and
+#: when it was last compared with the file. A re-auth elsewhere changes it, and the
+#: dead client / remembered failure is dropped instead of lasting until restart.
+_client_generation: float | None = None
+_generation_checked_at = 0.0
+GENERATION_RECHECK_SECONDS = 60.0
+
 
 
 def _as_float(value: Any) -> float | None:
@@ -74,11 +83,20 @@ def _normalize_type(option_type: Any) -> str:
 
 def _get_raw_client() -> Any:
     """Lazily build the Schwab client once. A failure is remembered so a broken
-    or unauthorized token does not re-prompt or re-raise on every contract."""
-    global _client, _client_failed
+    or unauthorized token does not re-prompt or re-raise on every contract --
+    until a re-auth mints a new token (checked once a minute), which drops both."""
+    global _client, _client_failed, _client_generation, _generation_checked_at
     with _client_lock:
+        now = time.monotonic()
+        if (_client is not None or _client_failed) and now - _generation_checked_at >= GENERATION_RECHECK_SECONDS:
+            _generation_checked_at = now
+            generation = token_generation()
+            if generation is not None and generation != _client_generation:
+                _client, _client_failed = None, False
         if _client is not None or _client_failed:
             return _client
+        _client_generation = token_generation()
+        _generation_checked_at = now
         try:
             from core.API.Schwab_API.schwab_client import SchwabClient
 
@@ -203,9 +221,11 @@ def contract_liquidity(
 
 def reset_cache() -> None:
     """Drop cached chains (tests, and long-lived processes crossing sessions)."""
-    global _client, _client_failed
+    global _client, _client_failed, _client_generation, _generation_checked_at
     with _cache_lock:
         _cache.clear()
     with _client_lock:
         _client = None
         _client_failed = False
+        _client_generation = None
+        _generation_checked_at = 0.0

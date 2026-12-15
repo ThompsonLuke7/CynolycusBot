@@ -282,6 +282,14 @@ class DiscoveryBaseline:
     #: The session ``prior_close`` belongs to. None only for the catalyst
     #: feed's universe-file baseline, which uses the ADV and nothing else.
     prior_close_date: date | None = None
+    #: ADV on the observed stream's feed, the denominator of volume_pace.
+    #: ``average_dollar_volume`` stays the consolidated (SIP) liquidity figure
+    #: the engine's dollar-volume floor reads. None = same feed as that figure.
+    pace_average_dollar_volume: float | None = None
+
+    @property
+    def pace_adv(self) -> float:
+        return self.pace_average_dollar_volume if self.pace_average_dollar_volume is not None else self.average_dollar_volume
 
 
 def discovery_session_date(now: datetime | None = None) -> date:
@@ -402,6 +410,90 @@ def load_opening_baselines(
     return OpeningBaselines(session_date, tuple(t for t, *_ in measured), baselines, dict(skipped))
 
 
+def fetch_alpaca_daily_bars(symbols: list[str], start: date, end: date, feed: str) -> pd.DataFrame:
+    """Daily bars (symbol, timestamp, close, volume) for ``feed`` over [start, end)."""
+    from alpaca.data.enums import Adjustment, DataFeed
+    from alpaca.data.historical import StockHistoricalDataClient
+    from alpaca.data.requests import StockBarsRequest
+    from alpaca.data.timeframe import TimeFrame
+
+    from core.API.Alpaca_API.core.config import AlpacaConfig
+
+    cfg = AlpacaConfig.from_env()
+    client = StockHistoricalDataClient(api_key=cfg.key_id, secret_key=cfg.secret_key)
+    feed_enum = DataFeed.IEX if feed == "iex" else DataFeed.SIP
+    frames = []
+    for i in range(0, len(symbols), 400):  # keep the query string well under URL limits
+        request = StockBarsRequest(
+            symbol_or_symbols=symbols[i:i + 400], timeframe=TimeFrame.Day,
+            start=datetime.combine(start, dt_time(0), _ET), end=datetime.combine(end, dt_time(0), _ET),
+            feed=feed_enum, adjustment=Adjustment.RAW,
+        )
+        df = client.get_stock_bars(request).df
+        if not df.empty:
+            frames.append(df.reset_index()[["symbol", "timestamp", "close", "volume"]])
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
+        columns=["symbol", "timestamp", "close", "volume"])
+
+
+def load_stream_feed_adv(
+    symbols: Iterable[str],
+    *,
+    session_date: date,
+    feed: str,
+    window: int,
+    cache_dir: str | Path,
+    fetch=fetch_alpaca_daily_bars,
+) -> tuple[dict[str, float], str | None]:
+    """ADV over the ``window`` sessions before ``session_date`` on the stream's own feed.
+
+    Returns (adv_by_ticker, error). Only bars dated before the session count.
+    One file per (session, feed, window) under ``cache_dir``; names missing from
+    it are fetched and merged, so a restart costs a file read.
+    """
+    wanted = sorted({str(s).strip().upper() for s in symbols if str(s).strip()})
+    path = Path(cache_dir) / f"{session_date.isoformat()}_{feed}_{int(window)}.parquet"
+    cached = pd.DataFrame(columns=["ticker", "adv"])
+    if path.exists():
+        try:
+            cached = pd.read_parquet(path)
+        except Exception as exc:  # noqa: BLE001 - a corrupt cache is refetched, not trusted
+            logger.warning("opening discovery: unreadable %s ADV cache %s (%s); refetching", feed, path, exc)
+    missing = [s for s in wanted if s not in set(cached["ticker"].astype(str))]
+    if missing:
+        # ~45 calendar days covers 20 sessions across any holiday cluster.
+        start = session_date - timedelta(days=int(window * 2.2) + 5)
+        try:
+            raw = fetch(missing, start, session_date, feed)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the caller, which stays idle
+            return {}, f"{feed} daily bars fetch failed: {exc.__class__.__name__}: {exc}"
+        rows = []
+        if not raw.empty:
+            raw = raw.copy()
+            raw["day"] = pd.to_datetime(raw["timestamp"], utc=True).dt.tz_convert(_ET).dt.date
+            raw = raw[raw["day"] < session_date]
+            raw["dv"] = pd.to_numeric(raw["close"], errors="coerce") * pd.to_numeric(raw["volume"], errors="coerce")
+            for ticker, g in raw.sort_values("day").groupby("symbol"):
+                dv = g["dv"].tail(int(window))
+                if len(dv) == int(window) and math.isfinite(float(dv.mean())) and float(dv.mean()) > 0:
+                    rows.append({"ticker": str(ticker), "adv": float(dv.mean())})
+        # Names with no usable history are recorded as NaN so they are not refetched every load.
+        found = {r["ticker"] for r in rows}
+        rows += [{"ticker": s, "adv": float("nan")} for s in missing if s not in found]
+        parts = [f for f in (cached, pd.DataFrame(rows, columns=["ticker", "adv"])) if not f.empty]
+        cached = pd.concat(parts, ignore_index=True).drop_duplicates("ticker", keep="last")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            cached.to_parquet(tmp, index=False)
+            tmp.replace(path)
+        except OSError as exc:
+            logger.warning("opening discovery: could not write %s ADV cache %s (%s)", feed, path, exc)
+    adv = {str(r.ticker): float(r.adv) for r in cached.itertuples(index=False)
+           if str(r.ticker) in set(wanted) and math.isfinite(float(r.adv)) and float(r.adv) > 0}
+    return adv, None
+
+
 def load_discovery_baselines(
     universe_path: str | Path,
     *,
@@ -470,8 +562,15 @@ class OpeningMomentumCandidateFeed:
     calculations use the bar at or before the decision and the startup baseline.
     """
 
-    def __init__(self, policy: OpeningDiscoveryPolicy, *, now: datetime | None = None) -> None:
+    def __init__(
+        self,
+        policy: OpeningDiscoveryPolicy,
+        *,
+        now: datetime | None = None,
+        adv_fetcher=fetch_alpaca_daily_bars,
+    ) -> None:
         self.policy = policy
+        self._adv_fetcher = adv_fetcher
         self.baselines: dict[str, DiscoveryBaseline] = {}
         self.baseline_skips: dict[str, int] = {}
         self._symbols: tuple[str, ...] = ()
@@ -481,6 +580,7 @@ class OpeningMomentumCandidateFeed:
         self._tapes: dict[str, _OpeningTape] = {}
         self._bars: dict[str, list[Bar]] = {}
         self._emitted: set[tuple[str, Direction]] = set()
+        self._window_counts: Counter[str] = Counter()
 
     #: While any streamed name lacks a fresh prior close, look again this often.
     BASELINE_RETRY_SECONDS = 600.0
@@ -498,10 +598,40 @@ class OpeningMomentumCandidateFeed:
             self.policy.universe_path, top_n=self.policy.top_n,
             session_date=session, daily_bars_dir=self.policy.daily_bars_dir,
         )
-        self.baselines, self.baseline_skips = loaded.baselines, loaded.skipped
+        self.baselines, self.baseline_skips = loaded.baselines, dict(loaded.skipped)
         self._symbols = loaded.symbols or self._symbols
+        adv_failed = False
+        if self.policy.stream_feed != "sip" and self.baselines:
+            # The 1d cache's ADV is SIP; the observed bars are not. Re-base the ADV
+            # on the stream's own feed, and stay idle rather than mix units.
+            adv, error = load_stream_feed_adv(
+                self.baselines, session_date=session, feed=self.policy.stream_feed, window=20,
+                cache_dir=self.policy.stream_adv_cache_dir, fetch=self._adv_fetcher,
+            )
+            if error is not None:
+                adv_failed = True
+                logger.error(
+                    "opening discovery: no %s ADV for %s (%s); discovery is idle until it loads "
+                    "(retry in %.0fs). The 1d cache's SIP ADV is not used: it would mix feeds.",
+                    self.policy.stream_feed, session, error, self.BASELINE_RETRY_SECONDS,
+                )
+                self.baseline_skips["stream_feed_adv_unavailable"] = len(self.baselines)
+                self.baselines = {}
+            else:
+                missing = [t for t in self.baselines if t not in adv]
+                if missing:
+                    self.baseline_skips["no_stream_feed_adv"] = len(missing)
+                self.baselines = {
+                    t: DiscoveryBaseline(t, b.prior_close, b.average_dollar_volume,
+                                         prior_close_date=b.prior_close_date, pace_average_dollar_volume=adv[t])
+                    for t, b in self.baselines.items() if t in adv
+                }
         stale = self.baseline_skips.get("stale_daily_bars", 0)
-        self._next_baseline_retry = (time.monotonic() + self.BASELINE_RETRY_SECONDS) if stale else None
+        self._next_baseline_retry = (
+            (time.monotonic() + self.BASELINE_RETRY_SECONDS) if (stale or adv_failed) else None
+        )
+        if adv_failed:
+            return
         if self._symbols and not self.baselines:
             logger.error(
                 "opening discovery: NO fresh prior-session close for %s among %d streamed names "
@@ -525,6 +655,7 @@ class OpeningMomentumCandidateFeed:
             self._tapes.clear()
             self._bars.clear()
             self._emitted.clear()
+            self._window_counts.clear()
             self._load_baselines(et.date())
         elif self._next_baseline_retry is not None and time.monotonic() >= self._next_baseline_retry:
             self._load_baselines(et.date())
@@ -558,10 +689,9 @@ class OpeningMomentumCandidateFeed:
             del tape.closes[:-8]
 
         current_return = bar.close / baseline.prior_close - 1.0
-        if abs(current_return) < 1e-12:
-            return []
         direction = Direction.LONG if current_return > 0 else Direction.SHORT
-        if (bar.symbol, direction) in self._emitted:
+        reclaim = self._reclaim_signal(bar, minute)
+        if (abs(current_return) < 1e-12 or (bar.symbol, direction) in self._emitted) and reclaim is None:
             return []
 
         gap = bar.open / baseline.prior_close - 1.0
@@ -579,7 +709,7 @@ class OpeningMomentumCandidateFeed:
         acceleration = three_bar_return - previous_three_bar_return
         session_range = (tape.session_high - tape.session_low) / baseline.prior_close
         expected_fraction = _expected_volume_fraction(minute)
-        actual_fraction = tape.session_dollar_volume / baseline.average_dollar_volume
+        actual_fraction = tape.session_dollar_volume / baseline.pace_adv
         volume_pace = actual_fraction / expected_fraction if expected_fraction > 0 else 0.0
         market_return = self._market_return()
         relative_strength = current_return - market_return
@@ -600,9 +730,24 @@ class OpeningMomentumCandidateFeed:
                 or sign * relative_strength >= self.policy.min_relative_strength_pct
             )
         )
-        if not (gap_leader or acceleration_leader):
+        if abs(current_return) < 1e-12 or (bar.symbol, direction) in self._emitted:
+            gap_leader = acceleration_leader = False
+        reclaim_leader = (
+            not (gap_leader or acceleration_leader)
+            and reclaim is not None
+            and (bar.symbol, reclaim["direction"]) not in self._emitted
+            and volume_pace >= self.policy.min_volume_pace
+        )
+        if not (gap_leader or acceleration_leader or reclaim_leader):
             return []
+        if reclaim_leader:
+            direction = reclaim["direction"]
+            sign = 1.0 if direction == Direction.LONG else -1.0
         if len(self._emitted) >= self.policy.max_candidates_per_session:
+            return []
+        window = self._budget_window(minute)
+        budget = self.policy.opening_budget if window == "opening" else self.policy.window_budget
+        if self._window_counts[window] >= budget:
             return []
 
         score = _opening_score(
@@ -615,7 +760,14 @@ class OpeningMomentumCandidateFeed:
         )
         available_at = utc_datetime(observed_at or datetime.now(timezone.utc))
         self._emitted.add((bar.symbol, direction))
-        trigger = "gap_volume_leader" if gap_leader else "rth_acceleration_leader"
+        self._window_counts[window] += 1
+        if gap_leader:
+            trigger = "gap_volume_leader"
+        elif acceleration_leader:
+            trigger = "rth_acceleration_leader"
+        else:
+            trigger = "flush_reclaim" if direction == Direction.LONG else "pop_failure"
+        reclaim_meta = {f"reclaim_{k}": v for k, v in (reclaim or {}).items() if k != "direction"} if reclaim_leader else {}
         return [Candidate(
             ticker=bar.symbol,
             timestamp=bar.timestamp,
@@ -639,10 +791,79 @@ class OpeningMomentumCandidateFeed:
                 "relative_strength_pct": relative_strength,
                 "prior_close_date": baseline.prior_close_date.isoformat() if baseline.prior_close_date else None,
                 "baseline_source": "bars_1d",
+                "volume_pace_feed": self.policy.stream_feed,
+                "pace_average_dollar_volume": baseline.pace_adv,
                 "baseline_universe_path": str(self.policy.universe_path),
                 "market_data_lag_seconds": max(0.0, (available_at - bar.timestamp).total_seconds()),
+                "budget_window": window,
+                **reclaim_meta,
             },
         )]
+
+    def _budget_window(self, minute: int) -> str:
+        opening_end = self.policy.minute_of(self.policy.opening_budget_end_hhmm)
+        if minute < opening_end:
+            return "opening"
+        start = opening_end + ((minute - opening_end) // self.policy.window_minutes) * self.policy.window_minutes
+        return f"{start // 60:02d}:{start % 60:02d}"
+
+    def _reclaim_signal(self, bar: Bar, minute: int) -> dict | None:
+        """Flush-then-reclaim (long) or pop-then-fail (short) on the current bar, else None.
+
+        Uses only regular-session bars already in ``self._bars`` (the current
+        bar included as the last one). Anchored, not chained: one extreme, one
+        start price, one tolerance band, all in units of the median 1m range.
+        """
+        policy = self.policy
+        if not policy.reclaim_enabled or minute < policy.minute_of(policy.reclaim_start_hhmm):
+            return None
+        session_open = bar.timestamp.astimezone(_ET).replace(hour=9, minute=30, second=0, microsecond=0)
+        rth = [b for b in self._bars.get(bar.symbol, ())[-(policy.reclaim_lookback_bars + 1):]
+               if b.timestamp >= session_open]
+        if len(rth) < 10 or rth[-1].timestamp != bar.timestamp:
+            return None
+        ranges = sorted(b.high - b.low for b in rth[-(policy.reclaim_range_bars + 1):-1])
+        unit = ranges[len(ranges) // 2]
+        if not unit > 0:
+            return None
+        prior, window = rth[-2], rth[:-1]
+        band = policy.reclaim_band_atr * unit
+        for direction in (Direction.LONG, Direction.SHORT):
+            if direction == Direction.LONG:
+                i_ext = min(range(len(window)), key=lambda i: (window[i].low, -i))  # latest lowest low
+                if i_ext == 0:
+                    continue
+                i_start = max(range(i_ext), key=lambda i: (window[i].high, i))
+                start_px, extreme = window[i_start].high, window[i_ext].low
+                depth = start_px - extreme
+                crossed = bar.close >= start_px - band and prior.close < start_px - band
+            else:
+                i_ext = max(range(len(window)), key=lambda i: (window[i].high, i))  # latest highest high
+                if i_ext == 0:
+                    continue
+                i_start = min(range(i_ext), key=lambda i: (window[i].low, -i))
+                start_px, extreme = window[i_start].low, window[i_ext].high
+                depth = extreme - start_px
+                crossed = bar.close <= start_px + band and prior.close > start_px + band
+            bars_since = len(window) - i_ext  # bars after the extreme, current bar included
+            if (
+                crossed
+                and bars_since <= policy.max_reclaim_bars
+                and depth >= policy.min_flush_atr * unit
+                and depth >= policy.min_flush_pct * start_px
+            ):
+                return {
+                    "direction": direction,
+                    "start_price": start_px,
+                    "extreme_price": extreme,
+                    "depth_units": depth / unit,
+                    "depth_pct": depth / start_px,
+                    "bars_since_extreme": bars_since,
+                    "range_unit": unit,
+                    "start_at": window[i_start].timestamp.isoformat(),
+                    "extreme_at": window[i_ext].timestamp.isoformat(),
+                }
+        return None
 
     def history(self, symbol: str, *, before: datetime | None = None) -> tuple[Bar, ...]:
         bars = self._bars.get(str(symbol).strip().upper(), [])
@@ -661,11 +882,28 @@ class OpeningMomentumCandidateFeed:
         return sum(values) / len(values) if values else 0.0
 
 
+#: Material-event phrasing for records whose classifier family is not material.
+#: Inflected forms on purpose: the 2026-12-08 IBM item "analysts raise targets
+#: ahead of Quantum Day" was refused because the classifier's ``\banalyst\b`` /
+#: ``\bprice target\b`` and this gate's old ``\bupgrade\b`` matched no plural
+#: or past tense. (catalyst_types keeps its regexes: the scorer was trained on
+#: its one-hot families; widen them at the next news-model retrain.)
 _MATERIAL_CATALYST = re.compile(
-    r"\b(earnings?.*(?:beat|miss|result)|beats? estimates|raises? (?:guidance|outlook)|"
-    r"cuts? (?:guidance|outlook)|fda|pdufa|phase [123]|trial (?:result|update)|approval|"
-    r"contract|partnership|acquisition|merger|tender offer|price target|upgrade|downgrade|"
-    r"offering|registered direct|buyback|repurchase)\b",
+    r"\b("
+    r"earnings?\b.*\b(?:beats?|miss(?:es|ed)?|results?|tops?)|"
+    r"(?:beats?|tops?|misses|missed)\s+(?:estimates|expectations|consensus)|"
+    r"(?:raises?|raised|lifts?|lifted|boosts?|boosted|hikes?|hiked|cuts?|lowers?|lowered|slash(?:es|ed)|"
+    r"reaffirms?|withdraws?)\s+(?:\S+\s+){0,2}?(?:guidance|outlook|forecast)|"
+    r"fda|pdufa|phase\s+(?:[123]|i{1,3})|trial\s+(?:results?|updates?|data)|topline|approv(?:al|als|ed)|"
+    r"contracts?|awarded|partnerships?|(?:supply|license|licensing|collaboration|definitive)\s+(?:agreements?|deals?)|"
+    r"acquisitions?|acquires?|acquired|to\s+acquire|merger|buyout|takeover|tender\s+offer|"
+    r"analysts?\b.*\b(?:raises?|lifts?|boosts?|cuts?|lowers?|trims?)|"
+    r"(?:price\s+)?targets?\s+(?:raised|lifted|boosted|cut|lowered|trimmed|increased|reduced)|"
+    r"(?:raises?|lifts?|boosts?|cuts?|lowers?|trims?|adjusts?)\s+(?:\S+\s+){0,6}?(?:price\s+)?targets?|"
+    r"price\s+targets?|upgrades?|upgraded|downgrades?|downgraded|initiates?\s+coverage|"
+    r"(?:positive|pessimistic|negative|bullish|bearish)\s+forecast\s+for|"
+    r"offerings?|registered\s+direct|private\s+placement|buybacks?|repurchases?"
+    r")\b",
     re.IGNORECASE,
 )
 _MATERIAL_FAMILIES = {

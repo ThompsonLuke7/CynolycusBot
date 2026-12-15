@@ -8,6 +8,7 @@ import time
 from datetime import datetime, time as _time, timezone
 
 from core.calendar import is_trading_day, next_trading_day, session_close_time
+from core.schwab_token_status import token_generation
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
@@ -28,12 +29,17 @@ _RTH_START = _time(9, 30)
 #: for 09:30 fired ~09:52-10:10 on winter mornings and the first ladder came late.
 #: Re-checking the wall clock every minute starts polling at the open.
 _MAX_CLOSED_WAIT_SECONDS = 60.0
+#: While halted on a dead credential, how often to re-read the token file for a
+#: re-auth done in another process. A file read, no network.
+_REAUTH_RECHECK_SECONDS = 60.0
+#: How often to re-read the token file for an approaching expiry while polling.
+_EXPIRY_CHECK_SECONDS = 3600.0
 EventSink = Callable[[str, dict[str, Any]], None]
 
 #: Schwab's response when the refresh token has expired or been revoked. This is
 #: a dead end, not a transient error: renewal is an interactive browser login, so
-#: retrying cannot possibly succeed and the cached client in schwab_client.py
-#: would not pick up a new token in this process anyway.
+#: retrying cannot possibly succeed. A re-auth in another process mints a new
+#: token file; the runner notices it and resumes (see _maybe_resume_after_reauth).
 _DEAD_CREDENTIAL_MARKERS = (
     "invalid_grant",
     "unsupported_token_type",
@@ -46,6 +52,7 @@ _DEAD_CREDENTIAL_MARKERS = (
 def _is_dead_credential(exc: BaseException) -> bool:
     text = str(exc).lower()
     return any(marker in text for marker in _DEAD_CREDENTIAL_MARKERS)
+
 
 
 class DealerPositioningRunner:
@@ -76,8 +83,15 @@ class DealerPositioningRunner:
         #: the life of the process instead of reissuing a request that cannot
         #: succeed — on 2026-07-30 this loop logged 535 identical failures across
         #: five symbols in under two hours and buried everything else on the
-        #: console. Recovery is a re-auth plus a restart, by design.
+        #: console. Recovery is a re-auth: the loop re-reads the token file every
+        #: minute and resumes once a NEW refresh token appears (no restart).
         self._auth_dead_reason: str | None = None
+        #: Token generation (creation_timestamp) at the halt. Resuming needs a
+        #: different one, so a revoked-but-unexpired token is never retried.
+        self._halted_generation: float | None = None
+        self._next_reauth_check = 0.0
+        self._next_expiry_check = 0.0
+        self._expiry_warned_for = None
 
     @property
     def stream_symbols(self) -> list[str]:
@@ -113,6 +127,8 @@ class DealerPositioningRunner:
             started = time.monotonic()
             self._drain_bar_queue()
             now_et = datetime.now(_ET)
+            if self._auth_dead_reason is not None:
+                self._maybe_resume_after_reauth()
             if self.config.market_hours_only and not _is_market_hours(now_et):
                 self._finalize_expired_trades(now_et)
                 next_open_et = _next_market_open(now_et)
@@ -130,6 +146,7 @@ class DealerPositioningRunner:
                 self._stop.wait(min(sleep_seconds, _MAX_CLOSED_WAIT_SECONDS))
                 continue
             if self._auth_dead_reason is None:
+                self._warn_if_token_expiring(now_et)
                 for symbol in self.config.symbols:
                     try:
                         self._poll_symbol(symbol)
@@ -154,10 +171,11 @@ class DealerPositioningRunner:
         if not status.expired:
             return
         self._auth_dead_reason = status.message
+        self._halted_generation = token_generation()
         logger.error(
-            "Schwab credential is already expired at dealer startup — polling disabled "
-            "for this process (0 requests will be attempted). %s Fix with: %s, then "
-            "restart the server.",
+            "Schwab credential is already expired at dealer startup — polling paused "
+            "(0 requests will be attempted). %s Fix with: %s; polling resumes within "
+            "a minute of the new login, no restart needed.",
             status.message, REAUTH_COMMAND,
         )
         self._emit(
@@ -172,9 +190,10 @@ class DealerPositioningRunner:
         )
 
     def _halt_polling_for_dead_credential(self, symbol: str, exc: BaseException) -> None:
-        """Record the failure once, then stop polling until re-auth + restart."""
+        """Record the failure once, then stop polling until a re-auth is seen."""
         reason = str(exc)
         self._auth_dead_reason = reason
+        self._halted_generation = token_generation()
         try:
             from core.schwab_token_status import REAUTH_COMMAND, schwab_token_status
 
@@ -186,8 +205,9 @@ class DealerPositioningRunner:
             command = "core/API/Schwab_API/schwab_client.py --reauth"
 
         logger.error(
-            "[%s] Schwab credential is dead — dealer polling HALTED for this process "
-            "(no further attempts will be made). %s Fix with: %s, then restart the server.",
+            "[%s] Schwab credential is dead — dealer polling HALTED (no further "
+            "requests until a new login). %s Fix with: %s; polling resumes within a "
+            "minute of the new login, no restart needed.",
             symbol, detail, command,
         )
         self._emit(
@@ -198,6 +218,74 @@ class DealerPositioningRunner:
                 "detail": detail,
                 "reauth_command": command,
                 "halted_at_utc": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    def _maybe_resume_after_reauth(self) -> None:
+        """Resume polling once a re-auth elsewhere has minted a new, live token.
+
+        Needs both: a token generation different from the one at the halt (so a
+        revoked token whose file still looks valid is not retried) and a status
+        that is not expired. The rebuilt client reloads the file, because
+        schwab_client drops its cached client when the generation changes.
+        """
+        now = time.monotonic()
+        if now < self._next_reauth_check:
+            return
+        self._next_reauth_check = now + _REAUTH_RECHECK_SECONDS
+        generation = token_generation()
+        if generation is None or generation == self._halted_generation:
+            return
+        try:
+            from core.schwab_token_status import schwab_token_status
+
+            status = schwab_token_status()
+        except Exception:  # noqa: BLE001 - an unreadable status just means "check again later"
+            return
+        if status.expired:
+            return
+        try:
+            client = SchwabDealerDataClient(self.config)
+        except Exception as exc:  # noqa: BLE001 - stay paused; try again next minute
+            logger.warning("Schwab re-auth seen but the dealer client could not be rebuilt: %s", exc)
+            return
+        previous = self._auth_dead_reason
+        self._data_client = client
+        self._auth_dead_reason = None
+        self._halted_generation = None
+        logger.warning("Schwab re-auth detected — dealer polling RESUMED. %s", status.message)
+        self._emit(
+            "auth_restored",
+            {
+                "previous_error": previous,
+                "detail": status.message,
+                "restored_at_utc": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    def _warn_if_token_expiring(self, now_et: datetime) -> None:
+        """Warn (once per ET day, re-checked hourly) while the refresh token is inside
+        its renewal window, so the 7-day expiry is not first seen mid-session as a halt."""
+        now = time.monotonic()
+        if now < self._next_expiry_check or self._expiry_warned_for == now_et.date():
+            return
+        self._next_expiry_check = now + _EXPIRY_CHECK_SECONDS
+        try:
+            from core.schwab_token_status import REAUTH_COMMAND, schwab_token_status
+
+            status = schwab_token_status()
+        except Exception:  # noqa: BLE001
+            return
+        if not status.expiring_soon:
+            return
+        self._expiry_warned_for = now_et.date()
+        logger.warning("%s", status.message)
+        self._emit(
+            "auth_expiring",
+            {
+                "detail": status.message,
+                "expires_at_utc": status.expires_at.isoformat() if status.expires_at else None,
+                "reauth_command": REAUTH_COMMAND,
             },
         )
 

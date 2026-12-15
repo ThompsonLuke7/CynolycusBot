@@ -239,6 +239,7 @@ def _add_vix_suite_to_frame(
     timeframe_rule: str,
     resample_label: str,
     resample_closed: str,
+    resample_origin: str | pd.Timestamp = "start_day",
 ) -> pd.DataFrame:
     out = df.copy()
     if vix_1m is None or vix_1m.empty:
@@ -249,6 +250,7 @@ def _add_vix_suite_to_frame(
         timeframe_rule,
         label=resample_label,
         closed=resample_closed,
+        origin=resample_origin,
     )
     if vix_tf.empty:
         return _ensure_vix_suite_cols(out)

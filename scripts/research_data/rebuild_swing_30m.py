@@ -14,6 +14,13 @@ The live universe is trading_universe.json (all tiers, 1,110) plus the v3 names 
 30m bars from 2021-01. sector and market_cap_bucket stay "Unknown" for every name, as in v3, so the encodings and those
 (constant) features are unchanged. type comes from the shared universe. Still today's names, not point-in-time.
 Features, labels and the matrix are streamed one ticker at a time, so ~16M rows build within memory.
+
+--raw-dir / --universe-csv (user 2026-12-14, "update ... swing 30min to the full sip feed"): build from another raw
+30m store, e.g. the SIP store Data/research/bars_30m_sip_split (scripts/research_data/fetch_swing_30m_sip.py), on a
+fixed universe file (the IEX matrix's own universe.csv, so the two matrices differ only by feed):
+
+    PYTHONPATH=. .venv/bin/python -m scripts.research_data.rebuild_swing_30m --raw-dir Data/research/bars_30m_sip_split \
+        --universe-csv Data/research/swing_30m_wide_20261214/universe.csv --out Data/research/swing_30m_sip_20261215
 """
 from __future__ import annotations
 
@@ -59,15 +66,21 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--universe", choices=["v3", "live"], default="v3")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--raw-dir", type=Path, default=RAW_30M_DIR, help="raw 30m store (default: the live IEX store)")
+    ap.add_argument("--universe-csv", type=Path, default=None, help="use this universe file as is (overrides --universe)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     out = args.out or (OUT_LIVE if args.universe == "live" else OUT)
-    universe_csv = live_universe_csv(out) if args.universe == "live" else UNIVERSE_CSV
+    if args.universe_csv is not None:
+        universe_csv = args.universe_csv
+    else:
+        universe_csv = live_universe_csv(out) if args.universe == "live" else UNIVERSE_CSV
+    raw_dir = args.raw_dir
     paths = {"processed_30m_dir": out / "processed_30m", "features": out / "features_30m.parquet",
              "labels_dir": out / "labels", "labels": out / "labels_30m.parquet", "matrix": out / "training_matrix.parquet"}
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    build_all_features(universe_csv=universe_csv, raw_30m_dir=RAW_30M_DIR, processed_30m_dir=paths["processed_30m_dir"],
+    build_all_features(universe_csv=universe_csv, raw_30m_dir=raw_dir, processed_30m_dir=paths["processed_30m_dir"],
                        combined_path=paths["features"], force=args.force)
     logging.info("features done (%.0fs)", time.time() - t0)
     build_all_labels(universe_csv=universe_csv, processed_30m_dir=paths["processed_30m_dir"],
@@ -79,9 +92,11 @@ def main() -> None:
     rows = None if m is None else int(len(m))
     (out / "manifest.json").write_text(json.dumps({
         "built_utc": datetime.now(timezone.utc).isoformat(), "rows": rows, "seconds": round(time.time() - t0),
-        "raw_30m_dir": str(RAW_30M_DIR), "universe_csv": str(universe_csv), "universe": args.universe,
+        "raw_30m_dir": str(raw_dir), "universe_csv": str(universe_csv),
+        "universe": "file" if args.universe_csv is not None else args.universe,
         "why": ("gap-feature fix 2026-11-26 + 30m bar repairs 2026-11-23/24; June matrix untouched"
-                + ("; universe widened to the live list (2026-12-03)" if args.universe == "live" else "")),
+                + ("; universe widened to the live list (2026-12-03)" if args.universe == "live" else "")
+                + (f"; raw 30m store {raw_dir} (feed change)" if raw_dir != RAW_30M_DIR else "")),
         "paths": {k: str(v) for k, v in paths.items()}}, indent=2))
     logging.info("matrix: %s rows (%.0fs)", rows, time.time() - t0)
 

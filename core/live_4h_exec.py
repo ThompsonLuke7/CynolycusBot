@@ -26,6 +26,7 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
+from core.calendar import next_trading_day
 from core.corporate_actions import recent_corporate_action
 from core.live_state import append_once
 from core.broker_fill_reconciliation import (account_label_for_client, current_decision, decision_scope,
@@ -109,6 +110,15 @@ class ExecPolicy:
     # exit them on consecutive runs. Set an int only with evidence that theta on
     # a held-through contract costs more than that churn.
     min_dte_exit: int | None = None
+    # --- calendar horizon (2026-12-10) --------------------------------------
+    # When set, the horizon exit counts TRADING SESSIONS since the entry
+    # session (exchange calendar; the entry day is 0) instead of managed passes
+    # (`runs_held`). A pass that never ran -- server down, failed job, aborted
+    # scan, refused mark -- left the position un-aged: Dealer Ranker entries of
+    # 10-08 exited on "25 runs" after ~42 sessions, and QXO (10-14) had 24 runs
+    # after 39 sessions. `horizon_bars` stays the rule for a position with no
+    # parseable entry_bar, so an unknown age can never ride forever.
+    horizon_sessions: int | None = None
 
 
 @dataclass
@@ -338,7 +348,8 @@ def underlying_stop_level(policy: ExecPolicy, u_entry, u_atr) -> float | None:
 
 def exit_action(gain, runs_held, bars_out, trimmed, policy: ExecPolicy,
                 *, peak_gain=None, route: str = "equity",
-                u_entry=None, u_now=None, u_atr=None, dte=None) -> tuple[str, str]:
+                u_entry=None, u_now=None, u_atr=None, dte=None,
+                sessions_held: int | None = None) -> tuple[str, str]:
     """Decide what to do with a held position. Returns (action, reason).
 
     Priority: (1) hard stop-loss (underlying-referenced for options with a basis,
@@ -355,6 +366,10 @@ def exit_action(gain, runs_held, bars_out, trimmed, policy: ExecPolicy,
     `route`/`u_entry`/`u_now`/`u_atr`/`dte` carry the option's underlying basis.
     They all default to absent, which reproduces the pre-2026-08-18 premium-stop
     behavior exactly — so a caller that does not supply them is unaffected.
+
+    `sessions_held` (trading sessions since entry) drives the horizon instead of
+    `runs_held` when ``policy.horizon_sessions`` is set; absent, it falls back to
+    the run count.
     """
     # 1) hard stop-loss. For an OPTION with a usable underlying basis this is
     #    measured on the UNDERLYING (entry price - N x entry-ATR), not on the
@@ -383,7 +398,10 @@ def exit_action(gain, runs_held, bars_out, trimmed, policy: ExecPolicy,
     if not trimmed and gain is not None and gain >= policy.take_profit:
         return "trim", f"take_profit_+{int(policy.take_profit * 100)}%"
     # 4) time-horizon hard cap on the hold
-    if runs_held >= policy.horizon_bars:
+    if policy.horizon_sessions is not None and sessions_held is not None:
+        if sessions_held >= policy.horizon_sessions:
+            return "exit", "horizon"
+    elif runs_held >= policy.horizon_bars:
         return "exit", "horizon"
     # 5) rank drop-out backstop — disabled by default (grace_bars=None => ride to horizon)
     if policy.grace_bars is not None and bars_out > policy.grace_bars:
@@ -610,6 +628,31 @@ def _apply_trim_to_size(st: dict, route: str, sold_qty) -> None:
     st[key] = max(0, remaining)
 
 
+def sessions_since_entry(entry_bar, bar) -> int | None:
+    """Trading sessions after the entry session, up to and including ``bar``'s.
+
+    Both stamps are read as instants and converted to the exchange's date (a
+    naive stamp is taken as UTC, which is how the runners write them). Entry day
+    -> 0, next session -> 1. ``None`` when either stamp is missing or unparseable.
+    """
+    if not entry_bar or not bar:
+        return None
+    try:
+        start, now = pd.Timestamp(entry_bar), pd.Timestamp(bar)
+        start = start.tz_localize("UTC") if start.tzinfo is None else start
+        now = now.tz_localize("UTC") if now.tzinfo is None else now
+        start_d = start.tz_convert("America/New_York").date()
+        now_d = now.tz_convert("America/New_York").date()
+    except Exception:
+        return None
+    count, day = 0, start_d
+    while True:
+        day = next_trading_day(day)
+        if day > now_d:
+            return count
+        count += 1
+
+
 def _option_dte(expiry: str | None, bar) -> int | None:
     if not expiry:
         return None
@@ -795,10 +838,16 @@ def build_mixed_plan(
             u_now, _ = ufn(tkr)
             if u_now is not None:
                 st["u_last"] = float(u_now)
+        sessions_held = None
+        if policy.horizon_sessions is not None:
+            sessions_held = sessions_since_entry(st.get("entry_bar"), bar)
+            if sessions_held is not None:
+                st["sessions_held"] = sessions_held
         action, reason = exit_action(gain, st["runs_held"], st["bars_out"], st.get("trimmed", False),
                                      policy, peak_gain=st.get("peak_gain"), route=route,
                                      u_entry=u_entry, u_now=u_now, u_atr=u_atr,
-                                     dte=_option_dte(st.get("expiry"), bar))
+                                     dte=_option_dte(st.get("expiry"), bar),
+                                     sessions_held=sessions_held)
         # An option exit is only as good as the mark that triggered it. Get a
         # second opinion before trading on it, and only for names already headed
         # for the door — see _corroborate_option_exit_mark for the AAOI case.
@@ -811,7 +860,8 @@ def build_mixed_plan(
                     new_gain, st["runs_held"], st["bars_out"], st.get("trimmed", False),
                     policy, peak_gain=st.get("peak_gain"), route=route,
                     u_entry=u_entry, u_now=u_now, u_atr=u_atr,
-                    dte=_option_dte(st.get("expiry"), bar))
+                    dte=_option_dte(st.get("expiry"), bar),
+                    sessions_held=sessions_held)
                 stale = {"symbol": sym, "broker_mark": float(info["current"]),
                          "quote_mid": new_mark, "broker_gain": gain,
                          "quote_gain": new_gain, "was": reason or action,

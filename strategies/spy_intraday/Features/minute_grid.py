@@ -24,6 +24,9 @@ Changes from the 10-minute matrix, each deliberate:
     Drive download) are gone, and options were dropped (user, 2026-12-01).
   * Features come from the IEX feed (what the live stream shows on the free plan, so volume
     features match live). The trade-outcome prices come from the SIP tape (where fills happen).
+    `--feature-feed sip` (user 2026-12-14, grid @2) builds the features from SIP minutes instead: live
+    gets SIP-equivalent minutes from the Schwab level-one stream (research/live_feed_sip_vs_schwab_2026-12-14),
+    and SIP history starts 2016-01 where IEX starts 2020-07.
   * No correlation-based column dropping: the feature list is fixed, the 10-minute matrix's list.
 
 Outcome prices per row (SIP, regular session only; the decision is at the bar's end):
@@ -47,17 +50,24 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-GRID_VERSION = "spy-minute-grid@1"
+GRID_VERSION = "spy-minute-grid@1"          # IEX features (the default feed)
+GRID_VERSIONS = {"iex": "spy-minute-grid@1", "sip": "spy-minute-grid@2"}
 BAR_MINUTES = 10
 PHASES = tuple(range(BAR_MINUTES))
 TZ = "America/New_York"
 HORIZONS_MIN = (20, 40, 60)
 HTF_RULES = {"30m": "30min", "1h": "1h", "4h": "4h", "1d": "1d"}
+# Where higher-timeframe bins are cut from: midnight of the grid's first session, written out so a
+# build from any other start (a live buffer, a shorter history) cuts its 4h bars at the same clock
+# times. pandas' default is midnight of the data's own first day, which moves the 4h cuts by an hour
+# between a summer-time and a winter-time start. The grid built 2026-12-02 used this origin.
+HTF_ORIGIN = pd.Timestamp("2020-07-27", tz=TZ)
 LIQUIDITY_KW = {"lookback": 78, "swing_window": 18, "zone_width_pct": 0.0015, "volume_window": 39}
 
 REPO = Path(__file__).resolve().parents[3]
 IEX_DIR = REPO / "Data" / "research" / "minute_bars_iex_split"
 SIP_DIR = REPO / "Data" / "research" / "minute_bars_sip_split"
+FEATURE_DIRS = {"iex": IEX_DIR, "sip": SIP_DIR}
 FEATURE_LIST = REPO / "Data" / "processed" / "spy" / "datasets" / "10min_shift1" / "features_X_10min_shift1_tree.txt"
 OHLCV = ["open", "high", "low", "close", "volume"]
 
@@ -193,11 +203,11 @@ def htf_feature_frames(spy_rth: pd.DataFrame, vix_rth: pd.DataFrame | None) -> d
         vix_1m.index = vix_1m.index.tz_convert(TZ)
     out = {}
     for label, rule in HTF_RULES.items():
-        tf = resample_ohlcv(spy_1m, rule, label="left", closed="left")
+        tf = resample_ohlcv(spy_1m, rule, label="left", closed="left", origin=HTF_ORIGIN)
         tf = _add_feature_set(tf, include_custom=True, include_date_features=False, verbose=False, model="tree")
         tf = _add_lstm_features_for_tree(tf, include_time_features=False, tz=TZ)
         tf = _add_vix_suite_to_frame(tf, vix_1m=vix_1m, timeframe_rule=rule, resample_label="left",
-                                     resample_closed="left")
+                                     resample_closed="left", resample_origin=HTF_ORIGIN)
         out[label] = tf.add_suffix(f"__{label}").shift(1)
     return out
 
@@ -254,9 +264,16 @@ def default_feature_list(htf_labels=tuple(HTF_RULES)) -> list[str]:
     return base + [c for c in liq_cols if c not in base]
 
 
-def build_grid(out_dir: Path, *, phases=PHASES, iex_dir: Path = IEX_DIR, sip_dir: Path = SIP_DIR,
-               start: str | None = None, end: str | None = None, log=print) -> dict:
-    """Writes out_dir/phase_<k>.parquet (one file per phase) and grid_manifest.json."""
+def build_grid(out_dir: Path, *, phases=PHASES, iex_dir: Path | None = None, sip_dir: Path = SIP_DIR,
+               start: str | None = None, end: str | None = None, feature_feed: str = "iex", log=print) -> dict:
+    """Writes out_dir/phase_<k>.parquet (one file per phase) and grid_manifest.json.
+
+    `feature_feed` picks the minutes the features (SPY and VIXY) are built from; `iex_dir` overrides its
+    folder. Outcome prices always come from SIP (`sip_dir`).
+    """
+    if feature_feed not in FEATURE_DIRS:
+        raise ValueError(f"feature_feed must be one of {sorted(FEATURE_DIRS)}, got {feature_feed!r}")
+    feature_dir = Path(iex_dir) if iex_dir is not None else FEATURE_DIRS[feature_feed]
     t0 = time_mod.time()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -268,15 +285,15 @@ def build_grid(out_dir: Path, *, phases=PHASES, iex_dir: Path = IEX_DIR, sip_dir
             df = df[df.index < pd.Timestamp(end, tz=TZ) + pd.Timedelta(days=1)]
         return df
 
-    spy = regular_session(clip(load_minutes(iex_dir, "SPY")))
-    vix = regular_session(clip(load_minutes(iex_dir, "VIXY")))
+    spy = regular_session(clip(load_minutes(feature_dir, "SPY")))
+    vix = regular_session(clip(load_minutes(feature_dir, "VIXY")))
     sip = regular_session(clip(load_minutes(sip_dir, "SPY")))
     first = max(spy["session"].min(), sip["session"].min())
     last = min(spy["session"].max(), sip["session"].max())
     spy, vix, sip = (d[(d["session"] >= first) & (d["session"] <= last)] for d in (spy, vix, sip))
     missing_sip = sorted(set(spy["session"]) - set(sip["session"]))
     if missing_sip:
-        raise RuntimeError(f"{len(missing_sip)} IEX sessions have no SIP minutes (first {missing_sip[:3]})")
+        raise RuntimeError(f"{len(missing_sip)} feature sessions have no SIP minutes (first {missing_sip[:3]})")
     feature_list = default_feature_list()
     log(f"minute grid: {spy['session'].nunique()} sessions {first}..{last}, {len(feature_list)} features")
     htf = htf_feature_frames(spy, vix)
@@ -291,10 +308,11 @@ def build_grid(out_dir: Path, *, phases=PHASES, iex_dir: Path = IEX_DIR, sip_dir
     coverage = {}
     probe = pd.read_parquet(out_dir / f"phase_{phases[0]}.parquet", columns=feature_list)
     coverage["all_nan_features"] = [c for c in feature_list if probe[c].isna().all()]
-    manifest = {"version": GRID_VERSION, "created_at_utc": datetime.now(timezone.utc).isoformat(),
+    manifest = {"version": GRID_VERSIONS[feature_feed], "created_at_utc": datetime.now(timezone.utc).isoformat(),
                 "sessions": [first, last], "phases": list(phases), "rows": rows,
                 "features": feature_list, "label_columns": label_cols, "horizons_min": list(HORIZONS_MIN),
-                "feature_feed": "iex", "outcome_feed": "sip", "adjustment": "split",
+                "feature_feed": feature_feed, "feature_dir": str(feature_dir.relative_to(REPO)) if feature_dir.is_relative_to(REPO) else str(feature_dir),
+                "outcome_feed": "sip", "adjustment": "split",
                 "bar_minutes": BAR_MINUTES, "coverage": coverage, "seconds": round(time_mod.time() - t0, 1)}
     (out_dir / "grid_manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
@@ -306,8 +324,9 @@ def main() -> None:
     ap.add_argument("--phases", type=int, nargs="+", default=list(PHASES))
     ap.add_argument("--start", default=None)
     ap.add_argument("--end", default=None)
+    ap.add_argument("--feature-feed", choices=sorted(FEATURE_DIRS), default="iex")
     args = ap.parse_args()
-    build_grid(args.out, phases=tuple(args.phases), start=args.start, end=args.end)
+    build_grid(args.out, phases=tuple(args.phases), start=args.start, end=args.end, feature_feed=args.feature_feed)
 
 
 if __name__ == "__main__":

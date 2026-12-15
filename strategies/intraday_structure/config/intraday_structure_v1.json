@@ -104,14 +104,21 @@
     "universe_path": "Data/shared/universe/shared_universe.csv",
     "top_n": 750,
     "scan_start_hour_et": 4,
-    "scan_end_hour_et": 11,
+    "scan_end_hour_et": 15,
     "min_gap_pct": 0.02,
     "min_rth_return_pct": 0.008,
     "min_three_bar_return_pct": 0.003,
     "min_session_range_pct": 0.012,
     "min_volume_pace": 1.25,
     "min_relative_strength_pct": 0.004,
-    "max_candidates_per_session": 60
+    "max_candidates_per_session": 100,
+    "opening_budget": 30,
+    "opening_budget_end_hhmm": "09:45",
+    "window_minutes": 30,
+    "window_budget": 6,
+    "reclaim_enabled": true,
+    "stream_feed": "iex",
+    "stream_adv_cache_dir": "Data/shared/bars/stream_adv"
   },
   "catalyst_discovery": {
     "enabled": true,

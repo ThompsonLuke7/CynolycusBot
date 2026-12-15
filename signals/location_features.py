@@ -231,9 +231,16 @@ def add_daily_high_low_gap_features(
     gap_mid = pd.Series(np.nan, index=daily.index, dtype=float)
     gap_mid.loc[gap_up] = (daily["low"].loc[gap_up] + daily["high"].shift(1).loc[gap_up]) / 2.0
     gap_mid.loc[gap_down] = (daily["high"].loc[gap_down] + daily["low"].shift(1).loc[gap_down]) / 2.0
+    # Fill rate of OPENING gaps (open outside the prior day's range): did the day trade back to the
+    # prior high (gap up) / low (gap down)? Fix 2026-12-14 (research/retrain_audit_2026-12-14): it
+    # used the full-range gaps above (low > prior high), which by definition never trade back, so
+    # the rate was always 0. The gap midpoints above still use the full-range (unfilled) gaps.
+    prior_high, prior_low = daily["high"].shift(1), daily["low"].shift(1)
+    open_up = daily["open"] > prior_high
+    open_down = daily["open"] < prior_low
     gap_fill = pd.Series(np.nan, index=daily.index, dtype=float)
-    gap_fill.loc[gap_up] = (daily["low"].loc[gap_up] <= daily["high"].shift(1).loc[gap_up]).astype(float)
-    gap_fill.loc[gap_down] = (daily["high"].loc[gap_down] >= daily["low"].shift(1).loc[gap_down]).astype(float)
+    gap_fill.loc[open_up] = (daily["low"].loc[open_up] <= prior_high.loc[open_up]).astype(float)
+    gap_fill.loc[open_down] = (daily["high"].loc[open_down] >= prior_low.loc[open_down]).astype(float)
     gap_fill_rate_20 = gap_fill.shift(1).rolling(20, min_periods=3).mean()
     gap_fill_rate_60 = gap_fill.shift(1).rolling(60, min_periods=5).mean()
 

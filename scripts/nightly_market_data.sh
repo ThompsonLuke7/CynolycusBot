@@ -347,6 +347,18 @@ PYEOF
   futures_bars_exit=$?
   echo "[$(ts)] futures bars exit=$futures_bars_exit (non-critical to entry readiness)"
 
+  # 9d) Schwab-stream equity minute bars vs Alpaca SIP (scripts/stream_recorder/sip_check.py). The recorder builds
+  #     SIP-equivalent 1-minute bars for ~2,900 names from Schwab level one; this re-measures them against SIP each
+  #     night (volume, minute correlation, closes; verdict in Data/stream_recordings/schwab_equity_bars_1m/_checks)
+  #     and stores SIP bars for any minute the stream missed (sip_fill.parquet). Tonight: the regular session;
+  #     the full 04:00-20:00 window the next night (SIP is 15 min late on our plan). ~100 Alpaca requests a day.
+  #     Exit 1 = a day needs a look (still best effort); no live consumer yet.
+  echo "[$(ts)] stream minute bars vs SIP (best effort)"
+  timeout --signal=TERM --kill-after=30s "${NIGHTLY_SIP_CHECK_TIMEOUT_SECONDS:-1200}s" \
+    "$PYTHON" -u -m scripts.stream_recorder.sip_check
+  sip_check_exit=$?
+  echo "[$(ts)] stream bars SIP check exit=$sip_check_exit (non-critical to entry readiness)"
+
   echo "[$(ts)] nightly_market_data.sh complete status=$STATUS"
 
   # 10) Completion stamp. The startup catch-up needs to know when this last

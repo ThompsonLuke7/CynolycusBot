@@ -384,18 +384,23 @@ def _add_cat7_gap(df: pd.DataFrame, session_dates: pd.Series) -> pd.DataFrame:
     o   = df["open"]
     atr = df["atr_14"].replace(0, np.nan)
 
-    # Previous close: last close of the previous session date
-    prev_close = c.copy()
-    prev_close_map: dict = {}
-    last_close_map: dict = {}
-    for ts, row in df[["close"]].iterrows():
-        sd = session_dates.loc[ts]
-        prev_close_map[ts] = last_close_map.get(sd, np.nan)
-        last_close_map[sd] = row["close"]
+    # The session's opening gap: its first REGULAR bar's open vs the previous session's last
+    # REGULAR close (bar start before 16:00 ET; the raw store has an after-hours 16:00 bar on ~1 in
+    # 5 sessions), the same value on every bar of the session (known from the first bar's open on).
+    # Fix 2026-12-14 (research/retrain_audit_2026-12-14): the old per-bar loop keyed the "previous
+    # close" by the bar's OWN session, so it was the previous bar's close: a bar-to-bar change, and
+    # NaN on the 09:30 bar, which made the label builder's dropna remove every session's first bar.
+    et = df.index.tz_convert("America/New_York")
+    regular = (et.hour * 60 + et.minute) < 16 * 60
+    reg = pd.DataFrame({"open": o.to_numpy()[regular], "close": c.to_numpy()[regular],
+                        "_sd": session_dates.to_numpy()[regular]})
+    by_sd = reg.groupby("_sd", sort=True)
+    session_open = session_dates.map(by_sd["open"].first())
+    pc_series = session_dates.map(by_sd["close"].last().shift(1))
+    session_open = pd.Series(session_open.to_numpy(float), index=df.index)
+    pc_series = pd.Series(pc_series.to_numpy(float), index=df.index)
 
-    pc_series = pd.Series(prev_close_map, dtype=float)
-
-    df["gap_pct"]      = (o - pc_series) / pc_series.replace(0, np.nan)
+    df["gap_pct"]      = (session_open - pc_series) / pc_series.replace(0, np.nan)
     df["gap_to_atr"]   = df["gap_pct"] / (atr / c.replace(0, np.nan)).replace(0, np.nan)
     df["overnight_ret"] = df["gap_pct"]  # same concept for equity bars
 

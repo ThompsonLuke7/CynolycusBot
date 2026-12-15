@@ -17,6 +17,9 @@ Bundle (built locally by the module's exporter; `bundle_manifest.json` carries t
 
 Recipe per label variant (fixed in CONFIG before any run):
   * walk-forward folds, embargo >= the label horizon; pooled binary:logistic XGBoost (the Stage 3 recipe);
+    with `early_stopping` in CONFIG (2026-12-14) each fold picks its tree count on an embargoed inner split
+    of its own training rows (last 15% of sessions, logloss, 60 rounds, <= 1,000 trees), then refits on all
+    of them with that count; the final model does the same on every row before the folds' end;
   * a twin trained on labels shuffled WITHIN each cross-section (decision time): a ranker that learned
     nothing still shows top-k excess through a volatility or beta tilt, and the twin shows how much;
   * the standard report in ranking mode (rank correlation between score and the continuous outcome
@@ -38,8 +41,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from strategies.model_training.retrain.common import (FoldStore, config_hash, leak_screen, shuffle_within,
-                                                       walk_forward_folds, write_json)
+from strategies.model_training.retrain.common import (FoldStore, config_hash, inner_split, leak_screen,
+                                                       shuffle_within, walk_forward_folds, write_json)
 
 META_COLS = ["timestamp", "entity", "session", "can_enter"]
 
@@ -220,6 +223,23 @@ def _fit(X: np.ndarray, y: np.ndarray, params: dict, n_trees: int, seed: int):
     return m
 
 
+def early_stopped_trees(X: np.ndarray, y: np.ndarray, rows: np.ndarray, sessions: np.ndarray, n_cols: int, *,
+                        params: dict, es: dict, embargo_sessions: int, seed: int) -> dict[str, Any]:
+    """Tree count for `rows` (a fold's training rows): fit on the inner split's training part, stop when
+    logloss on its last `inner_share` of sessions has not improved for `rounds` trees."""
+    import xgboost as xgb
+
+    a, b = inner_split(rows, sessions, inner_share=es["inner_share"], embargo_sessions=embargo_sessions)
+    m = xgb.XGBClassifier(**params, n_estimators=es["max_trees"], early_stopping_rounds=es["rounds"],
+                          eval_metric="logloss", random_state=seed)
+    X_a = _take(X, a, n_cols)
+    X_b = _take(X, b, n_cols)
+    m.fit(X_a, y[a].astype(int), eval_set=[(X_b, y[b].astype(int))], verbose=False)
+    n = int(m.best_iteration) + 1
+    return {"n_trees": n, "inner_logloss": float(m.best_score), "capped": n >= es["max_trees"],
+            "inner_rows": [int(len(a)), int(len(b))]}
+
+
 def _take(X: np.ndarray, rows: np.ndarray, n_cols: int) -> np.ndarray:
     idx = np.flatnonzero(rows) if rows.dtype == bool else rows
     return X[idx, :n_cols]
@@ -259,7 +279,8 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
     results: dict[str, Any] = {"unit": unit, "config": cfg, "config_hash": config_hash(cfg), "device": device,
                                "smoke": {"max_folds": max_folds, "n_trees_override": n_trees_override},
                                "rows": int(len(df)), "features": nF, "entities": int(df["entity"].nunique()),
-                               "decision_times": int(xsec.max() + 1)}
+                               "decision_times": int(xsec.max() + 1), "hygiene": meta.get("hygiene"),
+                               "early_stopping": cfg.get("early_stopping")}
     log(f"{unit}: {len(df):,} rows x {X.shape[1]} columns ({X.nbytes / 1e9:.1f} GB), "
         f"{results['entities']} tickers, {results['decision_times']:,} decision times")
 
@@ -299,13 +320,23 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
         y = df[spec["column"]].to_numpy(float)
         valid = np.isfinite(y)
         seed = cfg["seeds"].get(label_name, 42)
-        n_trees = n_trees_override or cfg["n_trees"].get(label_name, 400)
+        es = None if n_trees_override else cfg.get("early_stopping")
+        fixed = n_trees_override or (None if es else cfg["n_trees"].get(label_name, 400))
+
+        def trees_for(rows):
+            if fixed:
+                return {"n_trees": int(fixed)}
+            return early_stopped_trees(X, y, rows, sessions, n_cols, params=params, es=es,
+                                       embargo_sessions=cfg["folds"]["embargo_sessions"], seed=seed)
+
         for fold in folds:
             if store.has(name, fold.k):
                 log(f"{name} fold {fold.k}: checkpoint found, skipped")
                 continue
             t0 = time.time()
             tr, te = fold.train & valid, fold.test
+            trees = trees_for(tr)
+            n_trees = trees["n_trees"]
             X_tr = _take(X, tr, n_cols)
             model = _fit(X_tr, y[tr], params, n_trees, seed)
             twin = _fit(X_tr, shuffle_within(y[tr], xsec[tr], seed=seed + 1000 + fold.k), params, n_trees, seed)
@@ -313,10 +344,12 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
             X_te = _take(X, te, n_cols)
             part = pd.DataFrame({"timestamp": df["timestamp"][te].to_numpy(), "entity": df["entity"][te].to_numpy(),
                                  "score": model.predict_proba(X_te)[:, 1], "control": twin.predict_proba(X_te)[:, 1],
-                                 "fold": fold.k})
+                                 "fold": fold.k, "n_trees": n_trees,
+                                 "inner_logloss": trees.get("inner_logloss", np.nan)})
             store.save(name, fold.k, part)
             log(f"{name} fold {fold.k} {fold.test_start.date()}..{fold.test_end.date()}: train {int(tr.sum()):,} "
-                f"test {int(te.sum()):,} ({time.time() - t0:.0f}s)")
+                f"test {int(te.sum()):,}, {n_trees} trees{' (CAPPED)' if trees.get('capped') else ''} "
+                f"({time.time() - t0:.0f}s)")
         oof = store.load_all(name)
         oof["timestamp"] = pd.to_datetime(oof["timestamp"], utc=True)
         exit_col = spec.get("exit_col", "exit_ts")
@@ -342,8 +375,11 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
         fr.to_parquet(out_dir / name / "oof.parquet", index=False)
         results["variants"][name] = {"label": spec, "arm": arm, "overall": rep["overall"],
                                      "skill": {"model": float(rep["overall"]["ic_mean"]), "twin": _ic_mean(pred, "control")},
-                                     "skill_metric": "mean IC within each decision time", "policy": pol}
+                                     "skill_metric": "mean IC within each decision time", "policy": pol,
+                                     "trees_by_fold": _trees_by_fold(oof)}
         fin = valid & (df["timestamp"] < pd.Timestamp(cfg["folds"]["end"], tz="UTC")).to_numpy()
+        trees_fin = trees_for(fin)
+        n_trees = trees_fin["n_trees"]
         X_fin = _take(X, fin, n_cols)
         final = _fit(X_fin, y[fin], params, n_trees, seed)
         del X_fin
@@ -351,12 +387,20 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
         final.get_booster().save_model(str(out_dir / name / "final_model.ubj"))
         write_json(out_dir / name / "final_model_meta.json",
                    {"features": feats + (arm_cols if arms[arm] else []), "n_trees": n_trees, "seed": seed,
-                    "rows": int(fin.sum()), "config_hash": config_hash(cfg)})
+                    "early_stopping": trees_fin, "rows": int(fin.sum()), "config_hash": config_hash(cfg)})
         log(f"{name}: report + replay + final model written")
     results["headline"] = headline(results)
     results["seconds"] = round(time.time() - t_start, 1)
     write_json(out_dir / "results.json", results)
     return results
+
+
+def _trees_by_fold(oof: pd.DataFrame) -> dict[int, dict]:
+    """Tree count and inner logloss of each fold's model (constant columns of its checkpoint)."""
+    if "n_trees" not in oof.columns:
+        return {}
+    g = oof.groupby("fold")[["n_trees", "inner_logloss"]].first()
+    return {int(k): {"n_trees": int(r["n_trees"]), "inner_logloss": float(r["inner_logloss"])} for k, r in g.iterrows()}
 
 
 def _ic_mean(pred: pd.DataFrame, col: str) -> float:

@@ -462,3 +462,236 @@ Writeup: [SPY options levels from Databento OPRA: rebuild check and history purc
 - Data/API: Databento `OPRA.PILLAR` (`definition`, `statistics`, `cbbo-1m`) via the historical API and
   `metadata.get_cost`; Databento `GLBX.MDP3` `ohlcv-1m` for the FOMC 2010–2026 futures bars; Alpaca SIP SPY 1-minute
   bars; live Amethyst ladder snapshots.
+
+## 2026-12-08 — SPY feature audit: look-ahead and start-dependent features
+
+Writeup: [SPY features: which ones peek at the future, and which ones depend on where the data starts?](./spy_feature_audit_2026-12-08/README.md).
+
+- twopirllc, pandas-ta 0.4.71b0 source (installed package; `overlap/ichimoku.py`, `volume/vhm.py`, `volume/pvi.py`,
+  `statistics/tos_stdevall.py`, `trend/dpo.py`): https://github.com/twopirllc/pandas-ta (publication date: n/a, package version cited).
+- twopirllc/pandas-ta, issue #60 (look-ahead in centered/shifted indicators, referenced by the ichimoku and dpo docstrings):
+  https://github.com/twopirllc/pandas-ta/issues/60 (date not checked).
+- Python Software Foundation, `statistics.pstdev(data, mu=None)`, Python 3 documentation:
+  https://docs.python.org/3/library/statistics.html#statistics.pstdev
+- pandas development team, `pandas.DataFrame.resample` (`origin`, default `'start_day'`), pandas 2.3 documentation:
+  https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.resample.html
+- Data/API: Alpaca IEX 1-minute SPY/VIXY bars (`Data/research/minute_bars_iex_split`); the live runtime SPY minute cache
+  (`Data/raw/spy/spy_intraday_1min_runtime_rth_cache.parquet`); the live SPY models' training table `Data/processed/spy/datasets/10min_shift1`.
+
+## 2026-12-09 — Live review 12-07/12-08 and the 12-08 runners (APP, AVAV, IBM); opening-discovery base rate (exploratory)
+
+Writeup: [Live Secretary, period review 2026-12-07 to 2026-12-08](./daily_live_reports/2026-12-07_to_2026-12-08.md);
+code in [`in_play_scanner_2026-12-08/`](./in_play_scanner_2026-12-08/).
+
+- No external papers or articles.
+- Data/API: Alpaca SIP daily, 5-minute and 1-minute bars (750-name live opening-discovery universe + SPY/QQQ,
+  2026-02-15..2026-05-14 and 2026-10-25..2026-12-08) and IEX 1-minute bars (APP/IBM/AVAV/SPY/QQQ, 12-08) via `alpaca-py`;
+  Alpaca news API (`NewsClient`; items attributed to fiscal.ai) for APP/AVAV/IBM 12-05..12-08 headlines and timestamps;
+  live catalyst ledger `signals/news/data/processed/live_catalyst_records.parquet` (Google News RSS, yfinance);
+  Yahoo earnings archive `yahoo_earnings_events.parquet` (AVAV 12-08 after-close date); broker paper-account snapshots
+  and module ledgers listed in the writeup's Sources section.
+- Headline text quoted in the writeup comes from those feeds; publisher pages were not opened (titles only).
+
+## 2026-12-10 — Pre-registered test: mid-session "speeding up" triggers vs the same-moment universe (2025)
+
+Writeup: [In-play triggers, pre-registered 2025 test](./in_play_prereg_2026-12-10/README.md);
+pre-registration [PREREGISTRATION.md](./in_play_prereg_2026-12-10/PREREGISTRATION.md).
+
+- No external papers or articles.
+- Data/API: Alpaca Market Data API v2 via `alpaca-py` — SIP 1-minute bars (09:30-16:00 ET, raw) and SIP daily bars
+  (raw) for the 750-name live opening-discovery universe as of 2026-12-08 plus SPY/QQQ, every NYSE session of 2025
+  (https://docs.alpaca.markets/docs/historical-stock-data-1, https://docs.alpaca.markets/us/reference/stockbars); Alpaca News API (`NewsClient`, items attributed to
+  fiscal.ai), probed for 2024-06..2026-05 coverage (news documentation link not checked; coverage measured directly); the
+  project's `news_records.parquet` checked for 2025 intraday timestamps; NYSE session calendar from `core.calendar`.
+
+## 2026-12-14 — History backfill for the retrain (regime panel, economic calendar, context block)
+
+Writeup: [History backfill for the retrain](./history_backfill_2026-12-14/README.md).
+
+- State Street Global Advisors, "State Street Global Advisors Announces that Changes to the Financial Select Sector Index
+  will Result in Modifications to The Financial Select Sector SPDR Fund", Business Wire, 2016-06-08:
+  https://www.businesswire.com/news/home/20160608006488/en/State-Street-Global-Advisors-Announces-that-Changes-to-the-Financial-Select-Sector-Index-will-Result-in-Modifications-to-The-Financial-Select-Sector-SPDR%C2%AE-Fund
+- etf.com, "'XLF' Investors Face Tax Bill After Index Revamp" (2016; exact date not checked):
+  https://www.etf.com/sections/news/xlf-investors-face-tax-bill-after-index-revamp (XLF special dividend of XLRE shares,
+  ex 2016-09-19).
+- Board of Governors of the Federal Reserve System, FOMC calendars and historical pages,
+  https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm and fomchistorical{YEAR}.htm (2015-2021 scheduled
+  meeting dates; checked against `Data/research/fomc/events.parquet`).
+- Data/API: Alpaca Market Data API, SIP daily bars (`adjustment=split`), 18 ETFs, 2016-01-04..2026-12-11 (no bars exist
+  before 2016-01-04); Yahoo Finance daily bars via `yfinance` 1.1.0 (`auto_adjust=False`, unofficial API), 2015-2016;
+  research PIT cache `Data/research/bars_1d_sip_adj_pit`, sector history `Data/research/sector_history_pit`; live 1d
+  cache and live regime panel (parity only).
+- Alpaca, "About Market Data API" (documentation, accessed 2026-12-14):
+  https://docs.alpaca.markets/docs/about-market-data-api (Basic: real-time IEX, newest 15 minutes of SIP refused;
+  Algo Trader Plus $99/month, real-time SIP + OPRA). Volume follow-up in the same writeup.
+- Alpaca, "Alpaca Elite" (product page, accessed 2026-12-14): https://alpaca.markets/elite (free Algo Trader Plus
+  for personal use with a $100k deposit); launch post (2024, exact date not checked):
+  https://alpaca.markets/blog/introducing-alpaca-elite-low-cost-advanced-algorithmic-trading-with-white-glove-support/
+- Data/API: Charles Schwab Trader API price history (minute and daily candles via schwab-py) for SPY, AAPL, SOFI,
+  CELH, fetched 2026-12-14 ([schwab_volume_probe.py](./history_backfill_2026-12-14/schwab_volume_probe.py)).
+
+## 2026-12-14 — Economic calendar: published NFP/CPI release dates instead of date rules
+
+Writeup: [Economic calendar: published release dates instead of date rules](./econ_calendar_fix_2026-12-14/README.md).
+
+- U.S. Bureau of Labor Statistics, "Employment Situation" news release archive,
+  https://www.bls.gov/bls/news-release/empsit.htm (accessed 2026-12-14; 2015-2026 release dates from the PDF names).
+- U.S. Bureau of Labor Statistics, "Consumer Price Index" news release archive,
+  https://www.bls.gov/bls/news-release/cpi.htm (accessed 2026-12-14; release dates and the October 2025
+  "Not published because of 2025 lapse in federal government appropriations" note).
+- U.S. Bureau of Labor Statistics, release schedules, https://www.bls.gov/schedule/news_release/empsit.htm and
+  https://www.bls.gov/schedule/news_release/cpi.htm (accessed 2026-12-14; 2027 dates).
+- Data/API: Federal Reserve Bank of St. Louis, FRED API `fred/release/dates`, releases 50 and 10,
+  https://fred.stlouisfed.org/docs/api/fred/release_dates.html (fetched 2026-12-14; independent check of every date).
+- Data/API: Alpaca Market Data API, SIP SPY daily bars 2016-01-04..2026-12-11 (session list only).
+
+## 2026-12-14 — Alpaca paper-account performance audit
+
+Writeup [Alpaca paper-account performance audit, December 9–14](./daily_live_reports/2026-12-09_to_2026-12-14.md).
+
+- Alpaca, Trading API [Retrieve Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2), [Get Account](https://docs.alpaca.markets/us/reference/getaccount-1), [Get Account Portfolio History](https://docs.alpaca.markets/us/reference/getaccountportfoliohistory-1), and [Get US Market Calendar](https://docs.alpaca.markets/us/reference/legacycalendar). Paper endpoint and documentation accessed December 14, 2026.
+- Alpaca, Market Data API [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars). Raw SIP daily closes for SPY, QQQ, IWM and selected holdings, retrieved December 14, 2026.
+- Alpaca, [Paper Trading](https://docs.alpaca.markets/us/docs/paper-trading), accessed December 14, 2026.
+
+## 2026-12-10 — Retrain units leak audit (swing_30m, momentum/HTF, Meta, context block)
+
+Writeup: [Retrain units: does any of them train on the future?](./training_leak_audit_2026-12-10/README.md).
+
+- Travis L. Johnson and Eric C. So, "Time Will Tell: Information in the Timing of Scheduled Earnings News",
+  *Journal of Financial and Quantitative Analysis* 53(6), 2431-2464, December 2018 (online 2018-10-05):
+  https://doi.org/10.1017/S0022109018000492 (accepted manuscript: https://dspace.mit.edu/handle/1721.1/122364).
+- Data/API: retrain kit bundles `Data/retrain_kit/cynolycus_retrain/bundles/*`; Yahoo Finance bulk earnings calendar
+  (unofficial `query1.finance.yahoo.com/v1/finance/visualization`, via `signals/events/yahoo_earnings.py`) with the shared
+  yfinance earnings history as untimed fill; Alpaca daily bars (research PIT cache `Data/research/bars_1d_sip_adj_pit`,
+  live 1d cache via `load_1d`), the 1h/4h bars of the 1h-clock build and IEX 1-minute SPY bars; 30m processed features
+  `Data/research/swing_30m_wide_20261203`; rule-based economic calendar `signals/events/economic_calendar.py`
+  (hard-coded FOMC dates 2022-2027, NFP first-Friday rule, rule-estimated CPI dates).
+
+## 2026-12-09 — How many expiries do SPY options levels need? TA / options levels on 2023–2026 history
+
+Writeup: [How many expiries do SPY options levels need?](./level_scope_2026-12-09/README.md) (pre-registration
+[`03_preregistration.md`](./level_scope_2026-12-09/03_preregistration.md)).
+
+- Data/API: Databento `OPRA.PILLAR` historical API (`definition`, `statistics` stat_type 9, `cbbo-1m`; tags `ladder`
+  0–2 DTE and `d34` 3–4 DTE) and `metadata.get_cost` (including a free quote for 2016–2022 same-day expiries);
+  Databento docs, [OPRA Pillar dataset](https://databento.com/docs/datasets/opra-pillar) and
+  [statistics schema](https://databento.com/docs/schemas-and-data-formats/statistics) (accessed 2026-12-08).
+- Data/API: Alpaca Market Data API, SIP SPY 1-minute (regular and premarket) and daily bars.
+- Databento, "Introducing new CME pricing plans", https://databento.com/blog/introducing-new-cme-pricing-plans (date
+  not checked); "Updates to subscription pricing", https://databento.com/blog/updates-to-subscription-pricing
+  (effective 2026-06-22); "Live data guide", https://databento.com/docs/portal/live-data (accessed 2026-12-10). Used
+  for the live CME depth cost; the mapping of the $1,750 and $4,500 rates to plan names was not confirmed.
+- Alex Golec, schwab-py "Streaming Client" documentation, https://schwab-py.readthedocs.io/en/latest/streaming.html
+  (accessed 2026-12-10; third-party wrapper docs). Used for which Schwab book services exist.
+- 2026-12-14 follow-ups in the same writeup (explanation with dates, context splits, Colab unit `spy_levels`,
+  pre-registration [`08_ml_preregistration.md`](./level_scope_2026-12-09/08_ml_preregistration.md)): no external
+  sources. Data: the same OPRA/Alpaca inputs plus the internal market context block `context-block@2`
+  (`Data/research/context_block/context_block_v2_market.parquet`).
+
+## 2026-12-14 — Pre-retrain audit: model hypotheses, feature quality, data sources, the Iran example
+
+Writeup: [Pre-retrain audit](./retrain_audit_2026-12-14/README.md).
+
+- Fortune / Associated Press, "Wall Street wavers on Middle East missile news", 2024-10-01:
+  https://fortune.com/2024/10/01/stock-market-today-dow-sp500-nasdaq-3/
+- Kitco (Reuters wire), "Indexes end down as Iran launches missiles at Israel; defense shares rise", 2024-10-01:
+  https://www.kitco.com/news/off-the-wire/2024-10-01/indexes-end-down-iran-launches-missiles-israel-defense-shares-rise
+- Fortune, "Markets edge higher Monday after Iran fires missiles at U.S. base in Qatar", 2025-06-23:
+  https://fortune.com/2025/06/23/markets-edge-higher-monday-after-iran-fires-missiles-at-u-s-base-in-qatar/
+- ABC7 / Associated Press, "Stocks rise and oil tumbles as Wall Street hopes for a limited retaliation after US strikes
+  on Iran", 2025-06-23: https://abc7.com/post/oil-flip-flops-shares-are-mixed-us-strikes-iranian-nuclear-sites/16824897/
+- Al Jazeera, "US stocks end sharply higher; Nasdaq gains 3 percent", 2022-02-24:
+  https://www.aljazeera.com/economy/2022/2/24/us-stocks-end-sharply-higher-nasdaq-gains-3
+- Kiplinger, "Stock Market Today: Russian Invasion Sparks Roller-Coaster Day for Stocks", 2022-02-24:
+  https://kiplinger.com/investing/stocks/604279/stock-market-today-022422-russian-invasion-sparks-roller-coaster
+- Fortune / Associated Press, "Oil prices jump and Dow plummets 1.8% after Israel's attack on Iran stokes fears of wider
+  war", 2025-06-13: https://fortune.com/2025/06/13/oil-prices-dow-stock-market/
+- CBS News, market report 2025-06-13 (title not checked): https://www.cbsnews.com/news/stocks-down-israel-attack-on-iran-6-13-2025
+- CNBC, market report 2020-01-03 (title not checked):
+  https://www.cnbc.com/2020/01/03/what-happened-to-stock-market-friday-us-iran-tensions-hit-stocks.html
+- CBS News, "Stocks slump after Soleimani assassination", 2020-01-03:
+  https://www.cbsnews.com/news/us-stock-market-drops-friday-following-soleimani-assassination
+- Data/API: Alpaca Market Data SIP daily bars (`Data/research/bars_1d_sip_adj/SPY.parquet`); retrain kit bundles
+  `Data/retrain_kit/cynolycus_retrain/bundles/*` (Alpaca IEX/SIP minute, 30m, 1h, daily bars; FRED Treasury rates; BLS/Fed
+  calendar; Yahoo earnings); internal news archive `signals/meta_context/data/processed/news_catalyst_per_record.parquet`.
+  Article bodies were not read in full; used for event dates and timing only.
+
+## 2026-12-14 — Live data at SIP quality from the Schwab stream (volume match, symbol limits)
+
+Writeup: [Live data at SIP quality for free](./live_feed_sip_vs_schwab_2026-12-14/README.md).
+
+- Data/API: Charles Schwab Trader API streamer via schwab-py 1.5.1 (LEVELONE_EQUITIES, LEVELONE_OPTIONS, CHART_EQUITY);
+  book recorder raw recordings `Data/stream_recordings/schwab/2026-12-07..14`; symbol caps measured 2026-12-14.
+- schwab-py, "Streaming Client" documentation: https://schwab-py.readthedocs.io/en/latest/streaming.html (accessed
+  2026-12-14; service list, no symbol caps).
+- Charles Schwab, "Schwab Trader API Streamer Guide" (unofficial copy on Scribd, date not shown):
+  https://www.scribd.com/document/756325334/Schwab-Trader-API-Streamer-Guide (one streamer connection per user;
+  REACHED_SYMBOL_LIMIT code). Incomplete source details: not the official developer-portal copy.
+- Data/API: Alpaca Market Data API SIP and IEX 1-minute bars, 2026-12-07..14, fetched 2026-12-14; Alpaca, "About
+  Market Data API", https://docs.alpaca.markets/docs/about-market-data-api (accessed 2026-12-14).
+- Build 2026-12-14/15 (same writeup, "What was built", "Storage"): Data/API: Schwab LEVELONE_EQUITIES for ~2,900
+  universe names (the collector, `scripts/stream_recorder/minute_bars.py`); Alpaca SIP 1-minute bars (raw) for the
+  nightly check (`scripts/stream_recorder/sip_check.py`); Alpaca SIP 30-minute bars (split) 2021-01..2026-12 for the
+  swing_30m store (`scripts/research_data/fetch_swing_30m_sip.py`); Alpaca SIP 1-minute SPY/VIXY 2016-01..2026-11
+  for the SPY minute grid @2.
+- Microsoft, "How to manage WSL disk space", Microsoft Learn: https://learn.microsoft.com/en-us/windows/wsl/disk-space
+  (accessed 2026-12-15; default 1 TB virtual disk; no page found documenting `--set-sparse`).
+- Microsoft Q&A, "How do I resolve my WSL virtual disk compression issue" (community answer, date not shown):
+  https://learn.microsoft.com/en-us/answers/questions/1658998/how-do-i-resolve-my-wsl-virtual-disk-compression-i
+  (Optimize-VHD refuses a sparse disk). Incomplete source details: community answer, not official documentation.
+- Docker Community Forums, "Docker Desktop WSL2 — VHDX grows by ~1.5GB after every update, no way to reclaim space"
+  (user post, date not shown): https://forums.docker.com/t/docker-desktop-wsl2-vhdx-grows-by-1-5gb-after-every-update-no-way-to-reclaim-space/151729
+  (sparse mode refused behind a data-corruption warning). Incomplete source details: user report.
+
+## 2026-12-14 — Advisory review of the retrain hypotheses (logic, execution, economics, additions)
+
+Writeup: [ADVICE.md](./retrain_audit_2026-12-14/ADVICE.md) (companion to the pre-retrain audit above).
+
+- Grinold, R. C. (1989). The Fundamental Law of Active Management. Journal of Portfolio Management 15(3), 30-37:
+  https://doi.org/10.3905/jpm.1989.409211
+- Gao, L., Han, Y., Li, S. Z., Zhou, G. (2018). Market intraday momentum. Journal of Financial Economics 129(2), 394-414:
+  https://econpapers.repec.org/RePEc:eee:jfinec:v:129:y:2018:i:2:p:394-414
+- Baltussen, G., Da, Z., Lammers, S., Martens, M. (2021). Hedging demand and market intraday momentum. Journal of
+  Financial Economics 142(1), 377-403: https://doi.org/10.1016/j.jfineco.2021.04.029
+- Cheng, M., Madhavan, A. (2009). The Dynamics of Leveraged and Inverse Exchange-Traded Funds. Journal of Investment
+  Management 7(4), 43-62: https://www.joim.com/the-dynamics-of-leveraged-and-inverse-exchange-traded-funds/ (no DOI found)
+- Nagel, S. (2012). Evaporating Liquidity. Review of Financial Studies 25(7), 2005-2039: https://doi.org/10.1093/rfs/hhs066
+- Heston, S. L., Korajczyk, R. A., Sadka, R. (2010). Intraday Patterns in the Cross-section of Stock Returns. Journal of
+  Finance 65(4), 1369-1407: https://doi.org/10.1111/j.1540-6261.2010.01573.x
+- Jegadeesh, N., Titman, S. (1993). Returns to Buying Winners and Selling Losers. Journal of Finance 48(1), 65-91:
+  https://doi.org/10.1111/j.1540-6261.1993.tb04702.x
+- Da, Z., Gurun, U. G., Warachka, M. (2014). Frog in the Pan: Continuous Information and Momentum. Review of Financial
+  Studies 27(7). DOI not verified this session; summary used:
+  https://alphaarchitect.com/2015/11/23/frog-in-the-pan-identifying-the-highest-quality-momentum-stocks/
+- George, T. J., Hwang, C.-Y. (2004). The 52-Week High and Momentum Investing. Journal of Finance 59(5), 2145-2176:
+  https://doi.org/10.1111/j.1540-6261.2004.00695.x
+- Daniel, K., Moskowitz, T. J. (2016). Momentum crashes. Journal of Financial Economics 122(2), 221-247:
+  https://doi.org/10.1016/j.jfineco.2015.12.002
+- Barroso, P., Santa-Clara, P. (2015). Momentum has its moments. Journal of Financial Economics 116(1), 111-120:
+  https://doi.org/10.1016/j.jfineco.2014.11.010
+- Bali, T. G., Cakici, N., Whitelaw, R. F. (2011). Maxing out: Stocks as lotteries and the cross-section of expected
+  returns. Journal of Financial Economics 99(2), 427-446: https://doi.org/10.1016/j.jfineco.2010.08.014
+- Grossman, S. J., Stiglitz, J. E. (1980). On the Impossibility of Informationally Efficient Markets. American Economic
+  Review 70(3), 393-408: https://www.jstor.org/stable/1805228
+- McLean, R. D., Pontiff, J. (2016). Does Academic Research Destroy Stock Return Predictability? Journal of Finance 71(1),
+  5-32: https://doi.org/10.1111/jofi.12365
+- Harvey, C. R., Liu, Y., Zhu, H. (2016). ... and the Cross-Section of Expected Returns. Review of Financial Studies 29(1),
+  5-68: https://doi.org/10.1093/rfs/hhv059
+- Bailey, D. H., López de Prado, M. (2014). The Deflated Sharpe Ratio. Journal of Portfolio Management 40(5), 94-107:
+  https://doi.org/10.3905/jpm.2014.40.5.094
+- Gu, S., Kelly, B., Xiu, D. (2020). Empirical Asset Pricing via Machine Learning. Review of Financial Studies 33(5),
+  2223-2273: https://doi.org/10.1093/rfs/hhaa009
+- U.S. SEC (2010). Amendments to Regulation SHO (Rule 201), Release No. 34-61595:
+  https://www.sec.gov/rules/final/2010/34-61595.pdf (release number from memory; not re-checked this session)
+- Data/API: Alpaca SIP minute bars (`Data/research/minute_bars_sip_split`, SPY 2021-2025), momentum 1h-clock matrix
+  (`strategies/momentum_expansion/data/training_export_1h_clock`, 2021-2025 16:00 rows), 30m retrain bundle (2024);
+  dispersion and selection-intensity numbers measured 2026-12-14.
+
+## 2026-12-15 — Swing capture, watchlist and subgroup audit
+
+Writeup [Which swings did CynolycusBot catch?](./swing_capture_2026-12-15/README.md)
+
+- Alpaca, [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars), [Retrieve Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2) and [Paper Trading](https://docs.alpaca.markets/us/docs/paper-trading), undated. Local raw and adjusted SIP histories, universe snapshots and paper reconciliation journals.
+- [Finnhub Company News](https://finnhub.io/docs/api/company-news), [Google News](https://news.google.com/) and [Yahoo Finance Earnings Calendar](https://finance.yahoo.com/calendar/earnings), rolling feeds. Local timestamp and coverage checks only. Individual publisher links are incomplete.
+- OCC, [Equity Options](https://www.theocc.com/clearance-and-settlement/clearing/equity-options-product-specifications) and Options Industry Council, [Option Price Behavior](https://www.optionseducation.org/referencelibrary/faq/option-price-behavior), undated.
+- Kenneth R. French, [Detail for Daily Momentum Factor](https://mba.tuck.dartmouth.edu/pages/Faculty/ken.french/Data_Library/det_mom_factor_daily.html), undated. Kent Daniel and Tobias J. Moskowitz, [Momentum Crashes](https://www.nber.org/papers/w20439), NBER Working Paper 20439, 2014.

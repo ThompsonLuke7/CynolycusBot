@@ -220,6 +220,18 @@ These rules come from earlier misses, so each one is required:
     10-minute bars, the grid's settings (no date features on higher timeframes, liquidity block) and
     IEX input. A full rebuild took 40-50 s per decision, so a per-minute grid could not run without
     this. `scripts/spy_tree_frame_parity.py` is the replay check to repeat against the grid recipe.
+  - 2026-12-09: SPY unit is now `spy-daytrader-retrain@4` (feature audit,
+    `research/spy_feature_audit_2026-12-08`): ICS_26 (a future close), VHM_610 (whole-series scale)
+    and 19 features that need more than the live buffer's 128 sessions are excluded, leaving 1,446
+    features. The kit's SPY bundle has been re-exported. When wiring live, also pass the grid's
+    `minute_grid.HTF_ORIGIN` as the tree frame's `htf_origin`; today's default is the old models'
+    `TREE_HTF_ORIGIN`, and 4h bars cut from the other origin are an hour off.
+  - 2026-12-15: SPY unit is `spy-daytrader-retrain@7` on SIP features (user 12-14: "update spy day trader
+    ... to the full sip feed"): `minute_grid --feature-feed sip` = `spy-minute-grid@2`
+    (`Data/processed/spy/minute_grid_sip`, SIP 1-minute SPY/VIXY 2016-01..2026-11), rows from 2017-01-03 (grid warm 2016-05-27; the context block starts 2017-01-03).
+    Live wiring therefore needs SIP-equivalent minute bars, not the IEX stream: the book recorder's Schwab
+    level-one bars (`Data/stream_recordings/schwab_equity_bars_1m`, checked against SIP nightly), switched in
+    the same release as the model (checklist #50). research/live_feed_sip_vs_schwab_2026-12-14.
 
 **Unit status (2026-12-02, kit complete for ONE overnight run; user: "run this training once through"):**
 

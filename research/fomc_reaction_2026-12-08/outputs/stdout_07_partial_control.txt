@@ -1,0 +1,24 @@
+meeting days with a straddle: 85 of 85; DTE counts {0: 78, 1: 2, 2: 5}
+control Wednesdays: 36 of 142
+data check (13:55->14:30, n 121): corr(call, SPY) +0.81; corr(straddle, |SPY|) +0.47
+
+Primary + exits (P&L in % of premium):
+  FOMC exit 14:30: ask->bid -8.9% [-12.8, -4.3] hit 18% n 85 | mid->mid -6.6% (median -9.8%)
+  FOMC exit 15:00: ask->bid -9.3% [-17.1, -0.1] hit 25% n 85 | mid->mid -6.6% (median -15.5%)
+  FOMC exit 15:55: ask->bid -7.7% [-21.4, +9.4] hit 35% n 85 | mid->mid -6.1% (median -16.9%)
+
+Same window as the control (2023-03..2026-05):
+  FOMC 2023-26 exit 14:30: ask->bid -4.5% [-11.6, +6.5] hit 19% n 26 | mid->mid -3.0% (median -9.4%)
+  FOMC 2023-26 exit 15:00: ask->bid -0.9% [-19.5, +23.7] hit 27% n 26 | mid->mid +1.3% (median -15.3%)
+  FOMC 2023-26 exit 15:55: ask->bid -2.2% [-34.9, +46.4] hit 35% n 26 | mid->mid -0.4% (median -28.5%)
+  other Wed exit 14:30: ask->bid -5.0% [-8.4, -1.5] hit 36% n 36 | mid->mid -3.2% (median -4.0%)
+  other Wed exit 15:00: ask->bid -8.5% [-15.8, +0.4] hit 19% n 36 | mid->mid -6.4% (median -14.8%)
+  other Wed exit 15:55: ask->bid -11.8% [-28.2, +6.6] hit 33% n 36 | mid->mid -8.4% (median -36.0%)
+  FOMC: straddle mid at 13:55 = 0.65% of SPY (median); realized |13:55->15:55| / straddle mid: median 0.67, mean 0.84
+  other Wed: straddle mid at 13:55 = 0.28% of SPY (median); realized |13:55->15:55| / straddle mid: median 0.65, mean 0.78
+
+Exploratory splits (exit 15:55, ask->bid):
+  regime=hiking+CPI>3: +5.4% [-22.0, +33.2] n 14
+  regime=other: -10.3% [-26.1, +9.2] n 71
+  vix_hi=False: -1.3% [-25.3, +29.8] n 43
+  vix_hi=True: -14.3% [-27.0, -1.3] n 42

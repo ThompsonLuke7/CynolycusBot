@@ -337,6 +337,42 @@ def check_decision_context(day: date) -> Check:
     return Check("decision_context", "WARN" if problems else "PASS", detail + ("; " + "; ".join(problems) if problems else ""))
 
 
+STRUCTURE_CONFIG = REPO / "strategies/intraday_structure/config/intraday_structure_v1.json"
+
+
+def check_opening_discovery(day: date, *, min_names: int = 3) -> Check:
+    """The opening scanner promoted at least one name it found today.
+
+    A fresh emission carries the prior session's close date; merged and carried
+    candidates keep older emissions' metadata, so source tags alone overcount.
+    Catches the 2026-11-25..12-09 silence (IEX stream volume paced against a SIP
+    ADV: every pace 0.02-0.07, nothing promoted, no error logged).
+    """
+    try:
+        enabled = json.loads(STRUCTURE_CONFIG.read_text()).get("opening_discovery", {}).get("enabled", False)
+    except (OSError, ValueError):
+        enabled = True
+    if not enabled:
+        return Check("opening_discovery", "SKIP", "opening_discovery disabled in config")
+    rows = _lines_for_date(IS_DIR / "decision_events.jsonl", day, key="event_time")
+    if not rows:
+        return Check("opening_discovery", "SKIP", f"no intraday decision events on {day}")
+    prior = prev_trading_day(day).isoformat()
+    fresh: dict[str, str] = {}
+    for r in rows:
+        c = (r.get("payload") or {}).get("candidate") or {}
+        meta = c.get("metadata") or {}
+        if "opening_momentum" in (c.get("sources") or ()) and meta.get("prior_close_date") == prior:
+            fresh.setdefault(str(r.get("ticker")), str(meta.get("discovery_trigger")))
+    triggers = Counter(fresh.values())
+    if len(fresh) < min_names:
+        # 12-09 under the bug: one name (MOD, +24% gap) cleared the ~30x-low pace; a working scanner fills dozens.
+        return Check("opening_discovery", "WARN",
+                     f"opening scanner promoted {len(fresh)} names on {day} ({sorted(fresh)}) across {len(rows):,} "
+                     "decision events (near-silent feed: check volume_pace units / baselines in the server log)")
+    return Check("opening_discovery", "PASS", f"{len(fresh)} names promoted ({dict(triggers)})")
+
+
 CHECKS = (
     ("state_store", lambda d: check_state_store()),
     ("intraday_carried_setups", check_carried_setups),
@@ -349,6 +385,7 @@ CHECKS = (
     ("refresher_steps", check_refresher),
     ("meta_matrix_full_bar", check_meta_matrix),
     ("decision_context", check_decision_context),
+    ("opening_discovery", check_opening_discovery),
 )
 
 

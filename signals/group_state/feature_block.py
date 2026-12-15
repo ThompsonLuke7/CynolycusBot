@@ -13,6 +13,11 @@ Scales:
   market  (one row per session) the share of liquid names above their 20-session average, the share of
           sectors with >= 2 / >= 3 flags, and the 7-vote regime count (signals/market_regime/regime_vote.py)
 
+Young names: a stock enters (its own rows, a month's liquid list, sector membership, market breadth) only
+from its MIN_BARS-th bar on, counted as of each date. @1 kept a stock when it had MIN_BARS bars by the END
+of the cache, so a name that had just listed could join a sector before it had the history
+(research/training_leak_audit_2026-12-10: <= 0.04 sd, one test date in four).
+
 Time rule: a value at session t uses daily bars up to and including t. It is stamped ``available_at``
 = t 20:00 ET; market rows use the later of that and the regime row's own stamp. The join helpers match a
 decision at time T to the latest row with available_at <= T. So any decision made during session t sees
@@ -20,11 +25,15 @@ session t-1, as the nightly live path would. A row older than ``MAX_STALE_DAYS``
 value is NaN, never carried forward.
 
 Research inputs:
-  Data/research/bars_1d_sip_adj_pit (PIT, delisted names included, ends 2026-09-24)
-  Data/research/sector_history_pit/sector_assignments_pit.parquet
-  Data/shared/market_regime/daily_regime.parquet
+  Data/research/bars_1d_sip_adj_pit (PIT, delisted names included, 2016-01-04 .. 2026-09-24)
+  Data/research/sector_history_pit/sector_assignments_pit.parquet (monthly from 2017-01)
+  Data/research/market_regime_training/daily_regime_training.parquet (signals.market_regime.training_panel:
+      the live panel's formulas on SIP history from 2016 with 2015 warm-up; votes from 2016-03)
 
-    PYTHONPATH=. .venv/bin/python -m signals.group_state.feature_block --start 2019-06-01
+@2 (2026-12-14): starts 2017-01 (was 2019-06; momentum's rows start 2017-01), regime votes from the
+training panel (the live panel starts mid-2021), and the as-of young-name rule above.
+
+    PYTHONPATH=. .venv/bin/python -m signals.group_state.feature_block
 """
 from __future__ import annotations
 
@@ -43,18 +52,23 @@ from signals.group_state.state import build_panel, group_components, load_bars, 
 
 logger = logging.getLogger("group_state.feature_block")
 
-BLOCK_VERSION = "context-block@1"
+BLOCK_VERSION = "context-block@2"
 REPO = Path(__file__).resolve().parents[2]
 BARS = REPO / "Data/research/bars_1d_sip_adj_pit"
 SECURITIES = REPO / "Data/research/pit_universe/securities.parquet"
 SECTORS = REPO / "Data/research/sector_history_pit/sector_assignments_pit.parquet"
-REGIME = REPO / "Data/shared/market_regime/daily_regime.parquet"
+REGIME = REPO / "Data/research/market_regime_training/daily_regime_training.parquet"
 OUT = REPO / "Data/research/context_block"
+_TAG = BLOCK_VERSION.replace("@", "_v").replace("-", "_")
+STOCK_FILE = OUT / f"{_TAG}_stock.parquet"       # what the exporters join (one place for the version)
+MARKET_FILE = OUT / f"{_TAG}_market.parquet"
+DEFAULT_START = "2017-01-01"
 
 AVAILABLE_HOUR_ET = 20
 MAX_STALE_DAYS = 5
 LOOKBACK_SESSIONS = 150     # history before the first output session (SMA50, 60-session highs, slack)
 LIQUID_N, MIN_PX = 1500, 5.0
+MIN_BARS = 60               # bars a stock needs, as of the date, before it counts anywhere
 SECTOR_MIN_MARGIN, SECTOR_MIN_MEMBERS = 0.05, 20
 MKT_MIN_NAMES, MKT_MIN_SECTORS = 200, 8
 SECTOR_CODE = {etf: float(i) for i, etf in enumerate(SECTOR_ETFS)}
@@ -89,16 +103,17 @@ def load_research_bars(start: str) -> tuple[dict[str, pd.DataFrame], dict[str, p
         p = BARS / f"{sid}.parquet"
         if p.exists():
             d = load_bars(p, start=start)
-            if len(d) >= 60:
-                bars[sid] = d
+            if len(d):
+                bars[sid] = d          # MIN_BARS is applied per date in build_block, not on the whole cache
     etfs = {e: load_bars(BARS / f"{e}.parquet", start=start) for e in ("SPY", *SECTOR_ETFS)}
     return bars, etfs, sec
 
 
-def monthly_liquid(close: pd.DataFrame, dvol: pd.DataFrame, months) -> dict[pd.Timestamp, list[str]]:
+def monthly_liquid(close: pd.DataFrame, dvol: pd.DataFrame, months,
+                   seasoned: pd.DataFrame | None = None) -> dict[pd.Timestamp, list[str]]:
     """Per month start: the top LIQUID_N by median dollar volume over the 60 sessions before it, with
     >= 40 of those sessions traded and the last close >= MIN_PX (the rule in
-    research/group_state_2026-11-30/03_historical_test.py)."""
+    research/group_state_2026-11-30/03_historical_test.py), and (@2) MIN_BARS bars by the prior session."""
     sessions = close.index
     out = {}
     for m in months:
@@ -108,6 +123,8 @@ def monthly_liquid(close: pd.DataFrame, dvol: pd.DataFrame, months) -> dict[pd.T
         w = prior[-60:]
         med, cnt, px = dvol.loc[w].median(), dvol.loc[w].notna().sum(), close.loc[prior[-1]]
         ok = (cnt >= 40) & (px >= MIN_PX)
+        if seasoned is not None:
+            ok &= seasoned.loc[prior[-1]]
         out[m] = med[ok].sort_values(ascending=False).head(LIQUID_N).index.tolist()
     return out
 
@@ -202,7 +219,8 @@ def build_block(bars: dict[str, pd.DataFrame], etfs: dict[str, pd.DataFrame], se
     close = pd.DataFrame({t: b["close"] for t, b in bars.items()}).reindex(index=sessions, columns=names)
     dvol = pd.DataFrame({t: b["close"] * b["volume"] for t, b in bars.items()}).reindex(index=sessions, columns=names)
     months = pd.date_range(sessions_out[0].to_period("M").to_timestamp(), sessions_out[-1], freq="MS")
-    liquid = monthly_liquid(close, dvol, months)
+    seasoned = close.notna().cumsum() >= MIN_BARS           # as of each session: no future bar counts
+    liquid = monthly_liquid(close, dvol, months, seasoned)
     code, margin, confident = sector_frames(sectors, sessions, names)
 
     logger.info("stock components: %d names x %d sessions", len(names), len(sessions))
@@ -212,7 +230,7 @@ def build_block(bars: dict[str, pd.DataFrame], etfs: dict[str, pd.DataFrame], se
     sec_state = sector_states(panel, spy_ret, code, confident, liquid, sessions_out)
 
     # --- stock rows: every (security, session) with a bar in the output window
-    present = close.loc[sessions_out].notna().to_numpy()
+    present = (close.loc[sessions_out].notna() & seasoned.loc[sessions_out]).to_numpy()
     r_idx, c_idx = np.nonzero(present)
     pos = sessions.get_indexer(sessions_out)[r_idx]
     out = {"sec_id": names.to_numpy()[c_idx], "session": sessions_out.to_numpy()[r_idx]}
@@ -329,7 +347,7 @@ def _git_head() -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--start", default="2019-06-01", help="first output session")
+    ap.add_argument("--start", default=DEFAULT_START, help="first output session")
     ap.add_argument("--end", default=None, help="last output session (default: end of the bars)")
     ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args(argv)
@@ -338,31 +356,33 @@ def main(argv: list[str] | None = None) -> int:
     load_from = (pd.Timestamp(args.start) - pd.Timedelta(days=330)).strftime("%Y-%m-%d")
     bars, etfs, sec = load_research_bars(load_from)
     sectors = pd.read_parquet(SECTORS)
-    regime = pd.read_parquet(REGIME) if REGIME.exists() else None
+    if not REGIME.exists():
+        raise FileNotFoundError(f"{REGIME} missing: build it with python -m signals.market_regime.training_panel "
+                                "--fetch --build (the regime votes come from it)")
+    regime = pd.read_parquet(REGIME)
     logger.info("loaded %d stocks from %s", len(bars), load_from)
     stock_block, market_block = build_block(bars, etfs, sectors, regime, start=args.start, end=args.end)
     stock_block, n_dup = attach_symbols(stock_block, sec)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    tag = BLOCK_VERSION.replace("@", "_v").replace("-", "_")
     for name, df in (("stock", stock_block), ("market", market_block)):
-        tmp = out / f"{tag}_{name}.parquet.tmp"
+        tmp = out / f"{_TAG}_{name}.parquet.tmp"
         df.to_parquet(tmp, index=False)
-        tmp.replace(out / f"{tag}_{name}.parquet")
+        tmp.replace(out / f"{_TAG}_{name}.parquet")
     manifest = {
         "version": BLOCK_VERSION, "built_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_head": _git_head(), "start": args.start, "end": str(stock_block["session"].max().date()),
         "inputs": {"bars": str(BARS.relative_to(REPO)), "sectors": str(SECTORS.relative_to(REPO)),
-                   "regime": str(REGIME.relative_to(REPO)) if regime is not None else None},
+                   "regime": str(REGIME.relative_to(REPO))},
         "rows": {"stock": len(stock_block), "market": len(market_block)},
         "dropped_duplicate_symbol_session_rows": n_dup,
         "available_at_rule": f"session {AVAILABLE_HOUR_ET}:00 ET (market: later of that and the regime stamp)",
-        "max_stale_days": MAX_STALE_DAYS,
+        "max_stale_days": MAX_STALE_DAYS, "min_bars_as_of_date": MIN_BARS,
         "null_rate": {c: round(float(stock_block[c].isna().mean()), 4) for c in STOCK_FEATURES}
                      | {c: round(float(market_block[c].isna().mean()), 4) for c in MARKET_FEATURES},
     }
-    (out / f"{tag}_manifest.json").write_text(json.dumps(manifest, indent=2))
+    (out / f"{_TAG}_manifest.json").write_text(json.dumps(manifest, indent=2))
     print(json.dumps(manifest, indent=2))
     return 0
 

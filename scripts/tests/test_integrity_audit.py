@@ -78,3 +78,26 @@ def test_state_store_is_skipped_while_the_nervous_system_is_off(monkeypatch):
     check = integrity_audit.check_state_store()
 
     assert check.status == "SKIP"
+
+
+def _event(day, ticker, *, prior_close_date, sources=("opening_momentum",)):
+    return {"event_time": f"{day}T14:{len(ticker):02d}:00+00:00", "event_type": "candidate_registered",
+            "ticker": ticker, "payload": {"candidate": {"sources": list(sources), "metadata": {
+                "discovery_trigger": "gap_volume_leader", "prior_close_date": prior_close_date}}}}
+
+
+def test_opening_discovery_warns_when_only_carried_emissions_appear(tmp_path, monkeypatch):
+    monkeypatch.setattr(audit, "IS_DIR", tmp_path)
+    rows = [_event("2026-12-08", "OLD", prior_close_date=None),        # pre-11-24 carry: no date
+            _event("2026-12-08", "STALE", prior_close_date="2026-12-04"),  # an older session's emission
+            _event("2026-12-08", "SPY", prior_close_date=None, sources=("dealer_level_map",))]
+    (tmp_path / "decision_events.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    check = audit.check_opening_discovery(date(2026, 12, 8))
+    assert check.status == "WARN"
+    rows.append(_event("2026-12-08", "IBM", prior_close_date="2026-12-07"))
+    (tmp_path / "decision_events.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    assert audit.check_opening_discovery(date(2026, 12, 8)).status == "WARN", "one outlier is not a working scanner"
+    rows += [_event("2026-12-08", t, prior_close_date="2026-12-07") for t in ("APP", "AVAV")]
+    (tmp_path / "decision_events.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    check = audit.check_opening_discovery(date(2026, 12, 8))
+    assert check.status == "PASS" and check.detail.startswith("3 names")

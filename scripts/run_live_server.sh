@@ -236,6 +236,14 @@ cleanup() {
   exit 0
 }
 trap cleanup INT TERM
+# A closed VS Code terminal, a window reload or a dropped remote-WSL session sends
+# SIGHUP to this script's session; bash and the server (no HUP handler) died at
+# once, with no supervisor line and no restart: 2026-12-07 23:23 (16.5 GB free,
+# no kernel message; the nohup'd watchdog survived and reported it). Ignored here,
+# the disposition is inherited by the server, so only Ctrl-C/kill stop the stack.
+# The real fix is the systemd unit (scripts/systemd/README.md); this covers
+# terminal launches until that is installed.
+trap '' HUP
 
 log "supervised launch: MALLOC_ARENA_MAX=$MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_=$MALLOC_TRIM_THRESHOLD_"
 log "combined_server args: ${SERVER_ARGS[*]:-(none)}"

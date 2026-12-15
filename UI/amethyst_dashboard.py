@@ -24,9 +24,11 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from core.calendar.us_market_calendar import session_close_time
 from UI.amethyst_flow import OptionTapeStore
 from UI.amethyst_live_flow import LiveOptionFlow
 from UI.amethyst_daily_flow import DailyFlowView
+from UI.dealer_positioning_dashboard import DealerDashboardApp, _clean_expiration_scope
 from UI.ui_chrome import CHART_LIB_SCRIPT, CHART_LIB_URL, NAV_HTML, THEME_LINK, serve_chart_lib, serve_theme_css
 
 logger = logging.getLogger(__name__)
@@ -88,33 +90,59 @@ def _clean_symbol(symbol: str) -> str:
 
 
 def _clean_scope(scope: str | None) -> str:
-    clean = str(scope or "daily_week").strip().lower().replace("-", "_")
-    aliases = {
-        "next": "next_expiration",
-        "next_expiration": "next_expiration",
-        "expiration": "next_expiration",
-        "weekly": "next_expiration",
-        "next_weekly": "next_expiration",
-        "daily": "daily_week",
-        "daily_week": "daily_week",
-        "through_week": "daily_week",
-        "week": "daily_week",
-        "through_month": "through_month",
-        "month": "through_month",
-        "monthly": "through_month",
-        "next_monthly": "through_month",
-        "two_months": "two_months",
-        "next_two_months": "two_months",
-        "2_months": "two_months",
-        "two": "two_months",
-        "three_months": "two_months",
-        "next_three_months": "two_months",
-        "3_months": "two_months",
-        "three": "two_months",
-        "three_exp": "two_months",
-        "three_expirations": "two_months",
-    }
-    return aliases.get(clean, "daily_week")
+    try:
+        return _clean_expiration_scope(scope) or "daily_week"
+    except ValueError:
+        if str(scope).strip().lower().split(":")[0] == "custom":
+            raise
+        return "daily_week"
+
+
+def _daily_price_levels(bars: list[dict[str, Any]], spot: float | None, *, now: datetime) -> list[dict[str, Any]]:
+    """Trailing ranges and confirmed swings from completed daily sessions."""
+    local = now.astimezone(ET)
+    # Daily candles use the UTC calendar date as their session label, as in the chart.
+    cutoff = local.date().isoformat()
+    include_today = local.time() >= session_close_time(local.date())
+    recent = [
+        bar for bar in bars
+        if bar["timestamp"][:10] < cutoff or (include_today and bar["timestamp"][:10] == cutoff)
+    ][-60:]
+    if not recent:
+        return []
+    anchor = spot if spot and math.isfinite(spot) and spot > 0 else recent[-1]["close"]
+    levels = []
+    swings = set()
+    for lookback in (20, 60):
+        if len(recent) >= lookback:
+            window = recent[-lookback:]
+            levels.extend([
+                {"label": f"{lookback}D High", "price": max(bar["high"] for bar in window), "kind": "dailyRange"},
+                {"label": f"{lookback}D Low", "price": min(bar["low"] for bar in window), "kind": "dailyRange"},
+            ])
+    # A swing needs two completed sessions on either side. Keep the first bar of a tied pivot.
+    for i in range(2, len(recent) - 2):
+        before, current, after = recent[i - 2 : i], recent[i], recent[i + 1 : i + 3]
+        for field, extreme in (("high", max), ("low", min)):
+            price = current[field]
+            left = extreme(bar[field] for bar in before)
+            right = extreme(bar[field] for bar in after)
+            if price != left and price == extreme(price, left, right):
+                swings.add(price)
+
+    for kind, candidates in (
+        ("support", sorted((p for p in swings if p < anchor), reverse=True)),
+        ("resistance", sorted(p for p in swings if p > anchor)),
+    ):
+        rank = 0
+        for price in candidates:
+            if any(abs(price - level["price"]) <= 0.0025 * anchor for level in levels):
+                continue
+            rank += 1
+            levels.append({"label": f"{kind.title()} {rank}", "price": price, "kind": kind})
+            if rank == 3:
+                break
+    return levels
 
 
 def _use_zero_gamma(grid: dict[str, Any]) -> dict[str, Any]:
@@ -180,6 +208,14 @@ def _rank_levels(grid: dict[str, Any]) -> dict[str, Any]:
         next_magnet_above=min((k for k in strikes if k > spot), default=None),
         next_magnet_below=max((k for k in strikes if k < spot), default=None),
     )
+    marked = {*strikes, levels.get("put_wall"), levels.get("call_wall")}
+    gross_gex = sorted(rows, key=lambda row: float(row.get("total_abs_gex") or 0.0), reverse=True)
+    for side, direction in (("below", -1), ("above", 1)):
+        levels[f"daily_gex_{side}"] = [
+            float(row["strike"]) for row in gross_gex
+            if (float(row["strike"]) - spot) * direction > 0 and row["strike"] not in marked
+            and float(row.get("total_abs_gex") or 0.0) > 0.0
+        ][:3]
     return {**grid, "levels": levels, "rows": rows}
 
 
@@ -238,17 +274,20 @@ class AmethystDashboardApp:
             grid = _use_zero_gamma(grid)
         grid = _rank_levels(grid)
         grid = self._add_recent_volume((clean_symbol, scope, window_pct), grid)
+        levels = grid.get("levels") or {}
+        now = datetime.now(timezone.utc)
         payload = {
             "symbol": clean_symbol,
             "days": days,
             "expiration_scope": scope,
             "window_pct": window_pct,
             "bars": bars,
+            "daily_price_levels": _daily_price_levels(bars, levels.get("spot"), now=now),
             "grid": grid,
-            "levels": grid.get("levels") or {},
+            "levels": levels,
             "rows": grid.get("rows") or [],
             "error": grid.get("error"),
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": now.isoformat(),
         }
         self._last_view = payload
         if not payload["error"]:
@@ -663,8 +702,6 @@ class AmethystDashboardApp:
         return out
 
     def _load_grid_from_dealer(self, symbol: str, expiration_scope: str, window_pct: float) -> dict[str, Any]:
-        from UI.dealer_positioning_dashboard import DealerDashboardApp
-
         return DealerDashboardApp().chain_grid(
             symbol=symbol,
             strike_window_pct=window_pct,
@@ -702,6 +739,10 @@ button{font-weight:800;cursor:pointer}button.primary{background:linear-gradient(
 .quote .chg{font-size:12px;margin-left:8px}.pos{color:var(--am-purple)}.neg{color:var(--am-red)}
 .toolbar{margin-left:auto;display:flex;gap:8px;align-items:center}.chip{padding:7px 12px;background:#111827;border:1px solid #1d2635;border-radius:8px;color:#8791a5;font-weight:800}.chip.hot{color:#fff;background:#4c1d95;box-shadow:0 0 16px rgba(168,85,247,.25)}
 .scopebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.scope-chip{padding:7px 10px;background:#0d131d;border:1px solid #1d2635;border-radius:7px;color:#8190aa;font-weight:900;font-size:12px}.scope-chip.hot{color:#fff;background:linear-gradient(90deg,#5b21b6,#9d174d);box-shadow:0 0 14px rgba(168,85,247,.20)}
+.expiry-range{position:relative}.expiry-range summary{cursor:pointer;list-style:none;white-space:nowrap}.expiry-range summary::-webkit-details-marker{display:none}
+.expiry-range summary:after{content:' ▾'}.expiry-range[open] summary:after{content:' ▴'}
+.expiry-range form{position:absolute;top:calc(100% + 5px);right:0;z-index:20;display:grid;gap:9px;padding:11px;background:#111827;border:1px solid #29364c;border-radius:8px;box-shadow:0 8px 24px #0008;color:#c5d1e5;font-size:12px;white-space:nowrap}
+.expiry-inputs{display:flex;gap:8px;align-items:end}.expiry-inputs label{display:grid;gap:4px}.expiry-inputs input{width:76px}.expiry-range small{color:#9caac0}
 .timeframes{display:flex;gap:4px;align-items:center;padding:3px;background:#080c14;border:1px solid #1b2432;border-radius:8px}.tf-chip{padding:6px 9px;background:transparent;border:0;border-radius:5px;color:#8290a7;font-size:11px;font-weight:900}.tf-chip.hot{background:#4c1d95;color:#fff;box-shadow:0 0 12px rgba(168,85,247,.25)}
 .insightbar{display:grid;gap:8px;border-bottom:1px solid #141a25;background:#080c14;padding:10px 18px;color:#b8c4da;font-size:12px;line-height:1.4}.insight-hero{display:flex;align-items:center;gap:12px;min-height:31px;background:linear-gradient(90deg,rgba(247,200,67,.11),rgba(13,19,29,.64));border:1px solid rgba(247,200,67,.24);border-radius:7px;padding:6px 11px}.insight-hero.over{background:linear-gradient(90deg,rgba(168,85,247,.12),rgba(13,19,29,.64));border-color:rgba(168,85,247,.28)}.insight-hero.at{background:linear-gradient(90deg,rgba(110,231,255,.10),rgba(13,19,29,.64));border-color:rgba(110,231,255,.25)}.insight-state{color:#ffd866;font-size:12px;font-weight:1000;letter-spacing:.7px;white-space:nowrap}.insight-hero.over .insight-state{color:#d8b4fe}.insight-hero.at .insight-state{color:#6ee7ff}.insight-copy{color:#e5ecff;font-size:13px;font-weight:700}.insight-grid{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:7px}.insight-box{min-width:0;background:#0c121c;border:1px solid #1a2230;border-radius:6px;padding:6px 9px}.insight-box .k{display:block;color:#728099;font-size:9px;font-weight:900;letter-spacing:.9px;text-transform:uppercase;margin-bottom:3px}.insight-box .v{display:block;color:#d7e1f5;font-size:11px;font-weight:700;white-space:normal}.insight-foot{color:#78859a;font-size:10px;line-height:1.35}.insightbar strong{color:#fff}.insightbar .warn{color:#ffd866}.insightbar .scope{color:#d8b4fe;font-weight:800}
 .stage{position:relative;padding:14px 18px 18px;min-width:0;min-height:0}
@@ -711,9 +752,13 @@ button{font-weight:800;cursor:pointer}button.primary{background:linear-gradient(
 .watermark{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;opacity:.08;font-size:min(12vw,160px);font-weight:900;letter-spacing:14px;color:#c084fc;filter:blur(.2px)}
 .legend{position:absolute;top:14px;right:24px;display:flex;gap:13px;color:#788398;font-size:12px;font-weight:800}
 .chart-tools{position:absolute;left:16px;top:14px;display:flex;gap:8px;align-items:center;z-index:5}.mini{padding:5px 8px;border-radius:6px;background:#111827;border:1px solid #222b3b;color:#aeb8cc;font-size:11px;font-weight:900}.mini.live{color:#6ee7ff;border-color:rgba(110,231,255,.35)}
-.indicator-menu{position:relative}.indicator-menu summary{cursor:pointer;list-style:none;user-select:none}.indicator-menu summary::-webkit-details-marker{display:none}.indicator-menu summary:after{content:' ▾';color:#6ee7ff}.indicator-menu[open] summary:after{content:' ▴'}
+.indicator-menu{position:relative}.indicator-menu>summary{cursor:pointer;list-style:none;user-select:none}.indicator-menu>summary::-webkit-details-marker{display:none}.indicator-menu>summary:after{content:' ▾';color:#6ee7ff}.indicator-menu[open]>summary:after{content:' ▴'}
 .indicator-panel{position:absolute;top:calc(100% + 8px);left:0;width:min(360px,calc(100vw - 40px));max-height:68vh;overflow:auto;padding:14px;background:rgba(11,15,24,.98);border:1px solid #354056;border-radius:10px;box-shadow:0 16px 42px #000b;display:grid;gap:10px;z-index:20;color:#dbe4f6;font-size:14px}
-.indicator-menu summary{font-size:13px;padding:7px 10px}
+.indicator-menu>summary{font-size:13px;padding:7px 10px}
+.level-guide,.level-menu{position:static;white-space:nowrap}.level-guide .indicator-panel,.level-menu .indicator-panel{width:min(400px,calc(100vw - 72px));white-space:normal;line-height:1.45}
+.level-guide dl{margin:0}.level-guide dt{font-weight:800;color:#e5ecff}.level-guide dd{margin:3px 0 12px;color:#b8c4da}.level-guide dd:last-child{margin-bottom:0}.level-guide p{margin:6px 0 0}
+.level-actions{display:flex;gap:6px}.level-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}.level-categories [hidden]{display:none}
+.level-lines{border-top:1px solid #1d2635;padding-top:8px}.level-lines summary{cursor:pointer;font-size:13px}.level-lines .indicator-option small{font-variant-numeric:tabular-nums}
 .indicator-panel h4{margin:2px 0;color:#aeb8cc;font:800 12px ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}
 .indicator-option{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;font-size:14px}.indicator-option input{accent-color:#a855f7;width:16px;height:16px;margin:0;padding:0;border:0;border-radius:3px;background:transparent}.indicator-option small{margin-left:auto;color:#9aa6bb;font-size:12px}.ma-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.ma-type{display:flex;align-items:center;gap:8px;color:#aeb8cc;font-size:13px}.ma-type select{margin-left:auto;padding:5px 8px}.indicator-note{margin:0;color:#a4aec1;font-size:12px;line-height:1.5}.indicator-separator{height:1px;background:#1d2635}
 .series-legend{position:absolute;top:48px;left:16px;right:112px;display:flex;flex-wrap:wrap;gap:6px 12px;z-index:3;pointer-events:none;color:#b8c4da;font-size:12px;font-weight:800}.series-legend:empty{display:none}.series-legend span{display:inline-flex;align-items:center;gap:5px}.series-legend i{display:inline-block;width:13px;height:3px;border-radius:2px}
@@ -769,6 +814,18 @@ __NAV_HTML__
         <button class="scope-chip hot" data-scope=daily_week>Through Week</button>
         <button class=scope-chip data-scope=through_month>Through Month</button>
         <button class=scope-chip data-scope=two_months>2 Months</button>
+        <details class=expiry-range id=expiryRange>
+          <summary class=scope-chip id=customScope>Custom Range</summary>
+          <form id=expiryForm>
+            <span>Calendar days to expiration</span>
+            <div class=expiry-inputs>
+              <label>Min DTE<input id=minDte type=number min=0 max=9999 step=1 value=31 required></label>
+              <label>Max DTE<input id=maxDte type=number min=0 max=9999 step=1 value=89 required></label>
+              <button class=primary type=submit>Apply</button>
+            </div>
+            <small>Both bounds are included.</small>
+          </form>
+        </details>
       </div>
       <div class=toolbar>
         <button class="chip hot" data-mode=gex>GEX</button>
@@ -782,15 +839,15 @@ __NAV_HTML__
     <div class=stage>
       <div class=chart-wrap><div id=chart></div><div id=chartEmpty class=chart-empty hidden></div><div class=watermark>AMETHYST</div>
       <div class=chart-tools><button class=mini id=resetView>Reset</button><span id=chartFresh class="mini live">1m • IEX</span>
-        <details class=indicator-menu id=indicatorMenu><summary class=mini>Indicators <span id=indicatorCount>0 active</span></summary>
+        <details class=indicator-menu id=indicatorMenu name=chart-tools><summary class=mini>Indicators <span id=indicatorCount>0 active</span></summary>
           <div class=indicator-panel>
+            <div id=sessionIndicators>
             <h4>Sessions</h4>
             <label class=indicator-option><input type=checkbox data-indicator=dayLines checked> Day lines <small>new day · 09:30 open</small></label>
             <label class=indicator-option><input type=checkbox data-indicator=ext checked> Extended hours <small>SIP · 16 min delayed</small></label>
-            <label class=indicator-option><input type=checkbox data-indicator=sessionLevels checked> Session levels <small>premarket · prior day · opening range</small></label>
-            <label class=indicator-option><input type=checkbox data-indicator=roundNumbers> Round numbers <small>within 1 ATR</small></label>
             <label class=indicator-option><input type=checkbox data-indicator=confluence checked> Confluence ◆ <small>chart level ≈ options level</small></label>
             <div class=indicator-separator></div>
+            </div>
             <h4>Price overlays</h4>
             <label class=indicator-option><input type=checkbox data-indicator=vwap> Session VWAP <small>IEX trade volume</small></label>
             <div class=ma-type><span>Moving average type</span><select id=maType><option value=SMA>SMA</option><option value=EMA>EMA</option></select></div>
@@ -804,6 +861,42 @@ __NAV_HTML__
             <label class=indicator-option><input type=checkbox data-indicator=rsi> RSI <small>14 period</small></label>
             <label class=indicator-option><input type=checkbox data-indicator=macd> MACD <small>12 / 26 / 9</small></label>
             <p class=indicator-note id=indicatorNote>Indicators use available candles as returned by Alpaca IEX. Missing trade bars are not filled; quote-sampled candles have no volume. Session VWAP resets each ET trading day and is intraday only.</p>
+          </div>
+        </details>
+        <details class="indicator-menu level-menu" id=levelMenu name=chart-tools>
+          <summary class=mini>Levels</summary>
+          <div class=indicator-panel>
+            <div class=level-actions><button class=mini id=showLevels type=button>Show all</button><button class=mini id=hideLevels type=button>Hide all</button></div>
+            <div class=level-categories>
+              <label class=indicator-option><input type=checkbox data-level-kind=floor checked> Floor</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=ceiling checked> Ceiling</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=magnet checked> Magnets</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=flip checked> Gamma flip</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=vega checked> Vega wall</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=volume checked> Volume hotspots</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=dailyGex checked> Gross GEX</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=dailyRange checked> 20D / 60D highs and lows</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=support checked> Support</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=resistance checked> Resistance</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=session checked> Session levels</label>
+              <label class=indicator-option><input type=checkbox data-level-kind=round> Round numbers</label>
+            </div>
+            <details class=level-lines><summary>Individual levels</summary><div id=individualLevels></div></details>
+          </div>
+        </details>
+        <details class="indicator-menu level-guide" id=levelGuide name=chart-tools hidden>
+          <summary class=mini>Level guide</summary>
+          <div class=indicator-panel>
+            <dl>
+              <dt>Support and Resistance</dt>
+              <dd>Amethyst looks back up to 60 completed daily candles for swing highs and lows. Each swing is a local high or low confirmed by two completed candles on either side. The chart labels up to three distinct swings below the chain price as support and up to three above it as resistance. Level 1 is the closest on each side. If the chain price is unavailable, the chart uses the last completed daily close for these swing levels.</dd>
+              <dt>20D and 60D High / Low</dt>
+              <dd>The highest high and lowest low over the last 20 or 60 completed trading sessions.</dd>
+              <dt>Gross GEX ↑ / ↓</dt>
+              <dd>Gamma exposure (GEX) estimates how much options delta changes as the stock price moves, weighted by open interest. Gross GEX adds the absolute values of call and put GEX at each strike across your selected expirations. In the Strike Matrix this is <strong>Total GEX</strong>. Net GEX keeps the signs, so +$8M in calls and −$6M in puts gives $14M gross and +$2M net.
+                <p>↑ marks strikes above the chain price and ↓ marks strikes below it. #1 is the largest gross GEX on that side among strikes in the selected strike window, excluding the floor, ceiling, and magnets. Extra strikes appear in GEX and Matrix modes.</p>
+              </dd>
+            </dl>
           </div>
         </details>
       </div>
@@ -836,9 +929,13 @@ __NAV_HTML__
   </aside>
 </div>
 <script>
-const C={floor:'#31d17c',ceiling:'#ff3d54',magnet:'#f7c843',vega:'#a855f7',flip:'#ffffff',volume:'#ff9f1c',session:'#38bdf8',round:'#64748b',grid:'#141a25',text:'#dce6ff',muted:'#626d81',purple:'#a855f7',red:'#ff3d54'};
+const C={floor:'#31d17c',ceiling:'#ff3d54',magnet:'#f7c843',vega:'#a855f7',flip:'#ffffff',volume:'#ff9f1c',session:'#38bdf8',round:'#64748b',dailyRange:'#77a4da',support:'#50bca6',resistance:'#e2919d',dailyGex:'#be9ce5',grid:'#141a25',text:'#dce6ff',muted:'#626d81',purple:'#a855f7',red:'#ff3d54'};
 const INDICATOR_COLORS={vwap:'#ff8a65',20:'#f7c843',50:'#6ee7ff',100:'#31d17c',200:'#ff4fbf',rsi:'#6ee7ff',macd:'#6ee7ff',signal:'#f7c843'};
-const INDICATORS={vwap:false,maType:'SMA',ma:{20:false,50:false,100:false,200:false},rsi:false,macd:false,dayLines:true,ext:true,sessionLevels:true,roundNumbers:false,confluence:true};
+const INDICATORS={vwap:false,maType:'SMA',ma:{20:false,50:false,100:false,200:false},rsi:false,macd:false,dayLines:true,ext:true,confluence:true};
+const LEVEL_CATEGORIES=new Map([...document.querySelectorAll('[data-level-kind]')].map(input=>[input.dataset.levelKind,input]));
+const HIDDEN_LEVELS=new Set();
+const DAILY_LEVELS=new Set(['dailyRange','support','resistance']);
+const INTRADAY_LEVELS=new Set(['session','round']);
 let DATA=null, MODE='gex', SCOPE='daily_week', TF='1m', MARKET_REFRESHING=false, LAST_INTRADAY_BARS_FETCH=0, SELECTED_BARS_CACHE=null, INDICATOR_SERIES_CACHE=null, VWAP_SERIES_CACHE=null, VIEW_SEQ=0, CHAIN_REFRESHING=false, CHAIN_ERROR=null, LAST_CHAIN_FETCH=0;
 const CHAIN_REFRESH_MS=120000;
 let VOLUME_MAX=0, RECENT_MAX=0, CENTER_ON_SPOT=true;
@@ -973,43 +1070,94 @@ const TAG_HELP={
   'vega below':'Nearest high-vega wall below spot.',
   'gamma flip':'Estimated price where total net gamma changes sign, repricing each contract (IV held fixed; assumes dealer call/put signs). Not a strike; blank if none within 8% of price.'
 };
+const MATRIX_HEADER_HELP={
+  net_gex:'Signed call GEX plus signed put GEX at this strike across the selected expirations.',
+  total_abs_gex:'Gross GEX at this strike across the selected expirations. Add the absolute values of call GEX and put GEX.'
+};
 function fmt(n,d=2){return n==null||Number.isNaN(Number(n))?'-':Number(n).toLocaleString(undefined,{maximumFractionDigits:d});}
 function money(n){if(n==null||Number.isNaN(Number(n)))return '-';let a=Math.abs(Number(n));let s=Number(n)<0?'-':'';if(a>=1e9)return s+'$'+fmt(a/1e9,1)+'B';if(a>=1e6)return s+'$'+fmt(a/1e6,1)+'M';if(a>=1e3)return s+'$'+fmt(a/1e3,1)+'K';return s+'$'+fmt(a,0);}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
 function compact(n){n=Number(n)||0;return n>=1e6?fmt(n/1e6,1)+'M':n>=1e3?fmt(n/1e3,0)+'K':fmt(n,0);}
 function levelPrice(v){if(v==null)return null;let n=Number(v);return Number.isFinite(n)&&n>0?n:null;}
 function pctFrom(price,spot){return Number.isFinite(price)&&Number.isFinite(spot)&&spot?((price-spot)/spot*100):null;}
-function scopeName(){return ({next_expiration:'Next Expiration',daily_week:'Through Week',through_month:'Through Month',two_months:'2 Months'}[SCOPE]||SCOPE);}
+function scopeName(scope){
+  if(scope.startsWith('custom:')){const [,min,max]=scope.split(':');return min+'–'+max+' DTE';}
+  return {next_expiration:'Next Expiration',daily_week:'Through Week',through_month:'Through Month',two_months:'2 Months'}[scope]||scope;
+}
 function levelList(levels){
   const ranked=Array.isArray(levels.magnets);
   const specs=[['put_wall','Floor','floor'],['call_wall','Ceiling','ceiling'],...(ranked?[]:[['nearest_magnet','Magnet','magnet'],['next_magnet_above','Magnet +','magnet'],['next_magnet_below','Magnet -','magnet']]),['vega_wall','Vega Wall','vega'],['gamma_flip','Gamma Flip','flip']];
   let seen=new Set(), out=[]; specs.forEach(s=>{let v=levelPrice(levels[s[0]]); if(v!=null){let k=s[2]+':'+v.toFixed(4); if(!seen.has(k)){seen.add(k); out.push({key:s[0],label:s[1],price:v,kind:s[2]});}}});
   (levels.magnets||[]).forEach(m=>out.push({key:'magnet',label:'Magnet '+Math.round(m.strength*100)+'%',price:m.strike,kind:'magnet',strength:m.strength}));
   (levels.volume_hotspots||[]).forEach(h=>out.push({key:'volume',label:'Vol #'+h.rank+' '+compact(h.volume),price:h.strike,kind:'volume'}));
-  if(MODE==='volume') return out.filter(x=>x.kind==='volume'||x.kind==='magnet');
-  if(MODE==='vex') return out.filter(x=>x.kind==='vega'||x.kind==='flip');
-  if(MODE==='gex') return out.filter(x=>x.kind!=='vega');
+  if(TF==='1d'){
+    for(const [side,arrow] of [['above','↑'],['below','↓']]){
+      (levels['daily_gex_'+side]||[]).forEach((price,i)=>out.push({label:'Gross GEX #'+(i+1)+' '+arrow,price,kind:'dailyGex'}));
+    }
+  }
   return out;
+}
+function levelKindAvailable(kind){
+  if(DAILY_LEVELS.has(kind))return TF==='1d';
+  if(INTRADAY_LEVELS.has(kind))return TF!=='1d';
+  if(kind==='dailyGex')return TF==='1d'&&(MODE==='gex'||MODE==='matrix');
+  if(MODE==='volume')return kind==='volume'||kind==='magnet';
+  if(MODE==='vex')return kind==='vega'||kind==='flip';
+  return MODE!=='gex'||kind!=='vega';
+}
+function chartLevelId(level){
+  return JSON.stringify([DATA.symbol,DATA.expiration_scope,level.kind,level.kind==='dailyRange'?level.label:level.key,Number(level.price).toFixed(4)]);
+}
+function levelsInSelectedCategories(){
+  if(!DATA)return [];
+  const priceLevels=TF==='1d'?(DATA.daily_price_levels||[]):sessionLevelList();
+  return levelList(DATA.levels||{}).concat(priceLevels).filter(level=>levelKindAvailable(level.kind)&&LEVEL_CATEGORIES.get(level.kind).checked);
+}
+function visibleChartLevels(){
+  return levelsInSelectedCategories().filter(level=>!HIDDEN_LEVELS.has(chartLevelId(level)));
+}
+function updateLevelMenu(){
+  LEVEL_CATEGORIES.forEach((input,kind)=>{input.parentElement.hidden=!levelKindAvailable(kind);});
+  const list=document.getElementById('individualLevels'),levels=levelsInSelectedCategories().sort((a,b)=>b.price-a.price);
+  const contents=levels.map(level=>'<label class=indicator-option><input type=checkbox data-level-id="'+esc(chartLevelId(level))+'"> '+esc(level.label)+' <small>'+fmt(level.price,2)+'</small></label>').join('')||'<p class=indicator-note>No levels in the selected categories.</p>';
+  if(list.levelMarkup!==contents){list.innerHTML=contents;list.levelMarkup=contents;}
+  list.querySelectorAll('[data-level-id]').forEach(input=>{input.checked=!HIDDEN_LEVELS.has(input.dataset.levelId);});
+}
+function redrawLevels(){
+  updateLevelMenu();
+  if(DATA){renderInsight();drawChart();}
+}
+function setAllLevels(show){
+  LEVEL_CATEGORIES.forEach((input,kind)=>{if(levelKindAvailable(kind))input.checked=show;});
+  if(show)levelsInSelectedCategories().forEach(level=>HIDDEN_LEVELS.delete(chartLevelId(level)));
+  redrawLevels();
 }
 async function load(){
   const sym=document.getElementById('symbol').value.trim().toUpperCase()||'SPY';
-  const seq=++VIEW_SEQ;
-  document.getElementById('status').textContent='loading '+sym+'...';
-  const view=await fetchView(sym);if(seq!==VIEW_SEQ)return;
-  DATA=view; CENTER_ON_SPOT=true; CHAIN_ERROR=null; LAST_CHAIN_FETCH=Date.now(); LAST_INTRADAY_BARS_FETCH=0; resetView(false); await refreshIntraday(false,true); renderAll(); TAPE.strike=null; loadTape(true);
+  const seq=++VIEW_SEQ,status=document.getElementById('status');
+  status.textContent='Loading '+sym+'…';
+  try{
+    const view=await fetchView({symbol:sym,days:document.getElementById('days').value,expiration_scope:SCOPE,window_pct:document.getElementById('window').value});
+    if(seq!==VIEW_SEQ)return;
+    DATA=view; CENTER_ON_SPOT=true; CHAIN_ERROR=null; LAST_CHAIN_FETCH=Date.now(); LAST_INTRADAY_BARS_FETCH=0; resetView(false);
+    await refreshIntraday(false,true);
+    if(seq===VIEW_SEQ){renderAll();TAPE.strike=null;loadTape(true);}
+  }catch(err){if(seq===VIEW_SEQ)status.innerHTML='<span class=err>'+esc(err.message||err)+'</span>';}
 }
-async function fetchView(sym){
-  const qs=new URLSearchParams({symbol:sym,days:document.getElementById('days').value,scope:SCOPE,window_pct:document.getElementById('window').value});
-  const r=await fetch('/api/view?'+qs.toString(),{cache:'no-store'});return r.json();
+async function fetchView({symbol,days,expiration_scope,window_pct}){
+  const qs=new URLSearchParams({symbol,days,scope:expiration_scope,window_pct});
+  const response=await fetch('/api/view?'+qs,{cache:'no-store'}),view=await response.json();
+  if(!response.ok)throw new Error(view.error||('HTTP '+response.status));
+  return view;
 }
 async function refreshChain(){
   // Re-pull the option chain for the loaded symbol without moving the chart. A failed
   // refresh keeps the previous levels and says so; they are never silently replaced.
   if(!DATA||!DATA.symbol||CHAIN_REFRESHING||document.hidden)return;
-  CHAIN_REFRESHING=true;const seq=VIEW_SEQ;LAST_CHAIN_FETCH=Date.now();
-  try{const view=await fetchView(DATA.symbol);if(seq!==VIEW_SEQ)return;if(view.error||!view.grid)throw new Error(view.error||'no chain returned');
-    CHAIN_ERROR=null;DATA={...view,intraday:DATA.intraday};}
-  catch(err){if(seq!==VIEW_SEQ)return;CHAIN_ERROR=String(err.message||err);}
+  CHAIN_REFRESHING=true;const seq=VIEW_SEQ,previous=DATA;LAST_CHAIN_FETCH=Date.now();
+  try{const view=await fetchView(previous);if(seq!==VIEW_SEQ||DATA!==previous)return;if(view.error||!view.grid)throw new Error(view.error||'no chain returned');
+    CHAIN_ERROR=null;DATA={...view,intraday:previous.intraday};}
+  catch(err){if(seq!==VIEW_SEQ||DATA!==previous)return;CHAIN_ERROR=String(err.message||err);}
   finally{CHAIN_REFRESHING=false;}
   renderAll();loadTape(true);
 }
@@ -1020,16 +1168,16 @@ function renderStatus(){
   el.innerHTML=esc('Levels as of '+etTime(grid.fetched_at,true)+' ET | '+(grid.recent_volume_since?'new volume since '+etTime(grid.recent_volume_since)+' | ':'')+rows.length+' strikes'+(exp?' | '+exp:''))+(CHAIN_ERROR?' <span class=err>'+esc('Refresh failed, showing older levels: '+CHAIN_ERROR)+'</span>':'');
 }
 function liveQuote(){const q=DATA&&DATA.intraday&&DATA.intraday.live_quote;return q&&q.fresh&&Number.isFinite(Number(q.price))?q:null;}
-function currentPrice(){const q=liveQuote(), chain=Number((DATA&&DATA.levels||{}).spot);return q?Number(q.price):(Number.isFinite(chain)?chain:null);}
+function currentPrice(){const q=liveQuote();return q?Number(q.price):levelPrice(DATA?.levels?.spot);}
 function etTime(value,withDate=false){if(!value)return '-';const d=new Date(value);if(Number.isNaN(d.getTime()))return '-';return d.toLocaleString('en-US',{timeZone:'America/New_York',...(withDate?{month:'2-digit',day:'2-digit'}:{}),hour:'2-digit',minute:'2-digit',hour12:false});}
-function setTimeframe(tf){TF=tf;document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('hot',b.dataset.tf===TF));document.getElementById('days').style.display=TF==='1d'?'':'none';document.getElementById('chartFresh').textContent=TF==='1d'?'DAILY':TF+' • IEX';if(DATA){resetView(false);updateIndicatorControls();drawChart();}}
+function setTimeframe(tf){TF=tf;document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('hot',b.dataset.tf===TF));document.getElementById('days').style.display=TF==='1d'?'':'none';document.getElementById('chartFresh').textContent=TF==='1d'?'DAILY':TF+' • IEX';updateIndicatorControls();if(DATA)resetView(false);redrawLevels();}
 async function refreshIntraday(redraw=true,forceBars=false){
   if(!DATA||MARKET_REFRESHING)return;MARKET_REFRESHING=true;const symbol=DATA.symbol;
   const includeBars=forceBars||!LAST_INTRADAY_BARS_FETCH||Date.now()-LAST_INTRADAY_BARS_FETCH>=60000;
   try{const r=await fetch('/api/intraday?'+new URLSearchParams({symbol,include_bars:String(includeBars)}),{cache:'no-store'});const intraday=await r.json();if(!r.ok)throw new Error(intraday.error||('HTTP '+r.status));if(DATA&&DATA.symbol===symbol){const prior=DATA.intraday||{};if(includeBars){LAST_INTRADAY_BARS_FETCH=Date.now();}else{intraday.bars=prior.bars||[];intraday.bars_as_of=prior.bars_as_of||intraday.bars_as_of;intraday.bars_error=prior.bars_error||intraday.bars_error;intraday.extended_bars=prior.extended_bars||[];intraday.extended_as_of=prior.extended_as_of;}DATA.intraday=intraday;}}
   catch(err){if(DATA&&DATA.symbol===symbol){const prior=DATA.intraday||{},staleQuote=prior.live_quote?{...prior.live_quote,fresh:false}:null;DATA.intraday={...prior,feed:'IEX',bars:prior.bars||[],live_quote:staleQuote,live_bar:null,error:String(err),quote_error:String(err)};}}
   finally{MARKET_REFRESHING=false;}
-  if(redraw&&DATA&&DATA.symbol===symbol){renderQuoteHeader();renderLevels(DATA.levels||{});renderInsight(DATA.levels||{},DATA.bars||[],DATA.grid||{});updateIndicatorControls();drawChart();}
+  if(redraw&&DATA&&DATA.symbol===symbol){renderQuoteHeader();renderLevels(DATA.levels||{});updateIndicatorControls();redrawLevels();}
 }
 function renderQuoteHeader(){
   if(!DATA)return;const q=liveQuote(), bars=DATA.bars||[], last=bars[bars.length-1]||{}, price=currentPrice();
@@ -1038,11 +1186,9 @@ function renderQuoteHeader(){
   document.getElementById('qSource').textContent=q?'IEX LIVE MID • '+etTime(q.timestamp):'CHAIN MARK • LIVE QUOTE UNAVAILABLE';
 }
 function renderAll(){
-  let bars=DATA.bars||[], levels=DATA.levels||{}, rows=DATA.rows||[];
   renderQuoteHeader();
-  let grid=DATA.grid||{};
   renderStatus();
-  renderLevels(levels); renderInsight(levels,bars,grid); renderRows(rows); updateIndicatorControls(); drawChart();
+  renderLevels(DATA.levels||{}); renderRows(DATA.rows||[]); updateIndicatorControls(); redrawLevels();
 }
 function levelTip(name, price, spot){
   let p=levelPrice(price), rel=pctFrom(p,Number(spot)), side=rel==null?'':(rel>=0?' above spot':' below spot')+' ('+(rel>=0?'+':'')+fmt(rel,1)+'%)';
@@ -1057,33 +1203,28 @@ function renderLevels(x){
     tile('Live Price',fmt(market),q?'IEX quote midpoint':'chain mark fallback','',q?'Fresh two-sided IEX quote midpoint. The chain spot may differ slightly because its snapshot time can differ.':'Live quote unavailable; showing the options-chain spot mark.'),
     tile('Floor',fmt(x.put_wall),'put wall','pos',levelTip('floor',x.put_wall,spot)),
     tile('Ceiling',fmt(x.call_wall),'call wall','neg',levelTip('ceiling',x.call_wall,spot)),
-    tile('Magnet',fmt(x.nearest_magnet),'nearest pull','',levelTip('magnet',x.nearest_magnet,spot)),
+    tile('Magnet',fmt(x.nearest_magnet),'nearest ranked strike','',levelTip('magnet',x.nearest_magnet,spot)),
     tile('Gamma Flip',fmt(x.gamma_flip),Number(x.total_gex)>=0?'positive net':'negative net','',levelTip('gamma flip',x.gamma_flip,spot)),
     tile('Vega Wall',fmt(x.vega_wall),'nearest VEX','',levelTip('vega wall',x.vega_wall,spot)),
     ...(x.volume_hotspots||[]).map(h=>tile('Volume #'+h.rank,fmt(h.strike,2),compact(h.volume)+' (C '+compact(h.call_volume)+' / P '+compact(h.put_volume)+')','',levelTip('volume',h.strike,spot)))
   ].join('');
 }
-function renderInsight(levels,bars,grid){
-  const chainSpot=Number(levels.spot), spot=currentPrice(), items=[
-    ['Floor',levels.put_wall,'floor'],['Ceiling',levels.call_wall,'ceiling'],['Magnet',levels.nearest_magnet,'magnet'],
-    ['Magnet above',levels.next_magnet_above,'magnet'],['Magnet below',levels.next_magnet_below,'magnet'],
-    ['Vega wall',levels.vega_wall,'vega wall'],['Vega above',levels.next_vega_wall_above,'vega above'],['Vega below',levels.next_vega_wall_below,'vega below'],
-    ['Gamma flip',levels.gamma_flip,'gamma flip'],
-    ...sessionLevelList().filter(l=>l.kind==='session').map(l=>[l.label,l.price,'session'])
-  ].map(x=>[x[0],levelPrice(x[1]),x[2]]).filter(x=>x[1]!=null);
+function renderInsight(){
+  const chainSpot=levelPrice(DATA.levels?.spot),spot=currentPrice(),levels=visibleChartLevels();
   if(!Number.isFinite(spot)){document.getElementById('insight').innerHTML='<div class=insight-hero><span class=insight-state>NO PRICE</span><span class=insight-copy>Waiting for a usable live quote or chain spot.</span></div>';return;}
-  const above=items.filter(x=>Number(x[1])>spot).sort((a,b)=>Number(a[1])-Number(b[1])).slice(0,3);
-  const below=items.filter(x=>Number(x[1])<spot).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,3);
-  const magnets=[...new Set([levels.nearest_magnet,levels.next_magnet_above,levels.next_magnet_below].map(levelPrice).filter(x=>x!=null))].sort((a,b)=>a-b);
-  const nearestMagnet=magnets.length?magnets.reduce((best,value)=>Math.abs(value-spot)<Math.abs(best-spot)?value:best,magnets[0]):null;
-  let state='MAGNET NOT IN VIEW', stateClass='', copy='No magnet is available in this expiration view.';
-  if(nearestMagnet!=null){const gap=pctFrom(nearestMagnet,spot);if(Math.abs(gap)<=0.15){state='AT THE MAGNET';stateClass='at';copy='Price is within '+fmt(Math.abs(gap),2)+'% of $'+fmt(nearestMagnet,2)+'; watch whether it holds or rejects.';}else if(nearestMagnet>spot){state='PRICE UNDER MAGNET';copy='Potential upswing toward $'+fmt(nearestMagnet,2)+' ('+(gap>=0?'+':'')+fmt(gap,2)+'%) if price confirms.';}else{state='PRICE OVER MAGNET';stateClass='over';copy='A pullback could revisit $'+fmt(nearestMagnet,2)+' ('+fmt(gap,2)+'%) if price loses support.';}}
-  const list=arr=>arr.length?arr.map(x=>x[0]+' $'+fmt(x[1],2)+' ('+(pctFrom(Number(x[1]),spot)>=0?'+':'')+fmt(pctFrom(Number(x[1]),spot),1)+'%)').join(' · '):'No marked levels in this direction';
+  const items=[...groupLevels(levels).values()].map(group=>({price:Number(group[0].price),label:group.map(level=>level.label).join(' · ')}));
+  const above=items.filter(x=>x.price>spot).sort((a,b)=>a.price-b.price).slice(0,3);
+  const below=items.filter(x=>x.price<spot).sort((a,b)=>b.price-a.price).slice(0,3);
+  const signedDistance=(price,digits)=>{const move=pctFrom(price,spot);return (move>=0?'+':'')+fmt(move,digits)+'%';};
+  const nearestMagnet=levels.filter(level=>level.kind==='magnet').sort((a,b)=>Math.abs(a.price-spot)-Math.abs(b.price-spot))[0];
+  const hero=nearestMagnet?'<div class=insight-hero><span class=insight-state>NEAREST VISIBLE MAGNET</span><span class=insight-copy>$'+fmt(nearestMagnet.price,2)+' ('+signedDistance(nearestMagnet.price,2)+')</span></div>':'';
+  const list=arr=>arr.length?arr.map(x=>x.label+' $'+fmt(x.price,2)+' ('+signedDistance(x.price,1)+')').join(' · '):'No visible levels on this side';
   const q=liveQuote(), source=q?'Live IEX midpoint '+fmt(q.price,2)+' at '+etTime(q.timestamp):'Using chain spot '+fmt(chainSpot,2)+'; live quote unavailable';
-  const conf=markConfluence(levelList(levels).concat(sessionLevelList())),sl=(DATA.intraday||{}).session_levels||{};
-  const confText=conf.pairs.length?'◆ Confluence (chart level within '+fmt(conf.band,2)+' = 0.10 ATR of an options level): '+conf.pairs.sort((a,b)=>Math.abs(a.chart.price-spot)-Math.abs(b.chart.price-spot)).slice(0,4).map(p=>p.chart.label+' '+fmt(p.chart.price,2)+' + '+p.option.label+' '+fmt(p.option.price,2)).join(' · ')+'. Our ES study (Dec 2026, exploratory): chart + options alone held about 4 pts above the random-walk baseline (not distinguishable from chance); with an ES order-book wall as well, 33 of 34 touches held. Amethyst cannot see the ES book.':'';
-  const intraday=DATA.intraday||{}, barsInfo=intraday.bars&&intraday.bars.length?intraday.bars.length+' completed 1m candles':'No recent 1m trade bars returned';
-  document.getElementById('insight').innerHTML='<div class="insight-hero '+stateClass+'"><span class=insight-state>'+esc(state)+'</span><span class=insight-copy>'+esc(copy)+'</span></div><div class=insight-grid><div class=insight-box><span class=k>Above price $'+fmt(spot,2)+'</span><span class=v>'+esc(list(above))+'</span></div><div class=insight-box><span class=k>Below price $'+fmt(spot,2)+'</span><span class=v>'+esc(list(below))+'</span></div><div class=insight-box><span class=k>Current context</span><span class=v>'+esc(source)+' · chain spot '+fmt(chainSpot,2)+(sl.atr14?' · ATR14 '+fmt(sl.atr14,2):'')+' · '+esc(barsInfo)+'</span></div></div>'+(confText?'<div class=insight-foot style="color:#ffd866">'+esc(confText)+'</div>':'')+'<div class=insight-foot><strong>'+esc(DATA.symbol||'')+' '+esc(scopeName())+'</strong> · Dealer-positioning levels are context, not a forecast. Bars use Alpaca IEX, not consolidated SIP. The forming candle samples quote midpoints about every 10 seconds, opens at the first observed sample, and has no quote volume.</div>';
+  const conf=markConfluence(levels),sl=(DATA.intraday||{}).session_levels||{};
+  const confText=conf.pairs.length?'◆ Chart and options levels within 0.10 ATR ('+fmt(conf.band,2)+') · '+conf.pairs.sort((a,b)=>Math.abs(a.chart.price-spot)-Math.abs(b.chart.price-spot)).slice(0,4).map(p=>p.chart.label+' '+fmt(p.chart.price,2)+' + '+p.option.label+' '+fmt(p.option.price,2)).join(' · '):'';
+  const intraday=DATA.intraday||{}, barsInfo=TF==='1d'?(DATA.bars||[]).length+' daily candles':intraday.bars&&intraday.bars.length?intraday.bars.length+' completed 1m candles':'No recent 1m trade bars returned';
+  const chartInfo=TF==='1d'?'Price levels use completed daily candles.':'Bars use Alpaca IEX. The forming candle samples quote midpoints about every 10 seconds and has no quote volume.';
+  document.getElementById('insight').innerHTML=hero+'<div class=insight-grid><div class=insight-box><span class=k>Above price $'+fmt(spot,2)+'</span><span class=v>'+esc(list(above))+'</span></div><div class=insight-box><span class=k>Below price $'+fmt(spot,2)+'</span><span class=v>'+esc(list(below))+'</span></div><div class=insight-box><span class=k>Current context</span><span class=v>'+esc(source)+' · chain spot '+fmt(chainSpot,2)+(sl.atr14?' · ATR14 '+fmt(sl.atr14,2):'')+' · '+esc(barsInfo)+'</span></div></div>'+(confText?'<div class=insight-foot style="color:#ffd866">'+esc(confText)+'</div>':'')+'<div class=insight-foot><strong>'+esc(DATA.symbol||'')+' '+esc(scopeName(DATA.expiration_scope||SCOPE))+'</strong> · '+chartInfo+'</div>';
 }
 function tagHtml(tags){let all=(tags||[]);return all.map(raw=>{let t=String(raw);return '<span title="'+esc(TAG_HELP[t.toLowerCase()]||'Dealer level tag at this strike.')+'" class="tag t-'+(t.includes('floor')?'floor':t.includes('ceiling')||t.includes('call wall')?'ceiling':t.includes('magnet')?'magnet':t.includes('volume')?'volume':t.includes('vega')?'vega':'flip')+'">'+esc(t)+'</span>';}).join('');}
 function nearestSpotStrike(rows, spot){
@@ -1145,7 +1286,10 @@ function renderRows(rows){
   const spot=Number((DATA.levels||{}).spot), spotStrike=nearestSpotStrike(rows,spot), cols=matrixColumns();
   const maxMag=Math.max(0,...rows.map(heatMetric));
   VOLUME_MAX=Math.max(0,...rows.map(r=>Number(r.total_volume)||0));RECENT_MAX=Math.max(0,...rows.map(r=>Number(r.recent_volume)||0));
-  document.getElementById('matrixHead').innerHTML='<tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr>';
+  document.getElementById('matrixHead').innerHTML='<tr>'+cols.map(([key,label])=>{
+    const help=MATRIX_HEADER_HELP[key];
+    return '<th'+(help?' title="'+esc(help)+'"':'')+'>'+label+'</th>';
+  }).join('')+'</tr>';
   document.getElementById('rows').innerHTML=rows.map(r=>{
     let cls=['heat',r.zone||'', Number(r.strike)>spot?'above-spot':'below-spot', Number(r.strike)===Number(spotStrike)?'spot-row':''].join(' ');
     let tip=(r.tags||[]).length?' title="'+esc('Strike '+fmt(r.strike,2)+': '+(r.tags||[]).join(', '))+'"':'';
@@ -1260,11 +1404,15 @@ function indicatorSeriesFor(bars){
   return INDICATOR_SERIES_CACHE;
 }
 function updateIndicatorControls(){
-  const checked=[...document.querySelectorAll('[data-indicator]:checked,[data-ma]:checked')],count=document.getElementById('indicatorCount');
+  document.getElementById('sessionIndicators').hidden=TF==='1d';
+  const guide=document.getElementById('levelGuide');
+  guide.hidden=TF!=='1d';
+  if(guide.hidden)guide.open=false;
+  const checked=[...document.querySelectorAll('[data-indicator]:checked,[data-ma]:checked')].filter(input=>!input.closest('[hidden]')),count=document.getElementById('indicatorCount');
   count.textContent=checked.length+' active';
   const bars=selectedBars(),maxPeriod=Math.max(0,...Object.keys(INDICATORS.ma).filter(period=>INDICATORS.ma[period]).map(Number));
   const note=document.getElementById('indicatorNote');let message='MA, RSI, and MACD periods count candles in the selected timeframe. IEX may omit quiet minutes; missing bars are not filled. Quote-sampled candles have no volume. VWAP uses 1m bar HLC3 × IEX trade volume, resets each ET session, and is sampled onto the selected intraday view. The view opens on the recent 390 1m/5m or 260 15m bars; scroll left for the full 30-day history, which indicator warmup also uses. Extended hours (dimmed candles) are consolidated SIP bars, 16 minutes delayed, for the last 5 sessions; indicators use regular-session bars only. Session levels: premarket 04:00-09:30 high/low of the current session (marked "so far" until complete, from 09:46) and the prior session\'s high, low and last-minute close.';
-  if(INDICATORS.vwap&&TF==='1d')message+=' VWAP is unavailable on Daily; choose an intraday timeframe.';
+  if(TF==='1d')message='MA, RSI, and MACD periods count daily candles. Session VWAP is available on intraday charts.';
   if(maxPeriod&&bars.length<maxPeriod)message+=' '+TF+' currently has '+bars.length+' candles; '+INDICATORS.maType+' '+maxPeriod+' needs '+maxPeriod+' candles.';
   note.textContent=message;
   const legend=document.getElementById('seriesLegend'),items=[];
@@ -1381,20 +1529,21 @@ function syncDayLines(bars){
     prevDay=day;prevExt=!!b.ext;return on&&color?{time:t,value:1,color}:{time:t};}));
 }
 function sessionLevelList(){
-  const s=(DATA&&DATA.intraday||{}).session_levels;if(!s||!INDICATORS.sessionLevels||TF==='1d')return[];
+  const s=DATA?.intraday?.session_levels;if(!s)return[];
   const partial=s.premarket_complete?'':' (so far)',out=[];
   const forming=s.opening_range_complete?'':' (forming)';
   [['premarket_high','PM High'+partial],['premarket_low','PM Low'+partial],['prior_high','Prev High'],['prior_low','Prev Low'],['prior_close','Prev Close'],
    ['opening_range_high','OR High'+forming],['opening_range_low','OR Low'+forming]]
     .forEach(([k,label])=>{const v=levelPrice(s[k]);if(v!=null)out.push({key:k,label,price:v,kind:'session'});});
   const atr=Number(s.atr14),spot=currentPrice();
-  if(INDICATORS.roundNumbers&&atr>0&&Number.isFinite(spot)){
+  if(LEVEL_CATEGORIES.get('round').checked&&atr>0&&Number.isFinite(spot)){
     // Same family as the ES confluence study: the nice step nearest 0.3 ATR (SPY: $5), within 1 ATR of price.
     const step=[0.5,1,2.5,5,10,25,50,100,250].find(x=>x>=0.3*atr)||250;
     for(let v=Math.ceil((spot-atr)/step)*step;v<=spot+atr;v+=step)out.push({key:'round',label:'Round '+fmt(v,2),price:v,kind:'round'});}
   return out;
 }
 const OPTION_LAYER=new Set(['floor','ceiling','magnet','flip']);  // the study's options layer: walls, flip, magnets
+const DOTTED_LEVELS=new Set(['session','round','dailyRange','support','resistance']);
 function markConfluence(levels){
   // A chart level (session / round) within 0.10 ATR14 of an options level, the band the ES study used.
   const atr=Number(((DATA&&DATA.intraday||{}).session_levels||{}).atr14),band=0.10*atr,pairs=[];
@@ -1403,13 +1552,17 @@ function markConfluence(levels){
   chart.forEach(c=>opts.forEach(o=>{const d=Math.abs(c.price-o.price);if(d<=band){c.conf=true;o.conf=true;pairs.push({chart:c,option:o,atr:d/atr});}}));
   return {levels,pairs,band};
 }
-function syncLevels(levels,chainSpot,quote){
-  LW.levelLines.forEach(l=>LW.candles.removePriceLine(l));LW.levelLines=[];const L=LW.L,groups=new Map();
+function groupLevels(levels){
+  const groups=new Map();
   levels.forEach(l=>{const k=Number(l.price).toFixed(4);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(l);});
-  groups.forEach(g=>{const l=g[0],magnet=g.some(x=>x.kind==='magnet');
+  return groups;
+}
+function syncLevels(levels,chainSpot,quote){
+  LW.levelLines.forEach(l=>LW.candles.removePriceLine(l));LW.levelLines=[];const L=LW.L;
+  groupLevels(levels).forEach(g=>{const l=g[0],magnet=g.some(x=>x.kind==='magnet');
     const conf=g.some(x=>x.conf);
-    LW.levelLines.push(LW.candles.createPriceLine({price:Number(l.price),color:C[magnet?'magnet':l.kind]||C.magnet,lineWidth:conf?3:magnet?magnetWidth(g):(l.kind==='round'?1:2),
-      lineStyle:l.kind==='flip'?L.LineStyle.Dashed:l.kind==='volume'&&!magnet?L.LineStyle.LargeDashed:g.every(x=>x.kind==='session'||x.kind==='round')?L.LineStyle.Dotted:L.LineStyle.Solid,axisLabelVisible:true,title:(conf?'◆ ':'')+g.map(x=>x.label).join(' · ')}));});
+    LW.levelLines.push(LW.candles.createPriceLine({price:Number(l.price),color:C[magnet?'magnet':l.kind]||C.magnet,lineWidth:conf?3:magnet?magnetWidth(g):(['round','dailyRange','support','resistance','dailyGex'].includes(l.kind)?1:2),
+      lineStyle:l.kind==='flip'||l.kind==='dailyGex'?L.LineStyle.Dashed:l.kind==='volume'&&!magnet?L.LineStyle.LargeDashed:g.every(x=>DOTTED_LEVELS.has(x.kind))?L.LineStyle.Dotted:L.LineStyle.Solid,axisLabelVisible:true,title:(conf?'◆ ':'')+g.map(x=>x.label).join(' · ')}));});
   // One current-price line, the same value as currentPrice(): the live IEX midpoint, else the chain's spot.
   if(quote)LW.levelLines.push(LW.candles.createPriceLine({price:Number(quote.price),color:'#6ee7ff',lineWidth:1,lineStyle:L.LineStyle.Dotted,axisLabelVisible:true,title:'LIVE'}));
   else if(Number.isFinite(chainSpot))LW.levelLines.push(LW.candles.createPriceLine({price:chainSpot,color:'rgba(255,255,255,.55)',lineWidth:1,lineStyle:L.LineStyle.Dashed,axisLabelVisible:true,title:'CHAIN'}));
@@ -1417,7 +1570,7 @@ function syncLevels(levels,chainSpot,quote){
 function drawChart(){
   const lw=ensureLW(),empty=document.getElementById('chartEmpty');
   if(!lw){empty.hidden=false;empty.textContent='Chart library did not load.';return;}
-  const bars=chartBars(),levels=markConfluence(levelList((DATA&&DATA.levels)||{}).concat(sessionLevelList())).levels,chainSpot=Number((DATA&&DATA.levels||{}).spot),quote=liveQuote();
+  const bars=chartBars(),levels=markConfluence(visibleChartLevels()).levels,chainSpot=levelPrice(DATA.levels?.spot),quote=liveQuote();
   empty.hidden=bars.length>0;if(!bars.length)empty.textContent=TF==='1d'?'No local daily bars found':'No recent IEX minute bars returned';
   const ext=[...levels.map(l=>Number(l.price)),quote?Number(quote.price):chainSpot].filter(Number.isFinite);
   lw.extent=ext.length?{lo:Math.min(...ext),hi:Math.max(...ext)}:null;
@@ -1438,6 +1591,9 @@ function setMode(mode){
 function setScope(scope){
   SCOPE=scope;
   document.querySelectorAll('[data-scope]').forEach(b=>b.classList.toggle('hot',b.dataset.scope===SCOPE));
+  const custom=SCOPE.startsWith('custom:'),chip=document.getElementById('customScope');
+  chip.classList.toggle('hot',custom);chip.textContent=custom?scopeName(SCOPE):'Custom Range';
+  document.getElementById('expiryRange').open=false;
   load();
 }
 function resetView(redraw=true){const lw=ensureLW();if(lw)lw.fitNext=true;if(redraw&&DATA)drawChart();}
@@ -1449,8 +1605,24 @@ function bindChartInteractions(){
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
 document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>setScope(b.dataset.scope));
+const expiryForm=document.getElementById('expiryForm'),minDte=document.getElementById('minDte'),maxDte=document.getElementById('maxDte');
+expiryForm.addEventListener('input',()=>maxDte.setCustomValidity(''));
+expiryForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(minDte.valueAsNumber>maxDte.valueAsNumber){maxDte.setCustomValidity('Max DTE must be at least Min DTE.');maxDte.reportValidity();return;}
+  setScope('custom:'+minDte.valueAsNumber+':'+maxDte.valueAsNumber);
+});
 document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>setTimeframe(b.dataset.tf));
-document.querySelectorAll('[data-indicator]').forEach(input=>input.addEventListener('change',()=>{INDICATORS[input.dataset.indicator]=input.checked;updateIndicatorControls();if(DATA)drawChart();}));
+LEVEL_CATEGORIES.forEach(input=>input.addEventListener('change',redrawLevels));
+document.getElementById('showLevels').onclick=()=>setAllLevels(true);
+document.getElementById('hideLevels').onclick=()=>setAllLevels(false);
+document.getElementById('individualLevels').addEventListener('change',({target})=>{
+  const id=target.dataset.levelId;
+  if(!id)return;
+  if(target.checked)HIDDEN_LEVELS.delete(id);else HIDDEN_LEVELS.add(id);
+  redrawLevels();
+});
+document.querySelectorAll('[data-indicator]').forEach(input=>input.addEventListener('change',()=>{INDICATORS[input.dataset.indicator]=input.checked;updateIndicatorControls();if(DATA){renderInsight();drawChart();}}));
 document.querySelectorAll('[data-ma]').forEach(input=>input.addEventListener('change',()=>{INDICATORS.ma[input.dataset.ma]=input.checked;updateIndicatorControls();if(DATA)drawChart();}));
 document.getElementById('maType').addEventListener('change',event=>{INDICATORS.maType=event.target.value;updateIndicatorControls();if(DATA)drawChart();});
 document.getElementById('resetView').onclick=()=>resetView(true);

@@ -55,3 +55,26 @@ def test_capture_writes_each_source_for_active_contract(tmp_path):
     ) == 2
     rows = [line for path in tmp_path.glob("*.jsonl") for line in path.read_text().splitlines()]
     assert len(rows) == 2
+
+
+def test_schwab_client_is_rebuilt_after_a_reauth(tmp_path, monkeypatch):
+    from strategies.spy_intraday.Policy import option_mark_capture as omc
+
+    generation = {"value": 1.0}
+    monkeypatch.setattr(omc, "token_generation", lambda: generation["value"])
+    built = []
+
+    class Schwab:
+        def __init__(self):
+            built.append(self)
+
+        def get_quotes(self, symbols):
+            return {symbols[0]: {"quote": {"bidPrice": 1.0, "askPrice": 1.2}}}
+
+    capture = OptionMarkCapture(output_dir=tmp_path, alpaca_factory=lambda: None, schwab_factory=Schwab)
+    capture._capture_schwab("SPY260728C00738000")
+    capture._capture_schwab("SPY260728C00738000")
+    assert len(built) == 1
+    generation["value"] = 2.0
+    capture._capture_schwab("SPY260728C00738000")
+    assert len(built) == 2

@@ -43,6 +43,7 @@ MINUTES = REPO / "Data" / "research" / "minute_bars_sip_split" / "SPY"
 OUT = HERE / "outputs"
 TIMES = [time(h, m) for h in range(10, 16) for m in (0, 30)]
 OPEN_IV_AT = time(9, 45)
+OI_CUTOFF = time(9, 35)      # open interest must be known before the first level mark
 R, Q = 0.04, 0.012          # flat rate / SPY dividend yield; second-order for 0-2 DTE
 WINDOW_PCT, MAGNET_Q = 0.04, 0.90
 
@@ -54,15 +55,21 @@ def load_store(schema: str, tag: str, day: date) -> pd.DataFrame:
 
 
 def contracts(day: date, tag: str = "ladder") -> pd.DataFrame:
-    """One row per listed contract: symbol, strike, expiry date, right, open interest (0 when OPRA sent none)."""
+    """One row per listed contract: symbol, strike, expiry date, right, open interest (0 when OPRA sent none).
+
+    Open interest = messages received before OI_CUTOFF (09:35 ET, the first level mark). OPRA publishes it at 06:30
+    ET (stamped 09:31 ET in the backfill before 2023-03-28); venues must agree. Later messages are ignored: the only
+    ones in 2023-03..2026-06 are post-close zeros on the 2023-07-03 and 2023-11-24 half days (checked 2026-12-10).
+    """
     d = load_store("definition", tag, day).drop_duplicates("symbol")
     c = pd.DataFrame({"symbol": d["symbol"].to_numpy(), "strike": d["strike_price"].to_numpy(float),
                       "expiration": pd.to_datetime(d["expiration"]).dt.date.to_numpy(),
                       "option_type": d["instrument_class"].astype(str).to_numpy()})
     st = load_store("statistics", tag, day)
-    oi = st[st["stat_type"] == 9].groupby("symbol")["quantity"].first()
-    if (st[st["stat_type"] == 9].groupby("symbol")["quantity"].nunique() > 1).any():
-        raise ValueError(f"{day}: venues disagree on open interest")
+    st = st[(st["stat_type"] == 9) & (st.index < pd.Timestamp(datetime.combine(day, OI_CUTOFF, ET)))]
+    oi = st.groupby("symbol")["quantity"].first()
+    if (st.groupby("symbol")["quantity"].nunique() > 1).any():
+        raise ValueError(f"{day}: venues disagree on pre-open open interest")
     c["open_interest"] = c["symbol"].map(oi).fillna(0.0).astype(float)
     c["has_oi_record"] = c["symbol"].isin(oi.index)
     return c

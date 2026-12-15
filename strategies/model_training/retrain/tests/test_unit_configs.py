@@ -51,6 +51,27 @@ def test_context_columns_match_the_shared_table():
         assert MODULES[name].CONFIG["arms"]["X"] == CONTEXT_FEATURES, name
 
 
+def test_units_use_the_current_context_block():
+    """2026-12-14: context-block@2 (history from 2017, votes from the training regime panel). A unit that
+    still names an older block would ship arm X with the era gap the backfill removed."""
+    from signals.group_state.feature_block import BLOCK_VERSION, MARKET_FILE, REPO
+
+    spy = MODULES["spy_daytrader"].CONFIG["context_block"]
+    assert spy["version"] == BLOCK_VERSION
+    assert REPO / spy["file"] == MARKET_FILE
+    assert MODULES["swing_30m"].CONFIG["context_block"] == BLOCK_VERSION
+    for name in ("momentum_htf_1h", "meta_ranker"):
+        assert MODULES[name].CONFIG["matrix_version"] == "momentum-htf-1h@2", name
+
+
+def test_meta_trains_on_the_backfilled_regime_panel():
+    from signals.market_regime.training_panel import OUT, REPO
+
+    cfg = MODULES["meta_ranker"].CONFIG
+    assert REPO / cfg["regime_panel"] == OUT
+    assert "shared/market_regime" not in cfg["regime_panel"]          # the live panel starts mid-2021
+
+
 def test_meta_never_uses_news_theme_or_forward_columns():
     from strategies.model_training.retrain.meta import OWN_FEATURES, STACK_FEATURES
 
@@ -59,3 +80,41 @@ def test_meta_never_uses_news_theme_or_forward_columns():
     banned = ("theme", "news", "fg_", "fwd_", "trend_persistence", "membership")
     assert not [f for f in OWN_FEATURES + STACK_FEATURES if any(b in f for b in banned)]
     assert {"treasury_10y", "credit_risk_ratio"} <= DAY_EXCLUDE and "_stale_days" in DAY_EXCLUDE_SUFFIX
+
+
+def test_kit_manifest_keeps_its_history_and_other_units(tmp_path, monkeypatch):
+    """A partial kit build used to rewrite kit_manifest.json from scratch (update log and other units lost)."""
+    import json
+
+    from strategies.model_training.retrain import kit
+
+    monkeypatch.setattr(kit, "UNITS", [])                  # no bundle export: manifest logic only
+    (tmp_path / "kit_manifest.json").write_text(json.dumps({
+        "units": {"swing_30m": {"config_hash": "abc"}}, "config_hashes": {"swing_30m": "abc"},
+        "updates": [{"at_utc": "2026-12-10T00:00:00+00:00", "unit": "meta_ranker", "change": "@3"}],
+        "notes": ["keep me"]}))
+    m = kit.build(out=tmp_path, note="backfill")
+    assert m["units"] == {"swing_30m": {"config_hash": "abc"}} and m["config_hashes"] == {"swing_30m": "abc"}
+    assert [u["change"] for u in m["updates"]] == ["@3", "backfill"] and m["notes"] == ["keep me"]
+    assert json.loads((tmp_path / "kit_manifest.json").read_text())["updates"][-1]["change"] == "backfill"
+
+
+TRAINED = ("spy_daytrader", "swing_30m", "momentum_htf_1h", "meta_ranker")   # spy_levels: pre-registered recipe
+
+
+@pytest.mark.parametrize("name", TRAINED)
+def test_trained_units_early_stop_and_screen_features(name):
+    """Retrain audit 2026-12-14: no inherited tree counts; label-free hygiene decided at export."""
+    from strategies.model_training.retrain.common import HYGIENE_RULE
+
+    cfg = MODULES[name].CONFIG
+    es = cfg["early_stopping"]
+    assert "n_trees" not in cfg                     # a leftover count would read as if it were used
+    assert 0 < es["inner_share"] < 0.5 and es["rounds"] >= 20 and es["max_trees"] >= 500
+    assert {k: cfg["hygiene"][k] for k in HYGIENE_RULE} == HYGIENE_RULE
+
+
+def test_swing30_uses_the_gap_fixed_matrix_and_drops_the_placeholders():
+    cfg = MODULES["swing_30m"].CONFIG
+    assert cfg["source"] == "Data/research/swing_30m_wide_20261214"
+    assert set(cfg["hygiene"]["always_drop"]) == {"sector_id", "market_cap_bucket"}

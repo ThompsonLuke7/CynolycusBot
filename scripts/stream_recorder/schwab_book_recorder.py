@@ -24,6 +24,13 @@ message time, reconnects, subscription errors, last error). Reconnects with back
 Forces a fresh login daily at 03:30 ET, and whenever the stream goes silent for 10 minutes between 07:00 and
 20:00 ET on a trading day. Exits with code 2, writing nothing more, if free disk falls below 20 GB.
 
+Minute bars for the live universe (2026-12-14, scripts/stream_recorder/minute_bars.py): the most liquid eligible
+names of Data/shared/universe/shared_universe.csv (plus SPY/VIXY and the 30m context ETFs) ride the same
+LEVELONE_EQUITIES subscription, up to Schwab's 3,000-symbol cap. Their messages are NOT written raw (that would be
+several GB a day): they feed SIP-equivalent 1-minute bars under Data/stream_recordings/schwab_equity_bars_1m/{day}/ and a
+latest-quote snapshot (Data/runtime/schwab_quotes_latest.feather). The raw LEVELONE_EQUITIES file keeps only the
+fixed symbols and indices, as before. --minute-universe '' turns this off.
+
 Read-only market data: no order or account endpoints are called. It holds a Schwab streamer connection, so
 check Schwab's connection limit before also running the SPY runner with --stream-provider schwab. Schwab allows one
 stream per account (a second login closes the first), so anything else we stream must ride on this connection.
@@ -78,6 +85,16 @@ OPTION_FIELDS = ("SYMBOL", "BID_PRICE", "ASK_PRICE", "LAST_PRICE", "TOTAL_VOLUME
                  "QUOTE_TIME_MILLIS", "TRADE_TIME_MILLIS")
 MIN_FREE_BYTES = 20 * 1024 ** 3
 STALE_SECONDS = 600
+# Minute bars (scripts/stream_recorder/minute_bars.py). Schwab caps LEVELONE_EQUITIES at 3,000 symbols per stream
+# (code 19 "LEVELONE_EQUITIES=3000", measured 2026-12-14); the fixed equities and indices count against it.
+MINUTE_ROOT = REPO / "Data" / "stream_recordings" / "schwab_equity_bars_1m"
+QUOTES_PATH = REPO / "Data" / "runtime" / "schwab_quotes_latest.feather"
+MINUTE_UNIVERSE = REPO / "Data" / "shared" / "universe" / "shared_universe.csv"
+LEVELONE_EQUITIES_CAP = 3000
+MINUTE_HEADROOM = 20
+MINUTE_REQUIRED = ("SPY", "QQQ", "IWM", "DIA", "VIXY", "TLT", "USO", "GLD")   # SPY day trader + 30m context
+EQUITY_CHUNK = 250
+WS_MAX_BYTES = 64 * 1024 ** 2   # one snapshot of ~2,300 symbols exceeded websockets' 1 MiB default (code 1009)
 RELOGIN_AT = dtime(3, 30)
 FLUSH_SECONDS, STATUS_SECONDS, DISK_SECONDS = 5.0, 30.0, 300.0
 
@@ -208,6 +225,24 @@ def is_late_option_response(exc: Exception) -> bool:
         return False
 
 
+def minute_symbols(universe_csv: Path, own_keys: set[str]) -> list[str]:
+    """The universe names added to LEVELONE_EQUITIES for minute bars: what fits under the cap beside our own keys."""
+    from scripts.stream_recorder.minute_bars import select_universe
+
+    cap = LEVELONE_EQUITIES_CAP - len(own_keys) - MINUTE_HEADROOM
+    return select_universe(universe_csv, cap=cap, required=list(MINUTE_REQUIRED), exclude=set(own_keys))
+
+
+def is_late_command_response(exc: Exception) -> bool:
+    """A late subscription reply ('SUBS command succeeded', 'ADD command failed', a symbol-limit refusal) for the
+    options or equities service: schwab-py raises it from handle_message, and it must not drop the stream."""
+    response = getattr(exc, "response", None)
+    try:
+        return response["response"][0]["service"] in ("LEVELONE_OPTIONS", "LEVELONE_EQUITIES")
+    except (TypeError, KeyError, IndexError):
+        return False
+
+
 def needs_relogin(now: datetime, last_login: datetime, last_msg_monotonic: float, monotonic_now: float,
                   trading_day: bool) -> str | None:
     """Reason to drop and re-login the stream, or None."""
@@ -224,7 +259,8 @@ class Recorder:
                  status_path: Path = STATUS_PATH, option_underlyings: list[str] | None = None,
                  option_strikes: int = OPTION_STRIKES_EACH_SIDE, option_max: int = OPTION_MAX_SYMBOLS,
                  option_ranked: int = 0, snapshot_root: Path = DEALER_SNAPSHOTS, indices: list[str] | None = None,
-                 calendar_roots: list[str] | None = None) -> None:
+                 calendar_roots: list[str] | None = None, minute_universe: Path | None = None,
+                 minute_root: Path = MINUTE_ROOT, quotes_path: Path | None = QUOTES_PATH) -> None:
         self.equities, self.futures = equities, futures
         self.indices = list(indices or [])
         self.calendar_roots = list(calendar_roots or [])
@@ -246,10 +282,30 @@ class Recorder:
         self.last_error: str | None = None
         self.started_at = datetime.now(ET).isoformat()
         self.counts_day = datetime.now(ET).date().isoformat()
+        self.own_equity_keys = {*self.equities, *self.indices}
+        self.minute_universe = minute_universe
+        self.minute_root = minute_root
+        self.minutes = None
+        self.minute_symbols: list[str] = []
+        self.minute_status: dict = {"subscribed": 0, "refused_at": None, "errors": []}
+        if minute_universe is not None:
+            from scripts.stream_recorder.minute_bars import MinuteBarBuilder
+
+            self.minutes = MinuteBarBuilder(root=minute_root, quotes_path=quotes_path)
+        self._minute_error_at = 0.0
+        self._minute_subscribed_mono = 0.0
 
     def on_message(self, service: str, msg: dict) -> None:
         recv_ns = time.time_ns()
-        self.writer.write(service, record_line(service, msg, recv_ns), recv_ns)
+        if service == "LEVELONE_EQUITIES" and self.minutes is not None:
+            content = msg.get("content") or []
+            self._feed_minutes(content, msg.get("timestamp"))
+            own = [it for it in content if isinstance(it, dict) and it.get("key") in self.own_equity_keys]
+            if own:
+                self.writer.write(service, record_line(service, {**msg, "content": own}, recv_ns), recv_ns)
+            msg = {**msg, "content": own}
+        else:
+            self.writer.write(service, record_line(service, msg, recv_ns), recv_ns)
         day = et_day(recv_ns)
         if day != self.counts_day:
             self.counts, self.counts_day = {s: 0 for s in SERVICES}, day
@@ -261,6 +317,70 @@ class Recorder:
                 key = item.get("key") if isinstance(item, dict) else None
                 if key and (service == "LEVELONE_FUTURES" or key.startswith("$")):
                     self.last_seen[key] = recv_ns / 1e9
+
+    def _feed_minutes(self, content: list, msg_ms) -> None:
+        if msg_ms:   # stream lag: how far behind Schwab's send time we process (WSL clock may be ~1 s off)
+            lag = round(time.time() - int(msg_ms) / 1000, 3)
+            day = datetime.now(ET).date().isoformat()
+            st = self.minute_status
+            if st.get("lag_day") != day:
+                st.update(lag_day=day, max_lag_s_today=None, max_lag_at=None)
+            st["lag_s"] = lag
+            # the first seconds after subscribing replay what queued during the startup chain fetch: not load
+            settled = time.monotonic() - self._minute_subscribed_mono >= 15.0
+            if settled and (st["max_lag_s_today"] is None or lag > st["max_lag_s_today"]):
+                st.update(max_lag_s_today=lag, max_lag_at=datetime.now(ET).isoformat())
+        try:
+            self.minutes.on_items(content, msg_ms)
+        except Exception as exc:  # the bars are a by-product: never let them stop the recording
+            self._minute_error(f"on_items: {type(exc).__name__}: {exc}")
+
+    def _minute_error(self, text: str) -> None:
+        now = time.monotonic()
+        if now - self._minute_error_at >= 60:   # at most one log line a minute
+            self._minute_error_at = now
+            self.minute_status["errors"] = (self.minute_status["errors"] + [f"{datetime.now(ET).isoformat()} {text}"])[-10:]
+            logger.error("minute bars: %s", text)
+
+    def minute_tick(self) -> None:
+        if self.minutes is None:
+            return
+        try:
+            self.minutes.tick(time.time_ns() // 1_000_000)
+        except Exception as exc:
+            self._minute_error(f"tick: {type(exc).__name__}: {exc}")
+
+    def choose_minute_symbols(self) -> list[str]:
+        return minute_symbols(self.minute_universe, self.own_equity_keys)
+
+    async def subscribe_minute_universe(self, stream) -> None:
+        """ADD the universe to LEVELONE_EQUITIES in chunks; on a refusal keep what was accepted and say where."""
+        from schwab.streaming import UnexpectedResponse, UnexpectedResponseCode
+
+        try:
+            symbols = self.choose_minute_symbols()
+        except Exception as exc:
+            self._minute_error(f"universe: {type(exc).__name__}: {exc}")
+            return
+        kept: list[str] = []
+        refused = None
+        for i in range(0, len(symbols), EQUITY_CHUNK):
+            chunk = symbols[i:i + EQUITY_CHUNK]
+            try:
+                await stream.level_one_equity_add(chunk)
+            except UnexpectedResponseCode as exc:   # symbol limit (code 19) or another refusal
+                refused = len(self.own_equity_keys) + len(kept) + len(chunk)
+                self._minute_error(f"subscription refused at {refused} symbols: {exc}")
+                break
+            except UnexpectedResponse as exc:       # a reply out of order: the ADD itself went through
+                logger.warning("minute bars: out-of-order reply while adding %s..: %s", chunk[0], exc)
+            kept += chunk
+        self.minute_symbols = kept
+        self.minute_status.update(subscribed=len(kept), refused_at=refused, chosen=len(symbols),
+                                  subscribed_at=datetime.now(ET).isoformat())
+        self.minutes.on_subscribed(time.time_ns() // 1_000_000)
+        self._minute_subscribed_mono = time.monotonic()
+        logger.info("minute bars: streaming %d universe names (%d chosen)", len(kept), len(symbols))
 
     def write_status(self) -> None:
         status = {"pid": os.getpid(), "connected": self.connected, "started_at": self.started_at,
@@ -279,6 +399,9 @@ class Recorder:
                               **self.option_status,
                               "errors": self.option_status["errors"][-10:]},
                   "out_dir": str(self.root)}
+        if self.minutes is not None:
+            status["minute_bars"] = {**self.minute_status, "errors": self.minute_status["errors"][-10:],
+                                     **self.minutes.status(), "out_dir": str(self.minute_root)}
         self.status_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.status_path.with_name(self.status_path.name + ".tmp")
         tmp.write_text(json.dumps(status, indent=1))
@@ -335,10 +458,13 @@ class Recorder:
         return list(dict.fromkeys(chosen))[: self.option_max], band
 
     async def refresh_options(self, stream, client, *, first: bool) -> None:
+        """Choose the contracts (REST chains, in a thread) and subscribe them."""
+        await self.apply_option_choice(stream, await asyncio.to_thread(self._choose_option_symbols, client), first=first)
+
+    async def apply_option_choice(self, stream, picked, *, first: bool) -> None:
         """Subscribe the chosen contracts in chunks; on a refusal keep what was accepted and say where it stopped."""
         from schwab.streaming import StreamClient
 
-        picked = await asyncio.to_thread(self._choose_option_symbols, client)
         if picked is None:
             return
         chosen, band = picked
@@ -380,7 +506,7 @@ class Recorder:
 
         sc = SchwabClient()
         stream = StreamClient(sc.client, account_id=sc.get_stream_account_id())
-        await stream.login()
+        await stream.login(websocket_connect_args={"max_size": WS_MAX_BYTES})
         last_login = datetime.now(ET)
         handlers = {"NASDAQ_BOOK": stream.add_nasdaq_book_handler, "NYSE_BOOK": stream.add_nyse_book_handler,
                     "LEVELONE_EQUITIES": stream.add_level_one_equity_handler,
@@ -407,14 +533,20 @@ class Recorder:
             except Exception as exc:  # keep the other services recording
                 self.sub_errors.append(f"{datetime.now(ET).isoformat()} {service}: {type(exc).__name__}: {exc}")
                 logger.error("subscription failed: %s", self.sub_errors[-1])
-        if self.option_underlyings or self.option_ranked:
+        if self.option_underlyings or self.option_ranked:   # chains take ~30 s: before the big universe streams
             self.plan_options()
             await self.refresh_options(stream, sc.client, first=True)
+        if self.minutes is not None:
+            await self.subscribe_minute_universe(stream)
         self.connected = True
         self.last_any = time.monotonic()
         logger.info("streaming %d equities, %d indices, %d futures (%s)", len(self.equities), len(self.indices),
                     len(futures), ",".join(self.futures_contracts) or "no explicit contracts")
         t_flush = t_status = t_disk = t_options = time.monotonic()
+        # The 15-minute option refresh fetches ~80 chains over REST (~30 s). Awaiting it inline stopped message
+        # handling that long (41.5 s lag at the 2026-12-14 start), and with ~2,900 level-one names the socket's
+        # queue fills; so the chains are fetched in a background thread and applied when ready.
+        option_task: asyncio.Task | None = None
         try:
             while not STOP.is_set():
                 try:
@@ -422,9 +554,13 @@ class Recorder:
                 except asyncio.TimeoutError:
                     pass
                 except Exception as exc:
-                    if not is_late_option_response(exc):
+                    if not is_late_command_response(exc):
                         raise
-                    self._option_error(f"late response: {exc}")
+                    if is_late_option_response(exc):
+                        self._option_error(f"late response: {exc}")
+                    else:
+                        logger.warning("late equities reply: %s", exc)
+                self.minute_tick()
                 mono = time.monotonic()
                 if mono - t_flush >= FLUSH_SECONDS:
                     self.writer.flush()
@@ -437,10 +573,14 @@ class Recorder:
                     t_disk = mono
                 now = datetime.now(ET)
                 in_session = is_trading_day(now.date()) and dtime(9, 0) <= now.time() < dtime(16, 15)
-                if self.option_plan and in_session and mono - t_options >= OPTION_REFRESH_SECONDS:
+                if (self.option_plan and in_session and option_task is None
+                        and mono - t_options >= OPTION_REFRESH_SECONDS):
                     t_options = mono
+                    option_task = asyncio.create_task(asyncio.to_thread(self._choose_option_symbols, sc.client))
+                if option_task is not None and option_task.done():
+                    task, option_task = option_task, None
                     try:
-                        await self.refresh_options(stream, sc.client, first=False)
+                        await self.apply_option_choice(stream, task.result(), first=False)
                     except Exception as exc:  # never let option bookkeeping stop the other services
                         self._option_error(f"refresh: {type(exc).__name__}: {exc}")
                 reason = needs_relogin(now, last_login, self.last_any, mono, is_trading_day(now.date()))
@@ -449,6 +589,8 @@ class Recorder:
                     return
         finally:
             self.connected = False
+            if self.minutes is not None:
+                self.minutes.on_disconnected(time.time_ns() // 1_000_000)
             self.writer.flush()
             try:
                 await asyncio.wait_for(stream.logout(), timeout=10)
@@ -458,6 +600,13 @@ class Recorder:
     def run_forever(self) -> None:
         self.check_disk()
         compress_finished_days(self.root, datetime.now(ET).date().isoformat())
+        if self.minutes is not None:
+            from scripts.stream_recorder.minute_bars import compact_finished_days
+
+            try:
+                compact_finished_days(self.minute_root, datetime.now(ET).date().isoformat())
+            except Exception as exc:
+                self._minute_error(f"compaction: {type(exc).__name__}: {exc}")
         backoff = 5
         while not STOP.is_set():
             try:
@@ -478,6 +627,11 @@ class Recorder:
                 backoff = min(backoff * 2, 300)
             self.reconnects += 1
         self.writer.close()
+        if self.minutes is not None:
+            try:
+                self.minutes.close(time.time_ns() // 1_000_000)
+            except Exception as exc:
+                self._minute_error(f"close: {type(exc).__name__}: {exc}")
         self.write_status()
         logger.info("stopped")
 
@@ -501,6 +655,9 @@ def main() -> None:
                     help="also stream this many of the most active other names (0 = fixed list only)")
     ap.add_argument("--option-max", type=int, default=OPTION_MAX_SYMBOLS, help="cap on streamed option contracts")
     ap.add_argument("--out", type=Path, default=OUT_DIR)
+    ap.add_argument("--minute-universe", default=str(MINUTE_UNIVERSE),
+                    help="universe CSV for the SIP-equivalent minute bars ('' = off)")
+    ap.add_argument("--minute-out", type=Path, default=MINUTE_ROOT)
     ap.add_argument("--pid-file", type=Path, help="write this process's PID here (launcher bookkeeping)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -512,7 +669,9 @@ def main() -> None:
         Recorder(_symbols(args.symbols), _symbols(args.futures), root=args.out,
                  option_underlyings=_symbols(args.option_underlyings), option_strikes=args.option_strikes,
                  option_max=args.option_max, option_ranked=args.option_ranked, indices=_symbols(args.indices),
-                 calendar_roots=_symbols(args.calendar_roots)).run_forever()
+                 calendar_roots=_symbols(args.calendar_roots),
+                 minute_universe=Path(args.minute_universe) if args.minute_universe else None,
+                 minute_root=args.minute_out).run_forever()
     finally:
         if args.pid_file and args.pid_file.exists() and args.pid_file.read_text().strip() == str(os.getpid()):
             args.pid_file.unlink()

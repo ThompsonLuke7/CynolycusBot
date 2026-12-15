@@ -24,7 +24,8 @@ Checks:
                           names since the previous archived session), and, as WARN only,
                           ``tail_shift`` (>= 60% of values in one training decile tail).
 ``econ_calendar``         the deterministic FOMC/NFP/CPI calendar the 30m model trained
-                          on: schema, density, a forward high-impact event.
+                          on: schema, density, a forward high-impact event, and each kind
+                          (FOMC/NFP/CPI) dated within its normal gap (hard-coded schedules).
 ``earnings_forward``      share of the 30m universe with a known next earnings date.
 ``swing30m_context``      the nightly 30m daily-context rows: fresh, and coverage per
                           column against the training export.
@@ -372,6 +373,14 @@ def check_econ_calendar(today: date) -> Check:
         problems.append("no high-impact event in the next 45 days")
     if per_day > 0.5:
         problems.append(f"{per_day:.2f} events/session (training: ~0.13)")
+    # Each kind on its own: the dates are hard-coded published schedules that run out a kind at a time.
+    from signals.events.economic_calendar import MAX_GAP_DAYS
+    dates = pd.to_datetime(raw["date"]).dt.normalize()
+    for event, gap in MAX_GAP_DAYS.items():
+        upcoming = dates[(raw["event"] == event) & (dates >= t0)]
+        if upcoming.empty or (upcoming.min() - t0).days > gap:
+            problems.append(f"no {event} in the next {gap} days: add the published dates to "
+                            "signals/events/economic_calendar.py and rebuild (--build)")
     return Check("econ_calendar", "FAIL" if problems else "PASS",
                  (", ".join(problems) if problems else
                   f"{len(ev)} events, {per_day:.2f}/session over the last year, next high-impact {nxt.date()}"))

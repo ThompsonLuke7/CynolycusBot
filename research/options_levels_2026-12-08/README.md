@@ -46,8 +46,9 @@ The user raised the Databento spending cap on 2026-12-08 and said to proceed.
 | Tag | What | Sessions | Quote | Status |
 |---|---|---|---|---|
 | `ladder` | Rebuild check | 5 | $0.19 | done ~16:47 ET |
-| `fomc` | SPY ±10 strikes, 0–4 weekday DTE, full-day `cbbo-1m` + OI, FOMC days 2016-01..2026-09 | 85 | $0.82 | downloading |
-| `ladder` | History 2023-03-01..2026-05-29, all trading days ([`history_days.txt`](./history_days.txt)), 6 parallel workers, $7 cap each | 815 | ≈ $32 (5-day rate) | downloading |
+| `fomc` | SPY ±10 strikes, 0–4 weekday DTE, full-day `cbbo-1m` + OI, FOMC days 2016-01..2026-09 | 85 | $0.82 | done 12-08 |
+| `ladder` | History 2023-03-01..2026-05-29, all trading days ([`history_days.txt`](./history_days.txt)), 6 parallel workers, $7 cap each | 815 | ≈ $32 (5-day rate) | done 12-09 01:00 ET; ledger total for `ladder` incl. check days $26.93 |
+| `d34` | 3–4 weekday DTE, same strikes, OI + 09:30–10:00 `cbbo-1m` (for the D5 / Through Week scopes) | 815 | $4.15 | done 12-10 00:39 ET (one worker died on a dropped stream; retry now covers it) |
 
 The 2010–2015 FOMC futures 1-minute bars (GLBX `ohlcv-1m`, 131 meetings, $1.91) are recorded in
 [`../fomc_reaction_2026-12-08`](../fomc_reaction_2026-12-08/README.md).
@@ -56,7 +57,13 @@ The 2010–2015 FOMC futures 1-minute bars (GLBX `ohlcv-1m`, 131 meetings, $1.91
 
 - The archive and this rebuild use 0–2 weekday DTE (the live runner). The Amethyst page defaults to **Through Week**
   (every expiry through that week's Friday: 5 expiries on Monday, 1 on Friday). The study tests the archived view.
-  Rebuilding Through Week for the history needs Monday/Tuesday expiries 3–4 days out (quote before buying).
+  The 3–4 DTE pull (`d34`) was bought to rebuild Through Week and the next 5 days. Scope results:
+  [level_scope_2026-12-09](../level_scope_2026-12-09/README.md). More expiries do not help, and same-day alone is as
+  good or slightly better.
+- **Open interest timing (2026-12-10).** `contracts()` uses only OI received before 09:35 ET, the first level mark.
+  OPRA publishes it at 06:30 ET, stamped 09:31 ET in the backfill before 2023-03-28. The only later messages are
+  post-close zeros on the 2023-07-03 and 2023-11-24 half days, which had broken the "venues agree" check. Values used
+  are unchanged.
 - Volume hotspots (Volume #1–3) use today's traded volume. OPRA `statistics` carries volume as well, but those
   levels are built from where today's trading happened. Keep them as context, not as ex-ante levels.
 

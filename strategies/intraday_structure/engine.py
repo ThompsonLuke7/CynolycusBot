@@ -980,6 +980,9 @@ class IntradayStructureEngine:
 
         Unused reserved slots flow back to the globally ranked pool. Manual
         candidates remain highest priority through the configured source order.
+        A reserve keeps candidates with a live setup first, then the NEWEST
+        emissions: discovery and news decay within the session, and ranking the
+        reserve by score let 09:31 gap names (24 h TTL) hold every slot all day.
         """
         if len(self.candidates) <= self.config.candidate_limit:
             return []
@@ -991,7 +994,11 @@ class IntradayStructureEngine:
             ("opening_momentum", capacity.opening_reserve),
             ("validated_catalyst", capacity.catalyst_reserve),
         ):
-            source_rows = [item for item in ranked if source in item[1].sources]
+            source_rows = sorted(
+                (item for item in ranked if source in item[1].sources),
+                key=lambda item: (self._candidate_retention_key(item)[0], item[1].timestamp),
+                reverse=True,
+            )
             protected_keys.update(key for key, _candidate in source_rows[: max(0, int(reserve))])
         protected = [item for item in ranked if item[0] in protected_keys]
         if len(protected) > self.config.candidate_limit:

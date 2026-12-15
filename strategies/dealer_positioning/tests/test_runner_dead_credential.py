@@ -107,8 +107,11 @@ def test_first_dead_credential_stops_the_whole_pass(runner, monkeypatch):
 
 
 def test_polling_does_not_resume_on_later_iterations(runner, monkeypatch):
-    """The flag must survive across loop iterations, not just the failing pass."""
+    """The flag must survive across loop iterations, not just the failing pass
+    (no new login has happened: the token generation is the one it halted on)."""
+    monkeypatch.setattr(dealer_runner, "token_generation", lambda: 1.0)
     runner._auth_dead_reason = "already dead"
+    runner._halted_generation = 1.0
     polls: list[str] = []
 
     monkeypatch.setattr(runner, "_poll_symbol", lambda s: polls.append(s))

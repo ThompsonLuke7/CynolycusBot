@@ -2,6 +2,8 @@
 
     PYTHONPATH=. .venv/bin/python -m strategies.model_training.retrain.kit            # all ready units
     PYTHONPATH=. .venv/bin/python -m strategies.model_training.retrain.kit --units spy_daytrader
+    PYTHONPATH=. .venv/bin/python -m strategies.model_training.retrain.kit --units meta_ranker --reexport \
+        --note "what changed"       # appended to the manifest's update log
 
 Writes Data/retrain_kit/cynolycus_retrain/ :
     retrain_all.ipynb   the notebook (open it in Colab from Drive)
@@ -10,6 +12,7 @@ Writes Data/retrain_kit/cynolycus_retrain/ :
     kit_manifest.json   git commit, sha256 of every code file, each unit's config hash
 Upload the whole `cynolycus_retrain` folder to `MyDrive/` (keep the name). Re-running the kit
 overwrites code/ and the notebook but keeps any results/ already on Drive (they live only there).
+The manifest keeps its earlier `updates`/`notes` and the entries of units not rebuilt in this call.
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ CODE_FILES = [
     "strategies/model_training/retrain/momentum_htf.py",
     "strategies/model_training/retrain/meta.py",
     "strategies/model_training/retrain/swing30.py",
+    "strategies/model_training/retrain/levels.py",
     "core/shared_plotting/__init__.py",
     "core/shared_plotting/candles.py",
     "core/shared_plotting/figures.py",
@@ -51,7 +55,8 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
-def build(units: list[str] | None = None, out: Path = OUT, *, reexport: bool = False) -> dict:
+def build(units: list[str] | None = None, out: Path = OUT, *, reexport: bool = False,
+          note: str | None = None) -> dict:
     from strategies.model_training.retrain.build_notebook import build_notebook
 
     out.mkdir(parents=True, exist_ok=True)
@@ -89,11 +94,20 @@ def build(units: list[str] | None = None, out: Path = OUT, *, reexport: bool = F
                                     capture_output=True, text=True).stdout.strip())
     except OSError:
         commit, dirty = "unknown", True
-    manifest = {"built_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_commit": commit,
+    mpath_kit = out / "kit_manifest.json"
+    old = json.loads(mpath_kit.read_text()) if mpath_kit.exists() else {}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    updates = list(old.get("updates", []))
+    if note:
+        updates.append({"at_utc": now, "units": [u["name"] for u in ready], "change": note})
+    manifest = {"built_at_utc": now, "git_commit": commit,
                 "code_uncommitted_changes": dirty, "code_sha256": hashes,
-                "units": bundles,
-                "config_hashes": {u["name"]: config_hash(importlib.import_module(u["module"]).CONFIG) for u in ready}}
-    write_json(out / "kit_manifest.json", manifest)
+                "units": {**old.get("units", {}), **bundles},
+                "config_hashes": {**old.get("config_hashes", {}),
+                                  **{u["name"]: config_hash(importlib.import_module(u["module"]).CONFIG)
+                                     for u in ready}},
+                "updates": updates, "notes": list(old.get("notes", []))}
+    write_json(mpath_kit, manifest)
     return manifest
 
 
@@ -102,8 +116,9 @@ def main() -> None:
     ap.add_argument("--units", nargs="*")
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--reexport", action="store_true", help="re-export bundles even when their config hash matches")
+    ap.add_argument("--note", help="what changed, appended to the manifest's update log")
     args = ap.parse_args()
-    m = build(args.units, args.out, reexport=args.reexport)
+    m = build(args.units, args.out, reexport=args.reexport, note=args.note)
     size = sum(p.stat().st_size for p in args.out.rglob("*") if p.is_file()) / 1e6
     print(json.dumps(m, indent=1))
     print(f"\nKit ready: {args.out} ({size:.0f} MB). Upload the folder to MyDrive/ and open retrain_all.ipynb in Colab.")

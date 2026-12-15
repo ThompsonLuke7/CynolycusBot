@@ -601,7 +601,8 @@ def _join_treasury_features(spine: pd.DataFrame) -> tuple[pd.DataFrame, str | No
     return spine, str(path)
 
 
-def _join_regime_panel(spine: pd.DataFrame) -> tuple[pd.DataFrame, list[str], str | None]:
+def _join_regime_panel(spine: pd.DataFrame, path: Path = REGIME_PANEL
+                       ) -> tuple[pd.DataFrame, list[str], str | None]:
     """Join the market-regime panel as-of the PRIOR day.
 
     Market-wide state, so there is no `by=` key — one row per date applies to
@@ -613,18 +614,21 @@ def _join_regime_panel(spine: pd.DataFrame) -> tuple[pd.DataFrame, list[str], st
     prior-day, but prior-day is what the rest of this matrix uses and mixing two
     availability rules inside one feature block is worse than being uniformly
     conservative.
+
+    ``path``: the live panel by default; the retrain unit passes the training panel
+    (signals.market_regime.training_panel: same formulas on SIP history from 2016).
     """
     cols = REGIME_PANEL_COLS + REGIME_STALE_COLS
-    if not REGIME_PANEL.exists():
+    if not path.exists():
         for c in cols:
             spine[c] = np.nan
         return spine, cols, None
-    rg = pd.read_parquet(REGIME_PANEL)
+    rg = pd.read_parquet(path)
     have = [c for c in cols if c in rg.columns]
     if rg.empty or "date" not in rg.columns or not have:
         for c in cols:
             spine[c] = np.nan
-        return spine, cols, str(REGIME_PANEL)
+        return spine, cols, str(path)
     rg["date"] = pd.to_datetime(rg["date"], errors="coerce").dt.tz_localize(None).dt.normalize()
     rg = rg[["date"] + have].dropna(subset=["date"]).sort_values("date")
     merged = pd.merge_asof(
@@ -636,7 +640,7 @@ def _join_regime_panel(spine: pd.DataFrame) -> tuple[pd.DataFrame, list[str], st
     ).set_index("index").sort_index()
     for c in cols:
         spine[c] = merged[c] if c in merged.columns else np.nan
-    return spine, cols, str(REGIME_PANEL)
+    return spine, cols, str(path)
 
 
 def _join_calendar_macro_features(spine: pd.DataFrame, earnings_mode: str = "date"

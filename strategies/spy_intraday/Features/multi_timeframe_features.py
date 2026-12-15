@@ -49,7 +49,12 @@ def resample_ohlcv(
     *,
     label: str = "left",
     closed: str = "left",
+    origin: str | pd.Timestamp = "start_day",
 ) -> pd.DataFrame:
+    """OHLCV bars of ``rule``. Fixed-length bins (e.g. 4h) are cut at multiples of ``rule`` from
+    ``origin``; pandas' default, midnight of the data's first day, moves the cuts with where the
+    data starts (a buffer that starts in summer time cuts December's 4h bars an hour earlier
+    than one that starts in winter). Pass a fixed timestamp to cut them the same way every time."""
     required = ["open", "high", "low", "close", "volume"]
     missing = [c for c in required if c not in df.columns]
     if missing:
@@ -62,7 +67,7 @@ def resample_ohlcv(
         "close": "last",
         "volume": "sum",
     }
-    resampled = df[required].resample(rule, label=label, closed=closed).agg(agg)
+    resampled = df[required].resample(rule, label=label, closed=closed, origin=origin).agg(agg)
     return resampled.dropna(subset=["open", "high", "low", "close"])
 
 

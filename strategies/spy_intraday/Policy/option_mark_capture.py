@@ -16,6 +16,8 @@ from typing import Any, Callable
 
 import pandas as pd
 
+from core.schwab_token_status import token_generation
+
 
 _OCC = re.compile(r"^(?P<root>[A-Z]+)(?P<tail>\d{6}[CP]\d{8})$")
 
@@ -91,6 +93,7 @@ class OptionMarkCapture:
         self._schwab_factory = schwab_factory or self._default_schwab
         self._alpaca: Any | None = None
         self._schwab: Any | None = None
+        self._schwab_generation: float | None = None
 
     @staticmethod
     def _default_alpaca() -> Any:
@@ -125,8 +128,11 @@ class OptionMarkCapture:
     def _capture_schwab(self, symbol: str) -> tuple[dict[str, Any] | None, str, str | None]:
         requested = schwab_option_symbol(symbol)
         try:
-            if self._schwab is None:
+            generation = token_generation()
+            if self._schwab is None or (generation is not None and generation != self._schwab_generation):
+                # First use, or a re-auth since: the old client's refresh token is dead.
                 self._schwab = self._schwab_factory()
+                self._schwab_generation = generation
             quote = _schwab_quote(self._schwab.get_quotes([requested]), requested)
             if quote is None:
                 return None, requested, "no_quote"

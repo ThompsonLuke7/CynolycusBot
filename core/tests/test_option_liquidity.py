@@ -133,3 +133,30 @@ def test_cache_is_scoped_per_underlying(monkeypatch):
     contract_liquidity("RNG", expiry="2026-08-21", strike=135.0)
     assert len(fake.calls) == 2
     assert {c["symbol"] for c in fake.calls} == {"CDW", "RNG"}
+
+
+def test_remembered_failure_is_dropped_after_a_reauth(monkeypatch):
+    """A dead token at first use made every later lookup return None until restart;
+    a new refresh token on disk (checked once a minute) must allow a rebuild."""
+    reset_cache()
+    generation = {"value": 1.0}
+    monkeypatch.setattr(option_liquidity, "token_generation", lambda: generation["value"])
+    fake = _FakeSchwab(_chain())
+
+    class _Client:
+        calls = 0
+
+        def __init__(self):
+            _Client.calls += 1
+            if _Client.calls == 1:
+                raise RuntimeError("invalid_grant")
+            self.client = fake
+
+    monkeypatch.setattr("core.API.Schwab_API.schwab_client.SchwabClient", _Client)
+    assert option_liquidity._get_raw_client() is None
+    assert option_liquidity._get_raw_client() is None and _Client.calls == 1, "failure remembered"
+
+    generation["value"] = 2.0
+    monkeypatch.setattr(option_liquidity, "_generation_checked_at", 0.0)   # a minute later
+    assert option_liquidity._get_raw_client() is fake
+    reset_cache()

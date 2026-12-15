@@ -134,3 +134,94 @@ def test_filter_frame_tolerates_missing_columns_and_empty_frames():
     odd = pd.DataFrame({"symbol": ["RSI"]})
     kept, _ = filter_frame(odd)
     assert len(kept) == 1
+
+
+# --- name rules C/D/E (2026-12-10): real headlines from the live ledger and Alpaca --
+
+_NAMES = {
+    "APP": "AppLovin Corporation", "YOU": "Clear Secure, Inc.", "ON": "ON Semiconductor Corporation",
+    "DOW": "Dow Inc.", "GAP": "The Gap, Inc.", "NEXT": "NextDecade Corporation", "META": "Meta Platforms, Inc.",
+    "SOFI": "SoFi Technologies, Inc.", "EFX": "Equifax Inc.", "AM": "Antero Midstream Corporation",
+    "TFC": "Truist Financial Corporation", "CRL": "Charles River Laboratories International, Inc.",
+    "IBM": "International Business Machines Corporation", "LULU": "lululemon athletica inc.",
+    "CM": "Canadian Imperial Bank of Commerce", "OTEX": "Open Text Corporation", "MDLZ": "Mondelez International, Inc.",
+    "GIL": "Gildan Activewear Inc.", "TYL": "Tyler Technologies, Inc.", "JEF": "Jefferies Financial Group Inc.",
+    "NKE": "NIKE, Inc.", "LOW": "Lowe's Companies, Inc.",
+}
+
+
+@pytest.fixture
+def names(monkeypatch):
+    import signals.news.ticker_relevance as tr
+
+    monkeypatch.setattr(tr, "company_names", lambda: _NAMES)
+    tr._name_keys.cache_clear()
+    yield
+    tr._name_keys.cache_clear()
+
+
+@pytest.mark.parametrize("ticker,headline,reason", [
+    ("APP", "Visa Launches New Payments App for Merchants", "ticker_word_without_company_name"),  # 12-08 APP miss
+    ("YOU", "Tutor Perini (TPC) Stock Is Up, What You Need To Know - TradingView", "ticker_word_without_company_name"),
+    ("YOU", "Why SIRI Stock Hands You So Much Cash Right Now - Trefis", "ticker_word_without_company_name"),
+    ("ON", "Stocks to watch on Monday", "ticker_as_common_word"),
+    ("ON", "On Holding Reports Record Quarter", "ticker_word_without_company_name"),
+    ("NEXT", "SpaceX stock goes BOOM! What next for Elon Musk's meme stock?", "ticker_as_common_word"),
+    ("DOW", "Dow Jones rises 659 points on Coca-Cola, Sherwin-Williams earnings - qz.com", "ticker_word_in_market_context"),
+    ("GAP", "Friday's session: gap up and gap down stock in the S&P500 index - ChartMill", "ticker_word_in_market_context"),
+    ("META", "the meta trend in markets", "ticker_as_common_word"),
+    ("TFC", "Truist Adjusts Price Target on Inspire Medical Systems", "broker_is_subject"),
+    ("JEF", "Jefferies Initiates Remix Therapeutics at Buy", "broker_is_subject"),
+])
+def test_name_rules_reject_misattributed_headlines(names, ticker, headline, reason):
+    assert classify(ticker, headline) == (False, reason)
+
+
+@pytest.mark.parametrize("ticker,headline", [
+    ("APP", "AppLovin Shares Fall After Short Report"),
+    ("ON", "ON Semiconductor beats estimates"),
+    ("DOW", "Dow Inc. cuts dividend"),
+    ("GAP", "Gap Raises Full-Year Outlook"),
+    ("NEXT", "NextDecade Signs LNG Deal"),
+    ("META", "Meta to cut metaverse budget"),
+    ("SOFI", "Sofi Stock Is Trending: A Key Level Just Came Into Play - Benzinga"),
+    ("TFC", "Truist Raises Dividend on Common Stock"),
+    ("NKE", "JPMorgan Adjusts Price Target on Nike to $35"),
+    ("GIL", "Gildan Activewear cuts FY26 outlook on a 'rapid change in conditions' (GIL:NYSE) - Seeking Alpha"),
+    ("TYL", "TYL Initiates Coverage On Guggenheim -- Rating Set to Buy - GuruFocus"),
+])
+def test_name_rules_keep_real_company_headlines(names, ticker, headline):
+    assert classify(ticker, headline) == (True, "ok")
+
+
+@pytest.mark.parametrize("ticker,headline,keep", [
+    ("EFX", "Enerflex Ltd. Announces Approval of Normal Course Issuer Bid", False),      # TSX:EFX
+    ("AM", "Dassault Aviation Presents Falcon 6X and Updates Falcon 10X Program at MEBAA Show", False),
+    ("CRL", "Wells Fargo Initiates Coverage on Charles River Laboratories with Overweight Rating", True),
+    ("IBM", "IBM Raises Dividend", True),                                                # the symbol itself
+    ("LULU", "Lululemon Reports Q3 Results, Cuts Annual Guidance", True),               # lowercase legal name
+    ("CM", "CIBC Outlines Strategic Growth Targets at 2026 Investor Day", True),        # initials
+    ("OTEX", "OpenText Announces Dividend Increase and Ex-Dividend Date", True),        # joined words
+    ("MDLZ", "Mondelēz International Expands Partnership with Circulate Capital", True),  # accent
+    ("LOW", "Lowe’s Hosts 2026 Analyst and Investor Conference", True),           # curly apostrophe
+])
+def test_tagged_sources_need_the_company_name(names, ticker, headline, keep):
+    ok, why = classify(ticker, headline, require_company_name=True)
+    assert ok is keep, why
+    if not keep:
+        assert why == "company_name_absent"
+
+
+def test_a_ticker_with_no_name_on_file_is_kept_by_rule_e(names):
+    assert classify("ZZZZ", "Some Unrelated Company Announces Results", require_company_name=True) == (True, "ok")
+
+
+def test_filter_frame_applies_rule_e_only_to_tagged_sources(names):
+    df = pd.DataFrame({
+        "ticker": ["EFX", "EFX"],
+        "headline": ["Enerflex Ltd. Announces Approval of Normal Course Issuer Bid"] * 2,
+        "source": ["alpaca_news", "google_news_rss"],
+    })
+    kept, dropped = filter_frame(df)
+    assert kept["source"].tolist() == ["google_news_rss"]
+    assert dropped["ticker_relevance_reason"].tolist() == ["company_name_absent"]

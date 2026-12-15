@@ -11,9 +11,17 @@ Features:
   * momentum and HTF scores as within-decision ranks, and their product (agreement). Ranks, not raw
     scores: each fold's model has its own score scale, so raw scores would drift by fold;
   * Meta's own day-level inputs, joined strictly as of the PRIOR day by the existing Meta builder helpers:
-    economic-calendar / treasury context and the market-regime panel; earnings proximity is joined AS OF
+    economic-calendar / treasury context and the market-regime panel; @4: the regime panel is the TRAINING
+    panel (signals.market_regime.training_panel: the live formulas on SIP history from 2016, so the 17 regime
+    features exist from the first row; the live panel starts mid-2021) and the economic calendar runs from
+    2015 (its FOMC list started 2022), so neither block marks the era; earnings proximity is joined AS OF
     the 16:00 decision from Yahoo report times (@2): an after-close report that day is still pending, a
-    before-open one has happened. Live Meta must use earnings_mode="asof" for a model trained on @2;
+    before-open one has happened. Live Meta must use earnings_mode="asof" for a model trained on @2+.
+    @3 keeps only the +-3-day flags (is_earnings_today / is_pre_ / is_post_earnings_3d): days_to_earnings
+    used the REALIZED next report date up to 120 days ahead (its unannounced part, realized minus last
+    year's date + 364, has IC -0.02 / t -8..-14 with the labels at 29-120 days), and both day counts are
+    NaN for names Yahoo dropped, which are the later-delisted ones (72% vs 11% stopped trading).
+    research/training_leak_audit_2026-12-10;
   * liquidity and risk: adv_rank, daily_atr_pct, beta_spy_60 (from the matrix);
   * arm X: the shared context table (stock, sector, market).
   Not included: theme features (they cost Meta -0.0167 rank correlation and have no hindsight-free history),
@@ -32,7 +40,8 @@ import numpy as np
 import pandas as pd
 
 from strategies.model_training.retrain import xsec
-from strategies.model_training.retrain.common import config_hash, write_json
+from strategies.model_training.retrain.common import (EARLY_STOPPING, HYGIENE_RULE, config_hash, feature_hygiene,
+                                                       hygiene_rows, write_json)
 from strategies.model_training.retrain.momentum_htf import CONTEXT_FEATURES
 from strategies.model_training.retrain.momentum_htf import UNIT as BASE_UNIT
 
@@ -43,13 +52,23 @@ STACK_FEATURES = ["mom_xs_rank", "htf_xs_rank", "signal_agreement"]
 # counters (data-quality metadata), Treasury yield LEVELS (~0% in 2020-21, ~5% in 2023-25: they name the
 # year; spreads and 5-day changes stay) and the trending HYG/IEI ratio (its z-score stays).
 DAY_EXCLUDE_SUFFIX = ("_stale_days",)
-DAY_EXCLUDE = {"treasury_3m", "treasury_2y", "treasury_10y", "treasury_30y", "credit_risk_ratio"}
+DAY_EXCLUDE = {"treasury_3m", "treasury_2y", "treasury_10y", "treasury_30y", "credit_risk_ratio",
+               # @3, leak audit 2026-12-10: the realized report schedule and a delisting marker (docstring)
+               "days_to_earnings", "days_since_earnings"}
 OWN_FEATURES = ["adv_rank", "daily_atr_pct", "beta_spy_60"]
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "meta-ranker-retrain@2",
+    # @4: regime + macro history from the first row (no era marker). @5 (2026-12-14): the calendar's NFP/CPI
+    # dates are BLS's published release dates instead of rules that were wrong in 27/114 of 144 months
+    # (research/econ_calendar_fix_2026-12-14); only the 8 macro-calendar columns change.
+    # @6 (retrain audit 2026-12-14): feature hygiene at export (7 day-level columns were exact copies of
+    # others, e.g. credit_risk_z = risk_appetite_hyg_iei_z = liquidity_stress_credit_z) + per-fold early stopping.
+    # The stack features are joined in the notebook and never screened.
+    "version": "meta-ranker-retrain@6",
     "earnings_mode": "asof",              # @2: report-time-aware earnings features (was same-day dates)
-    "matrix_version": "momentum-htf-1h@1",
+    "matrix_version": "momentum-htf-1h@2",
+    "regime_panel": "Data/research/market_regime_training/daily_regime_training.parquet",
+    "economic_calendar_from": "2015-01-01",
     "source": "strategies/momentum_expansion/data/training_export_1h_clock",
     "decision_clock": "16:00",
     "first_session": "2019-07-01",
@@ -65,7 +84,8 @@ CONFIG: dict[str, Any] = {
     },
     "model": {"objective": "binary:logistic", "tree_method": "hist", "learning_rate": 0.04, "max_depth": 4,
               "subsample": 0.85, "colsample_bytree": 0.85, "min_child_weight": 50},
-    "n_trees": {"meta_L2_20": 300, "meta_L1_20": 300},
+    "early_stopping": dict(EARLY_STOPPING),
+    "hygiene": {**HYGIENE_RULE, "always_drop": []},
     "seeds": {"meta_L2_20": 44, "meta_L1_20": 45},
     "folds": {"starts": ["2020-07-01", "2021-07-01", "2022-07-01", "2023-07-01", "2024-07-01", "2025-07-01"],
               "end": "2026-05-15", "embargo_sessions": 21},          # yearly, as momentum/HTF; holdout 2025-07..
@@ -88,6 +108,9 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
     m = json.loads((src / "manifest.json").read_text())
     if m["version"] != cfg["matrix_version"]:
         raise RuntimeError(f"matrix is {m['version']}, the unit expects {cfg['matrix_version']}")
+    regime_panel = repo / cfg["regime_panel"]
+    if not regime_panel.exists():           # the join would quietly fill NaN
+        raise FileNotFoundError(f"{regime_panel} missing: python -m signals.market_regime.training_panel --build")
     label_cols = sorted({c for v in cfg["labels"].values() for c in (v["column"], v["outcome"], v["report_label"],
                                                                      v["exit_col"])})
     keep = ["timestamp", "entity", "symbol", "session", "entry_session", "entry_px", "can_enter",
@@ -96,7 +119,7 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("*.parquet"):
         old.unlink()
-    feats, rows, day_cols = None, 0, []
+    feats, rows, day_cols, samples = None, 0, [], []
     for f in sorted(src.glob("matrix_*.parquet")):
         df = pd.read_parquet(f, columns=keep)
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
@@ -109,7 +132,7 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
                               "date": pd.to_datetime(df["session"]), "timestamp": df["timestamp"]})
         before = set(spine.columns)
         spine, _ = _join_calendar_macro_features(spine, earnings_mode=cfg["earnings_mode"])
-        spine, _, _ = _join_regime_panel(spine)
+        spine, _, _ = _join_regime_panel(spine, regime_panel)
         day_cols = [c for c in spine.columns if c not in before and c not in DAY_EXCLUDE
                     and not c.endswith(DAY_EXCLUDE_SUFFIX)]
         for c in day_cols:
@@ -117,9 +140,13 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
         df.to_parquet(out_dir / f"meta_{f.stem.split('_')[-1]}.parquet", index=False)
         rows += len(df)
         feats = [c for c in OWN_FEATURES if c in df.columns] + day_cols
+        samples.append(hygiene_rows(df[["timestamp", *feats]], before=cfg["selection_end"], n=40_000, seed=rows))
     shutil.copy2(src / cfg["closes_file"], out_dir / cfg["closes_file"])
-    meta = {"unit": UNIT, "own_features": feats, "stack_features": STACK_FEATURES,
-            "features": STACK_FEATURES + feats, "arm_features": cfg["arms"], "config_hash": config_hash(cfg),
+    sample = pd.concat(samples, ignore_index=True)
+    hygiene = feature_hygiene(sample.sample(min(len(sample), cfg["hygiene"]["sample_rows"]), random_state=0), feats,
+                              cfg["hygiene"])
+    meta = {"unit": UNIT, "own_features": hygiene["kept"], "stack_features": STACK_FEATURES, "hygiene": hygiene,
+            "features": STACK_FEATURES + hygiene["kept"], "arm_features": cfg["arms"], "config_hash": config_hash(cfg),
             "earnings_mode": cfg["earnings_mode"],
             "rows": rows, "note": "stack features are joined in the notebook from the base unit's out-of-fold scores"}
     write_json(out_dir / "bundle_manifest.json", meta)

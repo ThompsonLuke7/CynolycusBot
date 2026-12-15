@@ -832,6 +832,7 @@ def position_levels(pos: dict) -> tuple[list[dict], dict, dict | None, list[str]
         summary = {"stop_loss": policy.stop_loss, "take_profit": policy.take_profit,
                    "scale_frac": policy.scale_frac, "trail_stop": policy.trail_stop,
                    "horizon_runs": policy.horizon_bars,
+                   "horizon_sessions": getattr(policy, "horizon_sessions", None),
                    "underlying_stop_atr": policy.underlying_stop_atr,
                    "source": "current risk-pass policy (scripts/live_risk_pass.py)"}
     return levels, ref, summary, notes

@@ -49,7 +49,8 @@ import xgboost, pandas, numpy
 print('xgboost', xgboost.__version__, '| pandas', pandas.__version__, '| numpy', numpy.__version__)"""
 
 SETTINGS = """# ---- settings -------------------------------------------------------------
-ENABLED = ['spy_daytrader', 'swing_30m', 'momentum_htf_1h', 'meta_ranker']   # Meta must run after momentum_htf_1h
+ENABLED = ['spy_daytrader', 'swing_30m', 'momentum_htf_1h', 'meta_ranker', 'spy_levels']   # Meta after momentum_htf_1h
+# Level-touch study only (minutes on a standard CPU runtime): ENABLED = ['spy_levels']
 HP_SEARCH = False               # nested search, ~20 trials per fold: several times slower
 N_EXAMPLES = 2                  # example charts per kind (random, most hits, false signals, missed labels)
 import subprocess

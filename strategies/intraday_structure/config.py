@@ -227,9 +227,58 @@ class OpeningDiscoveryPolicy:
     min_volume_pace: float = 1.25
     min_relative_strength_pct: float = 0.004
     max_candidates_per_session: int = 60
+    #: Promotions are budgeted by time window so the opening cannot spend the
+    #: day: on 2026-12-08 the 60-name cap was full by ~09:33 (87% gap names)
+    #: and APP's 09:50 move found no room. Up to ``opening_budget`` names before
+    #: ``opening_budget_end_hhmm`` (pre-market included), then ``window_budget``
+    #: per ``window_minutes`` window; ``max_candidates_per_session`` caps the sum.
+    opening_budget: int = 60
+    opening_budget_end_hhmm: str = "09:45"
+    window_minutes: int = 30
+    window_budget: int = 60
+    #: Flush-then-reclaim (and its mirror, pop-then-fail): within the last
+    #: ``reclaim_lookback_bars`` 1m bars price fell at least
+    #: max(min_flush_atr x median 1m range, min_flush_pct) from a high, bottomed
+    #: no more than ``max_reclaim_bars`` ago, and the current bar is the first to
+    #: close back within ``reclaim_band_atr`` x range of that high. Ranges are
+    #: medians of the recent bars, so the flush bars cannot inflate their own
+    #: yardstick. Regular session from ``reclaim_start_hhmm``; volume pace must
+    #: still clear ``min_volume_pace``.
+    reclaim_enabled: bool = False
+    reclaim_start_hhmm: str = "09:45"
+    reclaim_lookback_bars: int = 45
+    reclaim_range_bars: int = 30
+    min_flush_atr: float = 4.0
+    min_flush_pct: float = 0.008
+    reclaim_band_atr: float = 0.25
+    max_reclaim_bars: int = 30
     #: Prior-session close and ADV come from here, never from the universe
     #: file's undated ``px`` (see candidate_sources.load_opening_baselines).
     daily_bars_dir: str = "Data/shared/bars/1d"
+    #: Feed of the bars this feed observes (UI/shared_stream.SHARED_STREAM_FEED).
+    #: volume_pace divides session volume by an ADV, so both must come from the
+    #: same feed: the 1d cache is SIP since 2026Q3 while the live stream is IEX
+    #: (median 5.4% of SIP dollar volume on 2026-12-10, p10-p90 3.9-7.5%), and
+    #: that mix read every pace ~20x low and promoted ~nothing from 2026-11-25
+    #: to 12-09. "sip": ADV from ``daily_bars_dir``;
+    #: "iex": ADV from Alpaca IEX daily bars, cached per session below.
+    stream_feed: str = "iex"
+    stream_adv_cache_dir: str = "Data/shared/bars/stream_adv"
+
+    def __post_init__(self) -> None:
+        if self.stream_feed not in {"iex", "sip"}:
+            raise ValueError(f"opening_discovery.stream_feed must be 'iex' or 'sip', got {self.stream_feed!r}")
+        for name in ("opening_budget_end_hhmm", "reclaim_start_hhmm"):
+            hh, _, mm = str(getattr(self, name)).partition(":")
+            if not (hh.isdigit() and mm.isdigit() and 0 <= int(hh) < 24 and 0 <= int(mm) < 60):
+                raise ValueError(f"opening_discovery.{name} must be HH:MM, got {getattr(self, name)!r}")
+        if self.window_minutes <= 0:
+            raise ValueError("opening_discovery.window_minutes must be positive")
+
+    @staticmethod
+    def minute_of(hhmm: str) -> int:
+        hh, _, mm = hhmm.partition(":")
+        return int(hh) * 60 + int(mm)
 
 
 @dataclass(frozen=True)

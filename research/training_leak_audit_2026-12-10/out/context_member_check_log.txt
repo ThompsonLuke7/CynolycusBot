@@ -1,0 +1,18 @@
+{
+ "rows_compared": 4868,
+ "rows_only_in_one": 0,
+ "cells_differing_without_asof_filter": 0,
+ "young_stocks_at_D(<60 bars, in full set)": 69,
+ "examples": [
+  "ADUR",
+  "AVR",
+  "BRUN",
+  "ECG",
+  "FLOC",
+  "KYIV",
+  "MRLN",
+  "PONY",
+  "PSIX",
+  "SEPN"
+ ]
+}

@@ -8,8 +8,8 @@ ends one minute into the forming bar, as the live loop's does) and hold it to th
 build: exactly, for every feature whose value does not depend on where the window starts.
 
 Most tests use a stub feature function: a 3-bar average (a finite window: must match),
-an OBV-style running sum and a PVI-style level (first close times a ratio, as pandas-ta's
-PVI is), so a mismatch points at the cache, not at an indicator. The running levels follow
+an OBV-style running sum and a level scaled by the window's first close (the cache's
+multiplicative continuation), so a mismatch points at the cache, not at an indicator. The running levels follow
 the window's start, so they match only when the full build's window starts where the
 cache's first build did (a buffer that grows instead of rolling).
 """
@@ -55,8 +55,8 @@ def _buffer(minutes: pd.DataFrame, cut: pd.Timestamp, rows: int) -> pd.DataFrame
 
 
 def _stub_features(df, rule, *, vix_1m, include_custom, include_date_features, include_time_features,
-                   resample_label, resample_closed, tz, include_vix_features):
-    bars = resample_ohlcv(df, rule, label=resample_label, closed=resample_closed)
+                   resample_label, resample_closed, resample_origin, tz, include_vix_features):
+    bars = resample_ohlcv(df, rule, label=resample_label, closed=resample_closed, origin=resample_origin)
     if bars.empty:
         return bars
     out = bars.copy()
@@ -139,15 +139,25 @@ def test_higher_timeframes_are_recomputed_only_when_their_bar_closes(stub):
     assert stub["10min"] == len(cuts)
 
 
-def test_bar_closes_follow_the_buffers_own_bins_across_a_clock_change(stub):
-    """Pandas anchors 4h bins at midnight of the buffer's first day on the UTC timeline. A buffer
-    that starts in summer time puts November's 4h bins at 07:00/11:00/15:00 ET; a recent slice
-    would put them at 08:00/12:00 and miss two closes (the replay of 2026-12-04/07 caught it)."""
+def test_4h_bins_do_not_depend_on_where_the_buffer_starts(stub):
+    """Left to pandas, 4h bins are cut from midnight of the buffer's first day: a buffer that
+    starts in summer time cut November's at 07:00/11:00/15:00 ET, one that starts in winter time
+    at 08:00/12:00, and the models were trained on the latter. Cut from TREE_HTF_ORIGIN, both
+    buffers give the training bins, and the cache sees their two closes."""
     minutes = _minutes(14, start="2026-10-26")
-    rows = 10 * 390  # starts 2026-10-27 (summer time); its last five sessions do not
-    cache = li.IncrementalTreeFrame(label_timeframe="10min", tz=TZ, include_vix_features=False)
+    rows = 10 * 390  # starts 2026-10-27 (summer time)
     cuts = _decision_cuts(minutes, "2026-11-10")
-    assert _buffer(minutes, cuts[0], rows).index[0].tz_convert(TZ).utcoffset() == pd.Timedelta(hours=-4)
+    summer = _buffer(minutes, cuts[-1], rows)
+    winter = _buffer(minutes, cuts[-1], 5 * 390)
+    assert summer.index[0].tz_convert(TZ).utcoffset() == pd.Timedelta(hours=-4)
+    assert winter.index[0].tz_convert(TZ).utcoffset() == pd.Timedelta(hours=-5)
+    from_summer = _complete(li.build_tree_feature_frame_from_1m(summer, **KW), summer)
+    from_winter = _complete(li.build_tree_feature_frame_from_1m(winter, **KW), winter)
+    day = from_winter.index[from_winter.index.normalize() == pd.Timestamp("2026-11-10", tz=TZ)]
+    for col in ("open__4h", "close__4h", "sma3__4h"):
+        pd.testing.assert_series_equal(from_summer.loc[day, col], from_winter.loc[day, col], obj=col)
+
+    cache = li.IncrementalTreeFrame(label_timeframe="10min", tz=TZ, include_vix_features=False)
     cache.update(_buffer(minutes, cuts[-1] - pd.Timedelta(days=1), rows))
     for cut in cuts:
         buf = _buffer(minutes, cut, rows)
@@ -157,7 +167,7 @@ def test_bar_closes_follow_the_buffers_own_bins_across_a_clock_change(stub):
         pd.testing.assert_series_equal(
             cached[cols].iloc[-1], full[cols].iloc[-1], check_names=False, obj=f"newest row at {cut}",
         )
-    assert cache.htf_recomputes["4h"] == 3  # 07:00, 11:00 and 15:00 bins
+    assert cache.htf_recomputes["4h"] == 2  # the 08:00 and 12:00 bins
 
 
 def test_a_late_correction_to_a_closed_bar_is_picked_up(stub):

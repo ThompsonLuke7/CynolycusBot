@@ -895,7 +895,15 @@ def main() -> int:
     ap.add_argument("--ref-date", default=None)
     ap.add_argument("--take-profit", type=float, default=0.20)
     ap.add_argument("--scale-frac", type=float, default=0.5)
-    ap.add_argument("--horizon-bars", type=int, default=25)
+    ap.add_argument("--horizon-bars", type=int, default=25,
+                    help="Horizon in managed runs; used only with --horizon-unit runs, or for a "
+                         "position whose entry time cannot be read.")
+    ap.add_argument("--horizon-sessions", type=int, default=25,
+                    help="Horizon in trading sessions since the entry session (default 25, the "
+                         "old 25 runs at this module's one-run-per-session cadence).")
+    ap.add_argument("--horizon-unit", choices=("sessions", "runs"), default="sessions",
+                    help="sessions (default since 2026-12-10): a missed daily run no longer "
+                         "extends the hold. runs: the previous pass-counting behavior.")
     ap.add_argument("--grace-bars", type=int, default=None)
     ap.add_argument("--stop-loss", type=float, default=0.50)
     ap.add_argument("--submit", action="store_true")
@@ -985,6 +993,10 @@ def main() -> int:
             take_profit=float(args.take_profit),
             scale_frac=float(args.scale_frac),
             horizon_bars=int(args.horizon_bars),
+            # Sessions, not runs: 10-08 entries rode "25 runs" for ~42 sessions
+            # because every missed 15:15 pass left them un-aged (2026-12-10).
+            horizon_sessions=(int(args.horizon_sessions)
+                              if args.horizon_unit == "sessions" else None),
             grace_bars=args.grace_bars,
             stop_loss=float(args.stop_loss) if args.stop_loss else None,
             # Pinned explicitly: this module wasn't part of the 2026-07-18 cross-module

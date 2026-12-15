@@ -79,8 +79,10 @@ MODULES: dict[str, ModuleSpec] = {
     "dealer_ranker": ModuleSpec(
         module="dealer_ranker",
         state_path=REPO / "Data/inference/dealer_ranker/live_state.json",
+        # horizon_sessions mirrors live_ranked_options for display (decision replay);
+        # this pass never evaluates the horizon.
         policy=ExecPolicy(take_profit=0.20, scale_frac=0.5, horizon_bars=25,
-                          stop_loss=0.50, trail_stop=0.35),
+                          horizon_sessions=25, stop_loss=0.50, trail_stop=0.35),
     ),
 }
 

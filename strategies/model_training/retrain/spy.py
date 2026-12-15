@@ -19,9 +19,11 @@ User decisions:
                  trade profitable after costs" (binary:logistic): within-day ranking compares a bar with
                  that day's whole path, which includes the future (checked 2026-12-01).
 
-Features: the minute grid's fixed list (the 10-minute matrix's 1,541 + liquidity zones), IEX feed as
-live, minus anything all-empty. Options are dropped (our own chain snapshots cover 84 sessions). The
-market context block is arm X.
+Features: the minute grid's fixed list (the 10-minute matrix's 1,541 + liquidity zones), minus anything
+all-empty, from SIP 1-minute bars since @7 (spy-minute-grid@2; the old live models and @1-@6 used IEX, 1-6%
+of the volume). Live must feed the SIP-trained model SIP-equivalent bars (the Schwab-stream minute bars,
+research/live_feed_sip_vs_schwab_2026-12-14), switched in the same release, never before (checklist #50).
+Options are dropped (our own chain snapshots cover 84 sessions). The market context block is arm X.
 
 Judging (fixed in CONFIG before any run):
   * walk-forward out-of-fold scores, half-year folds 2022H1..2026H2(Q3), 2-session embargo; a twin trained
@@ -36,7 +38,8 @@ Judging (fixed in CONFIG before any run):
   * thresholds: the live one, and a walk-forward PROFIT choice from a grid (best daily Sharpe over earlier
     folds; the first two folds use the live one);
   * folds before `selection_end` are the selection window; 2026-01..09 is the holdout. Rows from
-    `data_end` (2026-10-01, the sealed Oct-Nov window) are never exported.
+    `data_end` (2026-10-01, the sealed Oct-Nov window) are never exported, nor rows before `data_start`
+    (2017-01-03: every grid feature is warm from 2016-05-27 on SIP, and the arm-X context block starts here).
 """
 from __future__ import annotations
 
@@ -48,16 +51,35 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from strategies.model_training.retrain.common import (FoldStore, config_hash, leak_screen, nested_hp_search,
-                                                       shuffle_within, walk_forward_folds, write_json)
+from strategies.model_training.retrain.common import (EARLY_STOPPING, HYGIENE_RULE, FoldStore, config_hash,
+                                                       feature_hygiene, hygiene_rows, inner_split, leak_screen,
+                                                       nested_hp_search, shuffle_within, walk_forward_folds,
+                                                       write_json)
 
 UNIT = "spy_daytrader"
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "spy-daytrader-retrain@3",
-    "grid": {"version": "spy-minute-grid@1", "source": "Data/processed/spy/minute_grid", "bar_minutes": 10},
+    # @6 (retrain audit 2026-12-14, research/retrain_audit_2026-12-14): feature hygiene at export (constant,
+    # near-constant and rank-duplicate columns dropped, label-free, measured before selection_end) and
+    # per-fold early stopping in place of the inherited tree counts (181/272 came from the old live models,
+    # which had another label and other inputs).
+    # @7 (user 2026-12-14 "update spy day trader ... to the full sip feed", research/live_feed_sip_vs_schwab_2026-12-14):
+    # features from SIP 1-minute bars (grid @2, 2016-01..2026-11) instead of IEX; same recipe, labels, folds,
+    # hygiene and early stopping. SIP vs IEX on the same rows: feature correlation median 0.993, raw volume
+    # (PVOL) 54x, pivot labels agree on 98.7%.
+    "version": "spy-daytrader-retrain@7",
+    "grid": {"version": "spy-minute-grid@2", "source": "Data/processed/spy/minute_grid_sip", "bar_minutes": 10},
     "bundle_glob": "spy_grid_phase*.parquet",
     "minutes_file": "spy_minutes.parquet",
+    # @5 (user 2026-12-14, research/history_backfill_2026-12-14): rows start when every kept feature is
+    # warm. The IEX minute history starts 2020-07-27 and cannot be backfilled, so the slow daily
+    # indicators are blank in the first months (CRSI_3_2_100__1d is the last, from 2020-12-17); left in,
+    # a tree can read "blank" as "this is 2020". The first test fold (2022-01) is unchanged.
+    # @7: the SIP grid starts 2016-01-04; every normally filled grid feature is warm from 2016-05-27 (the same
+    # last one, CRSI_3_2_100__1d; 04_spy_sip_grid_check.py). The arm-X context block (context-block@2) starts
+    # 2017-01-03, and a 2016 left blank there would mark the era for arm X only, so rows start with it: 4 more
+    # years than @6.
+    "data_start": "2017-01-03",
     "data_end": "2026-10-01",
     # spyopt/dealer/bid-ask: options dropped and the one-off source files are gone. tos_stdevall: pandas-ta
     # fits its regression line over the WHOLE series (its docstring: "Possible Data Leak"). Cumulative
@@ -65,7 +87,19 @@ CONFIG: dict[str, Any] = {
     # and training (from 2020-07) would disagree; their oscillators (ADOSC etc.) stay. VIXY price level and
     # its products: VIXY decays steadily, so its level is a clock (the leak screen flagged vix_close as a
     # counter on 2026-12-01); the normalized VIX features (z-score, returns, range, ATR %) stay.
-    "feature_exclude": {"prefixes": ["spyopt", "tos_stdevall"], "contains": ["dealer", "bid_ask", "bidask"],
+    # @4 (feature audit 2026-12-08, research/spy_feature_audit_2026-12-08): ics_ is Ichimoku's lagging
+    # line, pandas-ta's close.shift(-25) by default (a close 25 bars AHEAD; the leak screen missed it);
+    # vhm_ divides by statistics.pstdev(volume, 610), one number for the whole series (610 lands in
+    # the mean argument), so live scales it by its buffer and training by 2020-2026. "names": the
+    # features that still differ by >= 0.01 sd when built from the live buffer's ~128 sessions instead
+    # of 2020 (slow recursions on daily bars; the VMD block needs more daily bars than 128). Every
+    # other grid feature differs by <= 0.0055 sd there.
+    "feature_exclude": {"prefixes": ["spyopt", "tos_stdevall", "ics_", "vhm_"],
+                        "contains": ["dealer", "bid_ask", "bidask"],
+                        "names": ["HWW_1__1d", "HWPCT_1__1d", "KVO_34_55_13__1d", "KVOs_34_55_13__1d",
+                                  "REFLEX_20_20_0.04__1d", "TRENDFLEX_20_20_0.04__1d", "TRIX_30_9__1d",
+                                  "TRIXs_30_9__1d", "VIDYA_14__1d", "VIDYA_14__4h", "ema_20_50_ratio__1d"]
+                                 + [f"vmd_r_mode{m}_{k}__1d" for m in (1, 2, 3, 4) for k in ("last", "energy_20")],
                         "cumulative": ["AD", "OBV", "OBVe_12", "PVT", "NVI_1", "PVI", "PVIe_255",
                                        "swing_leg_count", "vix_close", "ret_1_x_vix", "atr_pct_x_vix"]},
     "labels": {
@@ -76,7 +110,8 @@ CONFIG: dict[str, Any] = {
     },
     "model": {"objective": "rank:ndcg", "tree_method": "hist", "learning_rate": 0.035, "max_depth": 5,
               "subsample": 0.85, "colsample_bytree": 0.85, "relevance_grades": 4, "group": "session"},
-    "n_trees": {"long": 181, "short": 272},     # the live winners' best_iteration + 1
+    "early_stopping": dict(EARLY_STOPPING),     # inner split embargo = folds.embargo_sessions
+    "hygiene": {**HYGIENE_RULE, "always_drop": []},
     "seeds": {"long": 43, "short": 45},
     "folds": {"starts": ["2022-01-01", "2022-07-01", "2023-01-01", "2023-07-01", "2024-01-01", "2024-07-01",
                          "2025-01-01", "2025-07-01", "2026-01-01", "2026-07-01"], "end": "2026-10-01",
@@ -90,18 +125,26 @@ CONFIG: dict[str, Any] = {
                "cadences": {"every_minute": None, "every_10_min": [0]}},   # phases scored; None = all
     "leak_screen": {"clocks": ["10:00", "12:00"], "threshold": 0.25},
     "report": {"top_frac": {"long": 0.149, "short": 0.094}, "n_examples": 2, "example_bars": 390},
-    "hp_search": {"trials": 20, "inner_metric": "auc_of_binary_target"},
+    "hp_search": {"trials": 20, "inner_metric": "auc_of_binary_target", "trial_trees": 300},
     # Context block arm X (retraining plan, "Context block arm X"): SPY gets the market scale only,
     # joined as of the previous session's 20:00 ET row. Kept only if the fixed rule below passes.
     "arms": {"base": [], "X": ["ctx_mkt_breadth20", "ctx_mkt_sectors_weak", "ctx_mkt_sectors_breakdown",
                                "ctx_mkt_regime_votes"]},
-    "context_block": {"version": "context-block@1",
-                      "file": "Data/research/context_block/context_block_v1_market.parquet"},
+    "context_block": {"version": "context-block@2",           # @2: votes complete from 2020-07 (were 0% in 2020)
+                      "file": "Data/research/context_block/context_block_v2_market.parquet"},
     "arm_rule": {"block": "week", "draws": 500, "min_year_share": 2 / 3,
                  "keep_if": "skill(X) - skill(base) week-block bootstrap 95% CI > 0, X beats its twin, "
                             "and X > base in >= 2/3 of validation years"},
 }
 FINAL_TEST_NOTE = "Rows from 2026-10-01 (the sealed Oct-Nov 2026 window) are not exported."
+
+
+def in_window(ts: pd.Series | pd.DatetimeIndex, cfg: dict = CONFIG) -> np.ndarray:
+    """Rows the bundle keeps: from `data_start` (ET session date) up to, not including, `data_end`."""
+    ts = pd.to_datetime(ts, utc=True)
+    start = pd.Timestamp(cfg["data_start"], tz="America/New_York")
+    end = pd.Timestamp(cfg["data_end"], tz="UTC")
+    return np.asarray((ts >= start) & (ts < end))
 META_COLS = ["timestamp", "session", "decision_time", "phase", "can_enter", "px_fill", "px_session_close",
              "raw_open", "raw_high", "raw_low", "raw_close"]
 
@@ -114,7 +157,7 @@ def excluded(feature: str, cfg: dict = CONFIG) -> bool:
     f = feature.lower()
     rules = cfg["feature_exclude"]
     return (any(f.startswith(p) for p in rules["prefixes"]) or any(s in f for s in rules["contains"])
-            or feature.split("__")[0] in rules.get("cumulative", ()))
+            or feature.split("__")[0] in rules.get("cumulative", ()) or feature in rules.get("names", ()))
 
 
 def _horizon_cols(cfg: dict) -> list[str]:
@@ -145,12 +188,13 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob(cfg["bundle_glob"]):
         old.unlink()
-    end = pd.Timestamp(cfg["data_end"], tz="UTC")
-    rows, coverage, lo, hi = 0, {c: [] for c in arm_cols}, [], []
+    rows, coverage, lo, hi, samples = 0, {c: [] for c in arm_cols}, [], [], []
+    per_phase = cfg["hygiene"]["sample_rows"] // max(len(gm["phases"]), 1)
     for k in gm["phases"]:
         df = pd.read_parquet(src / f"phase_{k}.parquet", columns=cols)
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-        df = df[df["timestamp"] < end].reset_index(drop=True)
+        df = df[in_window(df["timestamp"], cfg)].reset_index(drop=True)
+        samples.append(hygiene_rows(df[["timestamp", *feats]], before=cfg["selection_end"], n=per_phase, seed=int(k)))
         if block is not None:
             from signals.group_state.feature_block import join_market_block
 
@@ -162,13 +206,15 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
         rows += len(df)
         lo.append(df["timestamp"].min())
         hi.append(df["timestamp"].max())
+    hygiene = feature_hygiene(pd.concat(samples, ignore_index=True), feats, cfg["hygiene"])
+    del samples
     sip = regular_session(load_minutes(repo / "Data/research/minute_bars_sip_split", "SPY"))
-    sip = sip[sip.index < end][["open", "high", "low", "close"]].reset_index()
+    sip = sip[in_window(sip.index, cfg)][["open", "high", "low", "close"]].reset_index()
     sip.to_parquet(out_dir / cfg["minutes_file"], index=False)
-    meta = {"unit": UNIT, "rows": rows, "features": feats, "label_columns": labels,
+    meta = {"unit": UNIT, "rows": rows, "features": hygiene["kept"], "hygiene": hygiene, "label_columns": labels,
             "arm_features": {k: v for k, v in cfg["arms"].items()},
             "arm_coverage": {c: float(np.mean(v)) for c, v in coverage.items()},
-            "span": [str(min(lo)), str(max(hi))], "grid_manifest_created": gm["created_at_utc"],
+            "data_start": cfg["data_start"], "span": [str(min(lo)), str(max(hi))], "grid_manifest_created": gm["created_at_utc"],
             "grid_version": gm["version"], "config_hash": config_hash(cfg),
             "excluded_features": sorted(set(gm["features"]) - set(feats))}
     write_json(out_dir / "bundle_manifest.json", meta)
@@ -398,19 +444,57 @@ class _Pooled:
         return self.model.get_booster()
 
 
-def fit_ranker(X: np.ndarray, rel: np.ndarray, groups: np.ndarray, *, params: dict, n_trees: int, seed: int):
-    """rank:* objectives group rows by `groups` (sessions); binary objectives are pooled (`rel` > 0 = 1)."""
+def fit_ranker(X: np.ndarray, rel: np.ndarray, groups: np.ndarray, *, params: dict, n_trees: int, seed: int,
+               eval_set: tuple | None = None, early_stopping_rounds: int | None = None):
+    """rank:* objectives group rows by `groups` (sessions); binary objectives are pooled (`rel` > 0 = 1).
+    `eval_set` = (X, rel, groups) of an inner validation block for early stopping (logloss / ndcg)."""
     import xgboost as xgb
 
+    es = {} if eval_set is None else {"early_stopping_rounds": early_stopping_rounds}
     if params["objective"].startswith("binary"):
-        model = xgb.XGBClassifier(**params, n_estimators=n_trees, random_state=seed)
-        model.fit(X, (rel > 0).astype(int))
+        model = xgb.XGBClassifier(**params, n_estimators=n_trees, random_state=seed,
+                                  **({**es, "eval_metric": "logloss"} if es else {}))
+        kw = {} if eval_set is None else {"eval_set": [(eval_set[0], (eval_set[1] > 0).astype(int))], "verbose": False}
+        model.fit(X, (rel > 0).astype(int), **kw)
         return _Pooled(model)
     order = np.argsort(groups, kind="stable")
     _, sizes = np.unique(groups[order], return_counts=True)
-    model = xgb.XGBRanker(**params, n_estimators=n_trees, random_state=seed)
-    model.fit(X[order], rel[order], group=sizes)
+    model = xgb.XGBRanker(**params, n_estimators=n_trees, random_state=seed,
+                          **({**es, "eval_metric": "ndcg"} if es else {}))
+    kw = {}
+    if eval_set is not None:
+        Xv, rv, gv = eval_set
+        ov = np.argsort(gv, kind="stable")
+        _, sv = np.unique(gv[ov], return_counts=True)
+        kw = {"eval_set": [(Xv[ov], rv[ov])], "eval_group": [sv], "verbose": False}
+    model.fit(X[order], rel[order], group=sizes, **kw)
     return model
+
+
+def early_stopped_trees(X: np.ndarray, rel: np.ndarray, rows: np.ndarray, sessions: np.ndarray, n_cols: int, *,
+                        params: dict, es: dict, embargo_sessions: int, seed: int) -> dict[str, Any]:
+    """Tree count for a fold's training `rows`: fit on the inner split's training part and stop when the
+    objective's metric on its last `inner_share` of sessions has not improved for `rounds` trees."""
+    a, b = inner_split(rows, sessions, inner_share=es["inner_share"], embargo_sessions=embargo_sessions)
+    m = fit_ranker(_take(X, a, n_cols), rel[a], sessions[a], params=params, n_trees=es["max_trees"], seed=seed,
+                   eval_set=(_take(X, b, n_cols), rel[b], sessions[b]), early_stopping_rounds=es["rounds"])
+    booster = m.model if isinstance(m, _Pooled) else m
+    n = int(booster.best_iteration) + 1
+    return {"n_trees": n, "inner_score": float(booster.best_score), "capped": n >= es["max_trees"],
+            "metric": "logloss" if params["objective"].startswith("binary") else "ndcg",
+            "inner_rows": [int(len(a)), int(len(b))]}
+
+
+def _trees(X: np.ndarray, rel_rows: np.ndarray, rows: np.ndarray, sessions: np.ndarray, n_cols: int, *,
+           params: dict, es: dict | None, fixed: int | None, embargo_sessions: int, seed: int) -> dict[str, Any]:
+    """{"n_trees": ...}: `fixed` when given (smoke runs, configs without early stopping), else early
+    stopping inside `rows` (boolean mask). `rel_rows` is the relevance of `rows` in row order."""
+    if fixed:
+        return {"n_trees": int(fixed)}
+    rel = np.zeros(len(rows), np.float32)
+    rel[rows] = rel_rows
+    return early_stopped_trees(X, rel, np.flatnonzero(rows), sessions, n_cols, params=params, es=es,
+                               embargo_sessions=embargo_sessions, seed=seed)
 
 
 def _auc(y: np.ndarray, s: np.ndarray) -> float:
@@ -454,6 +538,7 @@ def run(bundle_dir: Path, out_dir: Path, *, device: str = "cpu", hp_search: bool
     results: dict[str, Any] = {"unit": UNIT, "config": cfg, "config_hash": config_hash(cfg), "device": device,
                                "hp_search": hp_search, "smoke": {"max_folds": max_folds, "n_trees_override": n_trees_override},
                                "rows": int(len(df)), "features": nF, "note": FINAL_TEST_NOTE,
+                               "hygiene": meta.get("hygiene"), "early_stopping": cfg.get("early_stopping"),
                                "phases": sorted(int(p) for p in df["phase"].unique())}
     log(f"loaded {len(df):,} rows x {X.shape[1]} columns ({X.nbytes / 1e9:.1f} GB), "
         f"{len(np.unique(sessions))} sessions, phases {results['phases']}")
@@ -519,7 +604,8 @@ def run(bundle_dir: Path, out_dir: Path, *, device: str = "cpu", hp_search: bool
         feats_v = feats + (arm_cols if arms[arm] else [])
         side = L["spec"]["side"]
         seed = cfg["seeds"][side]
-        n_trees = n_trees_override or cfg["n_trees"][side]
+        es = None if n_trees_override else cfg.get("early_stopping")
+        fixed = n_trees_override or (None if es else cfg["n_trees"][side])
         valid = L.get("valid", np.isfinite(L["binary"]))
         objective = L["spec"].get("objective", cfg["model"]["objective"])
         for fold in folds:
@@ -535,30 +621,38 @@ def run(bundle_dir: Path, out_dir: Path, *, device: str = "cpu", hp_search: bool
 
                 def fit_score(params, a, b):
                     m = fit_ranker(_take(X, a, n_cols), graded(L["binary"][a] > 0, L["magnitude"][a], grades),
-                                   sessions[a], params=_xgb_params(cfg, params, device, objective), n_trees=n_trees,
-                                   seed=seed)
+                                   sessions[a], params=_xgb_params(cfg, params, device, objective),
+                                   n_trees=fixed or cfg["hp_search"]["trial_trees"], seed=seed)
                     ok = np.isfinite(L["binary"][b])
                     return _auc(L["binary"][b][ok], m.predict(_take(X, b[ok], n_cols)))
 
                 hs = nested_hp_search(tr_idx, sessions, fit_score, trials=cfg["hp_search"]["trials"], seed=seed + fold.k)
                 overrides = hs["best"]
                 write_json(out_dir / "hp_search" / f"{name}__fold{fold.k}.json", hs)
-            X_tr = _take(X, tr, n_cols)
             rel_tr = graded(L["binary"][tr] > 0, L["magnitude"][tr], grades)
             params = _xgb_params(cfg, overrides, device, objective)
+            trees = _trees(X, rel_tr, tr, sessions, n_cols, params=params, es=es, fixed=fixed,
+                           embargo_sessions=cfg["folds"]["embargo_sessions"], seed=seed)
+            n_trees = trees["n_trees"]
+            X_tr = _take(X, tr, n_cols)
             model = fit_ranker(X_tr, rel_tr, sessions[tr], params=params, n_trees=n_trees, seed=seed)
             twin_rel = shuffle_within(rel_tr, sessions[tr], seed=seed + 1000 + fold.k)
             twin = fit_ranker(X_tr, twin_rel, sessions[tr], params=params, n_trees=n_trees, seed=seed)
             del X_tr
             X_te = _take(X, te, n_cols)
             part = pd.DataFrame({"timestamp": df["timestamp"][te].to_numpy(), "score": model.predict(X_te),
-                                 "control": twin.predict(X_te), "fold": fold.k})
+                                 "control": twin.predict(X_te), "fold": fold.k, "n_trees": n_trees,
+                                 "inner_score": trees.get("inner_score", np.nan)})
             store.save(name, fold.k, part)
             log(f"{name} fold {fold.k} {fold.test_start.date()}..{fold.test_end.date()}: train {int(tr.sum()):,} "
-                f"test {int(te.sum()):,} ({time.time() - t0:.0f}s)")
+                f"test {int(te.sum()):,}, {n_trees} trees{' (CAPPED)' if trees.get('capped') else ''} "
+                f"({time.time() - t0:.0f}s)")
         oof = store.load_all(name).sort_values("timestamp")
         oof["timestamp"] = pd.to_datetime(oof["timestamp"], utc=True)
-        fr = df[["timestamp", "session", "phase", "px_fill", "can_enter"]].merge(oof, on="timestamp")
+        trees_by_fold = ({int(k): {"n_trees": int(g["n_trees"].iloc[0]), "inner_score": float(g["inner_score"].iloc[0])}
+                          for k, g in oof.groupby("fold")} if "n_trees" in oof.columns else {})
+        fr = df[["timestamp", "session", "phase", "px_fill", "can_enter"]].merge(
+            oof.drop(columns=[c for c in ("n_trees", "inner_score") if c in oof.columns]), on="timestamp")
         fr["label"] = pd.Series(L["report_label"], index=df["timestamp"]).reindex(fr["timestamp"]).to_numpy()
         # ---- report (signals drawn at the decision minute, on 1-minute candles)
         rep_dir = out_dir / name / "report"
@@ -591,15 +685,21 @@ def run(bundle_dir: Path, out_dir: Path, *, device: str = "cpu", hp_search: bool
             "label": L["spec"], "arm": arm, "overall": rep["overall"], "skill": sk, "skill_metric": "AUC (pooled)",
             "policy": {cad: {who: {p: v[who][p] for p in ("selection", "holdout")} for who in ("model", "twin")}
                        for cad, v in pol.items()},
-            "chosen_threshold_by_fold": {cad: v["model"]["chosen_threshold_by_fold"] for cad, v in pol.items()}}
+            "chosen_threshold_by_fold": {cad: v["model"]["chosen_threshold_by_fold"] for cad, v in pol.items()},
+            "trees_by_fold": trees_by_fold}
         # ---- final model on every labelled row before the folds' end (for deployment if chosen)
         fin_rows = valid & (df["timestamp"] < pd.Timestamp(cfg["folds"]["end"], tz="UTC")).to_numpy()
+        rel_fin = graded(L["binary"][fin_rows] > 0, L["magnitude"][fin_rows], grades)
+        params_fin = _xgb_params(cfg, None, device, objective)
+        trees_fin = _trees(X, rel_fin, fin_rows, sessions, n_cols, params=params_fin, es=es, fixed=fixed,
+                           embargo_sessions=cfg["folds"]["embargo_sessions"], seed=seed)
+        n_trees = trees_fin["n_trees"]
         X_fin = _take(X, fin_rows, n_cols)
-        final = fit_ranker(X_fin, graded(L["binary"][fin_rows] > 0, L["magnitude"][fin_rows], grades),
-                           sessions[fin_rows], params=_xgb_params(cfg, None, device, objective), n_trees=n_trees, seed=seed)
+        final = fit_ranker(X_fin, rel_fin, sessions[fin_rows], params=params_fin, n_trees=n_trees, seed=seed)
         del X_fin
         final.get_booster().save_model(str(out_dir / name / "final_model.ubj"))
         write_json(out_dir / name / "final_model_meta.json", {"features": feats_v, "n_trees": n_trees, "seed": seed,
+                                                              "early_stopping": trees_fin,
                                                               "rows": int(fin_rows.sum()), "config_hash": config_hash(cfg),
                                                               "grid": cfg["grid"]})
         log(f"{name}: report + replay + final model written")

@@ -1,0 +1,29 @@
+Pre-registered trigger test, 2025 (emissions_2025.csv); net of 0.10% round trip
+
+P1 acceleration longs 09:45-15:00: DOESN'T WORK
+  trades 840, sessions 227, mean net excess -0.119% (se 0.074%, t -1.59, one-sided p 0.9436, upper95 +0.004%); Holm p 0.9436
+  trade-level mean -0.049%, win rate 46.3%; quarters positive 1/4 {1: '-0.39%', 2: '-0.01%', 3: '+0.18%', 4: '-0.28%'}
+
+P2 flush-reclaim longs 09:45-15:00: CAN'T TELL YET (80% power at the observed effect needs about 2055 more sessions)
+  trades 632, sessions 200, mean net excess +0.071% (se 0.096%, t 0.74, one-sided p 0.2300, upper95 +0.230%); Holm p 0.4599
+  trade-level mean -0.051%, win rate 48.6%; quarters positive 3/4 {1: '+0.08%', 2: '+0.05%', 3: '-0.17%', 4: '+0.33%'}
+
+P3 news interaction: NOT RUN on this data (deviation D1: no intraday news timestamps exist for 2025; P3 is a forward test from 2026-12-10)
+
+Secondary (descriptive only, no verdicts)
+  flush_reclaim            LONG  trades 632, sessions 200, mean net excess +0.071% (se 0.096%, t 0.74, one-sided p 0.2300, upper95 +0.230%)
+  gap_volume_leader        LONG  trades 9823, sessions 250, mean net excess -0.214% (se 0.052%, t -4.09, one-sided p 1.0000, upper95 -0.128%)
+  gap_volume_leader        SHORT trades 7566, sessions 250, mean net excess -0.129% (se 0.052%, t -2.47, one-sided p 0.9928, upper95 -0.043%)
+  pop_failure              SHORT trades 875, sessions 223, mean net excess -0.043% (se 0.095%, t -0.45, one-sided p 0.6728, upper95 +0.114%)
+  rth_acceleration_leader  LONG  trades 840, sessions 227, mean net excess -0.119% (se 0.074%, t -1.59, one-sided p 0.9436, upper95 +0.004%)
+  rth_acceleration_leader  SHORT trades 945, sessions 221, mean net excess -0.264% (se 0.086%, t -3.06, one-sided p 0.9987, upper95 -0.122%)
+
+  flush_reclaim            09:45-11:00 trades   53, mean net excess -0.057%
+  flush_reclaim            11:00-13:00 trades  178, mean net excess -0.125%
+  flush_reclaim            13:00-15:00 trades  401, mean net excess -0.017%
+  rth_acceleration_leader  09:45-11:00 trades  316, mean net excess -0.204%
+  rth_acceleration_leader  11:00-13:00 trades  246, mean net excess -0.004%
+  rth_acceleration_leader  13:00-15:00 trades  278, mean net excess +0.089%
+  2025-04-02..04-30 (tariff crash/rebound): trades 152, mean net excess +0.033%
+  MFE/MAE medians (P1+P2): +1.01% / -0.94%
+  emissions per session (all triggers): median 88; budget windows filled: {'09:45': 6.0, '10:15': 6.0, '10:45': 5.9, '11:15': 5.9, '11:45': 5.8, '12:15': 5.7, '12:45': 5.4, '13:15': 4.9, '13:45': 4.7, '14:15': 4.1, '14:45': 3.5, 'opening': 29.9}

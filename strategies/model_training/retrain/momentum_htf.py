@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from strategies.model_training.retrain import xsec
-from strategies.model_training.retrain.common import config_hash, write_json
+from strategies.model_training.retrain.common import (EARLY_STOPPING, HYGIENE_RULE, config_hash, feature_hygiene,
+                                                       write_json)
 
 UNIT = "momentum_htf_1h"
 # context-block@1 columns (signals.group_state.feature_block STOCK_FEATURES + MARKET_FEATURES); copied here
@@ -40,8 +41,10 @@ CONTEXT_FEATURES = [
 ]
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "momentum-htf-1h-retrain@1",
-    "matrix_version": "momentum-htf-1h@1",
+    # @2 (retrain audit 2026-12-14): feature hygiene at export + per-fold early stopping (the fixed 400 trees
+    # were 3-4x the 108-143 Stage 3's early stopping chose at the same learning rate)
+    "version": "momentum-htf-1h-retrain@2",
+    "matrix_version": "momentum-htf-1h@2",       # @2: context-block@2 (ctx_* from 2017-01, no era gap)
     "source": "strategies/momentum_expansion/data/training_export_1h_clock",
     "bundle_glob": "matrix_*.parquet",
     "closes_file": "closes.parquet",
@@ -54,7 +57,8 @@ CONFIG: dict[str, Any] = {
     },
     "model": {"objective": "binary:logistic", "tree_method": "hist", "learning_rate": 0.04, "max_depth": 5,
               "subsample": 0.85, "colsample_bytree": 0.85, "min_child_weight": 50},
-    "n_trees": {"momentum_L2_20": 400, "htf_PIV": 400},
+    "early_stopping": dict(EARLY_STOPPING),
+    "hygiene": {**HYGIENE_RULE, "always_drop": []},
     "seeds": {"momentum_L2_20": 42, "htf_PIV": 43},
     # expanding windows, yearly test blocks (~24M rows: half-year blocks would double a ~6 h training);
     # embargo 21 sessions > the 20-session label horizon; the last block (2025-07..2026-05-15) is the holdout
@@ -93,11 +97,31 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG) -> dict:
     files = sorted(src.glob(cfg["bundle_glob"])) + [src / cfg["closes_file"]]
     for f in files:
         shutil.copy2(f, out_dir / f.name)
-    meta = {"unit": UNIT, "features": m["features"], "arm_features": cfg["arms"], "config_hash": config_hash(cfg),
+    hygiene = feature_hygiene(_hygiene_sample(sorted(src.glob(cfg["bundle_glob"])), m, cfg), m["features"], cfg["hygiene"])
+    meta = {"unit": UNIT, "features": hygiene["kept"], "hygiene": hygiene, "arm_features": cfg["arms"],
+            "config_hash": config_hash(cfg),
             "matrix_manifest": m, "files": [f.name for f in files]}
     write_json(out_dir / "bundle_manifest.json", meta)
-    return {"rows": sum(y["rows"] for y in m["years"].values()), "features": len(m["features"]),
+    return {"rows": sum(y["rows"] for y in m["years"].values()), "features": len(meta["features"]),
             "span": [min(m["years"]), max(m["years"])]}
+
+
+def _hygiene_sample(files: list[Path], m: dict, cfg: dict):
+    """~`sample_rows` random rows (features + timestamp) from before selection_end, read in row batches."""
+    import numpy as np
+    import pandas as pd
+    import pyarrow.parquet as pq
+
+    total = sum(y["rows"] for y in m["years"].values())
+    frac = min(1.0, 1.5 * cfg["hygiene"]["sample_rows"] / max(total, 1))
+    rng, cut, parts = np.random.default_rng(0), pd.Timestamp(cfg["selection_end"], tz="UTC"), []
+    for f in files:
+        for b in pq.ParquetFile(f).iter_batches(batch_size=500_000, columns=["timestamp", *m["features"]]):
+            d = b.to_pandas()
+            d = d[(pd.to_datetime(d["timestamp"], utc=True) < cut).to_numpy() & (rng.random(len(d)) < frac)]
+            parts.append(d)
+    s = pd.concat(parts, ignore_index=True)
+    return s.sample(min(len(s), cfg["hygiene"]["sample_rows"]), random_state=0)
 
 
 def run(bundle_dir: Path, out_dir: Path, **kw) -> dict[str, Any]:

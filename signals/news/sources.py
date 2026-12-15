@@ -233,6 +233,57 @@ def fetch_sec_alpha_filings(
     )
 
 
+def fetch_alpaca_news(
+    tickers: Iterable[str] | None,
+    *,
+    start: datetime,
+    end: datetime,
+    client=None,
+) -> pd.DataFrame:
+    """Market-wide news from Alpaca's free news API, one row per (item, tagged symbol).
+
+    One call returns every item in [start, end] for all symbols (~1,500 a day,
+    ~2 s), so polling it each minute costs one request: the whole universe
+    without a per-ticker loop. Symbols are TAGS (fiscal.ai), not query hits,
+    and they collide with foreign listings (EFX on Enerflex), so callers must
+    run ticker_relevance rule E (``filter_frame`` does for source "alpaca_news").
+    ``timestamp`` is the item's created_at; it can trail the tape (an APP item
+    stamped 15:02 on 2026-12-09 for a 13:19 drop), never lead it.
+    """
+    from alpaca.data.requests import NewsRequest
+
+    if client is None:
+        from alpaca.data.historical.news import NewsClient
+
+        from core.API.Alpaca_API.core.config import AlpacaConfig
+
+        cfg = AlpacaConfig.from_env()
+        client = NewsClient(api_key=cfg.key_id, secret_key=cfg.secret_key)
+    response = client.get_news(NewsRequest(start=start, end=end, limit=None, include_content=False))
+    items = response.data.get("news", []) if hasattr(response, "data") else getattr(response, "news", [])
+    wanted = None if tickers is None else {str(t).strip().upper() for t in tickers}
+    observed = pd.Timestamp.now(tz="UTC")
+    rows = []
+    for item in items:
+        for symbol in item.symbols or ():
+            symbol = str(symbol).strip().upper()
+            if wanted is not None and symbol not in wanted:
+                continue
+            rows.append({
+                "ticker": symbol,
+                "timestamp": pd.Timestamp(item.created_at).tz_convert("UTC"),
+                "published_at": pd.Timestamp(item.created_at).tz_convert("UTC"),
+                "observed_at": observed,
+                "headline": (item.headline or "").strip(),
+                "summary": (item.summary or "").strip(),
+                "url": item.url or "",
+                "source": "alpaca_news",
+                "source_record_id": str(item.id),
+                "publisher": item.source or "",
+            })
+    return records_from_frame(pd.DataFrame(rows), source="alpaca_news")
+
+
 # ---------------------------------------------------------------------------
 # Free sources (no API key required)
 # ---------------------------------------------------------------------------

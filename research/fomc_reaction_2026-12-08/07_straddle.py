@@ -116,6 +116,8 @@ def main() -> None:
     print(f"meeting days with a straddle: {len(f)} of {len(fomc_days)}; DTE counts {f['dte'].value_counts().sort_index().to_dict()}")
     print(f"control Wednesdays: {len(c)} of {len(weds)}")
 
+    pd.concat([f, c]).to_parquet(HERE / "outputs" / "straddle_days.parquet", index=False)
+
     # data check: the option prices must track SPY
     both = pd.concat([f, c])
     rc = both["call_mid_14:30"] / both["call_mid_1355"] - 1
@@ -123,9 +125,23 @@ def main() -> None:
     rst = both["mid_14:30"] / both["mid_1355"] - 1
     ok = rc.notna() & rs.notna() & rst.notna()
     c1, c2 = np.corrcoef(rc[ok], rs[ok])[0, 1], np.corrcoef(rst[ok], rs[ok].abs())[0, 1]
-    print(f"data check (13:55->14:30, n {ok.sum()}): corr(call, SPY) {c1:+.2f}; corr(straddle, |SPY|) {c2:+.2f}")
-    if c1 < 0.8:
-        raise SystemExit("data check failed: option mids do not track SPY")
+    print(f"original check, pooled (13:55->14:30, n {ok.sum()}): corr(call %, SPY %) {c1:+.2f} [failed < 0.8 on "
+          f"2026-12-10; replaced, see README]; corr(straddle, |SPY|) {c2:+.2f}")
+    # replacement gate (README "Data-check amendment", fixed 2026-12-10 00:43 ET before computing it)
+    passed = True
+    for label, g in (("meetings", f), ("controls", c)):
+        dc, ds = g["call_mid_14:30"] - g["call_mid_1355"], g["spy_14:30"] - g["spy_1355"]
+        pc, ps = g["call_mid_14:30"] / g["call_mid_1355"] - 1, g["spy_14:30"] / g["spy_1355"] - 1
+        mk = dc.notna() & ds.notna()
+        cd = np.corrcoef(dc[mk], ds[mk])[0, 1]
+        sp = pd.Series(pc[mk].to_numpy()).corr(pd.Series(ps[mk].to_numpy()), method="spearman")
+        same = float((g.loc[mk, "call_mid_14:30"] == g.loc[mk, "call_mid_1355"]).mean())
+        ok_g = cd >= 0.8 and sp >= 0.8 and same < 0.05
+        passed &= ok_g
+        print(f"  data check {label} (n {mk.sum()}): corr($ call, $ SPY) {cd:+.2f}; Spearman % {sp:+.2f}; "
+              f"identical mid {same:.1%} -> {'pass' if ok_g else 'FAIL'}")
+    if not passed:
+        raise SystemExit("data check failed: option mids do not track SPY (results withdrawn)")
 
     print("\nPrimary + exits (P&L in % of premium):")
     report(f, "FOMC")

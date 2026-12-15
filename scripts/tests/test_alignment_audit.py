@@ -111,3 +111,24 @@ def test_parity_reads_by_slot_as_written_by_parity_check(tmp_path, monkeypatch):
     check = aa.check_parity(now)
     assert check.status == "FAIL"
     assert "momentum (2 feats; slots 2026-11-25 16)" in check.detail
+
+
+def test_econ_calendar_fails_when_one_kind_of_event_runs_out(tmp_path, monkeypatch):
+    """The FOMC/NFP/CPI dates are hard-coded schedules that run out a kind at a time; the pooled
+    "any event in 45 days" test cannot see a missing NFP while CPI and FOMC continue."""
+    from datetime import date
+
+    import scripts.alignment_audit as aa
+    import signals.meta_context.build_meta_ranker_matrix as B
+    from signals.events.economic_calendar import NFP_EVENT, build_economic_calendar
+
+    cal = build_economic_calendar(today=pd.Timestamp("2026-12-14"))
+    path = tmp_path / "economic_calendar.parquet"
+    monkeypatch.setattr(B, "ECONOMIC_CALENDAR_CANDIDATES", [path])
+
+    cal.to_parquet(path, index=False)
+    assert aa.check_econ_calendar(date(2026, 12, 14)).status == "PASS"
+
+    cal[cal["event"] != NFP_EVENT].to_parquet(path, index=False)
+    check = aa.check_econ_calendar(date(2026, 12, 14))
+    assert check.status == "FAIL" and NFP_EVENT in check.detail

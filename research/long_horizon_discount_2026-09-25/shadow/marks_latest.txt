@@ -1,9 +1,9 @@
-momentum shadow ledger | marked through 2026-12-04 | 3 decision(s) | next scheduled decision 2026-12-24
+momentum shadow ledger | marked through 2026-12-11 | 3 decision(s) | next scheduled decision 2026-12-24
 period returns (entry open -> next entry open; the open period -> last close):
 arm                          core_sat_1000 core_sat_300 mom_1000 mom_top300     spy
 decision   entry      status                                                       
 2026-10-02 2026-10-05 closed        -6.14%       -8.46%  -17.36%    -25.09%  -1.33%
 2026-10-30 2026-11-02 closed        -8.27%       -8.18%  -19.09%    -18.79%  -3.64%
-2026-11-27 2026-11-30 open          +0.74%       +1.40%   +3.67%     +5.85%  -0.51%
-cumulative since the first entry: core_sat_1000 -13.26%  core_sat_300 -14.77%  mom_1000 -30.68%  mom_top300 -35.60%  spy -5.41%
-vs SPY: core_sat_1000 -7.86%  core_sat_300 -9.37%  mom_1000 -25.27%  mom_top300 -30.20%
+2026-11-27 2026-11-30 open          -4.04%       -3.30%   -5.00%     -2.55%  -3.63%
+cumulative since the first entry: core_sat_1000 -17.38%  core_sat_300 -18.72%  mom_1000 -36.48%  mom_top300 -40.71%  spy -8.37%
+vs SPY: core_sat_1000 -9.01%  core_sat_300 -10.36%  mom_1000 -28.11%  mom_top300 -32.35%

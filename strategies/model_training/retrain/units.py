@@ -6,7 +6,8 @@ momentum, HTF and Meta; the dealer ranker and intraday structure are rule-based 
 A unit runs in the notebook only when it is `ready`, enabled in the notebook's settings and its bundle is
 on Drive. Waiting units print their reason instead of failing. Two training recipes:
   * `spy.py`   SPY on the 1-minute decision grid (one ticker, timing within the day);
-  * `xsec.py`  every multi-ticker ranker (momentum, HTF, 30m, Meta): one recipe, a CONFIG per module.
+  * `xsec.py`  every multi-ticker ranker (momentum, HTF, 30m, Meta): one recipe, a CONFIG per module;
+  * `levels.py` SPY level touches, real vs fake lines (research unit; nothing deploys from it).
 A waiting unit becomes `ready` when its data is built and its module (CONFIG + export_bundle + run)
 is added here.
 """
@@ -28,6 +29,10 @@ UNITS: list[dict] = [
      "module": "strategies.model_training.retrain.meta",
      "what": "Meta stacks THIS run's momentum/HTF out-of-fold scores (runs after them) with its day-level "
              "inputs; quality and upside labels, plus the context arm"},
+    {"name": "spy_levels", "order": 5, "status": "ready", "recipe": "levels",
+     "module": "strategies.model_training.retrain.levels",
+     "what": "SPY level touches (TA + options levels vs shifted fake lines): can context pick touches worth fading, "
+             "and is it the level? Pre-registered 2026-12-14 (research/level_scope_2026-12-09); small, CPU is fine"},
 ]
 
 

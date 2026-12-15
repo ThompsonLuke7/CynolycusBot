@@ -1,0 +1,38 @@
+Opening-discovery base rate, 2026-04-01..2026-05-14 (pre-seal), live rule with SIP volume
+sessions 31; cap of 60 reached on 31 sessions; median time the 60th flag fired 09:33
+
+ALL: 1860 flags over 31 sessions
+  raw same-side return to close: mean +0.16%, median -0.02%, up 50%; day-clustered mean +0.16% (t 0.91)
+  vs same-moment control: mean excess +0.19% per trade (SE 0.16, t 1.16); MDE ~0.45%; after 5 bp cost +0.14%
+  tails: >= +3% 17.9%, >= +5% 7.9%, <= -3% 14.1%, <= -5% 6.4%
+  best 5% of trades (93) sum +876.2% vs all +303.6%; mean max run-up to close +2.86%, mean max drawdown -2.66%
+LONG: 1147 flags over 31 sessions
+  raw same-side return to close: mean +0.39%, median +0.10%, up 51%; day-clustered mean +0.35% (t 1.55)
+  vs same-moment control: mean excess +0.30% per trade (SE 0.20, t 1.55); MDE ~0.55%; after 5 bp cost +0.25%
+  tails: >= +3% 19.7%, >= +5% 9.2%, <= -3% 12.8%, <= -5% 5.4%
+  best 5% of trades (57) sum +558.0% vs all +451.0%; mean max run-up to close +2.86%, mean max drawdown -2.62%
+SHORT: 713 flags over 31 sessions
+  raw same-side return to close: mean -0.21%, median -0.19%, up 47%; day-clustered mean -0.13% (t -0.39)
+  vs same-moment control: mean excess -0.07% per trade (SE 0.29, t -0.24); MDE ~0.82%; after 5 bp cost -0.12%
+  tails: >= +3% 15.0%, >= +5% 5.9%, <= -3% 16.1%, <= -5% 8.0%
+  best 5% of trades (35) sum +303.1% vs all -147.5%; mean max run-up to close +2.86%, mean max drawdown -2.71%
+trigger=gap_volume_leader: 1615 flags over 31 sessions
+  raw same-side return to close: mean +0.12%, median -0.06%, up 49%; day-clustered mean +0.16% (t 0.80)
+  vs same-moment control: mean excess +0.20% per trade (SE 0.18, t 1.09); MDE ~0.50%; after 5 bp cost +0.15%
+  tails: >= +3% 18.0%, >= +5% 8.5%, <= -3% 15.1%, <= -5% 6.9%
+  best 5% of trades (80) sum +773.0% vs all +198.5%; mean max run-up to close +2.92%, mean max drawdown -2.76%
+trigger=rth_acceleration_leader: 245 flags over 19 sessions
+  raw same-side return to close: mean +0.43%, median +0.15%, up 53%; day-clustered mean +0.58% (t 2.45)
+  vs same-moment control: mean excess +0.50% per trade (SE 0.24, t 2.09); MDE ~0.67%; after 5 bp cost +0.45%
+  tails: >= +3% 17.6%, >= +5% 4.1%, <= -3% 7.3%, <= -5% 2.9%
+  best 5% of trades (12) sum +87.9% vs all +105.1%; mean max run-up to close +2.46%, mean max drawdown -1.96%
+flagged before 09:45: 1840 flags over 31 sessions
+  raw same-side return to close: mean +0.17%, median -0.00%, up 50%; day-clustered mean +0.17% (t 0.96)
+  vs same-moment control: mean excess +0.19% per trade (SE 0.16, t 1.20); MDE ~0.45%; after 5 bp cost +0.14%
+  tails: >= +3% 18.0%, >= +5% 8.0%, <= -3% 14.1%, <= -5% 6.4%
+  best 5% of trades (92) sum +869.9% vs all +319.0%; mean max run-up to close +2.87%, mean max drawdown -2.66%
+flagged 09:45 or later: 20 flags over 2 sessions
+  raw same-side return to close: mean -0.77%, median -1.20%, up 35%; day-clustered mean -0.37% (t -0.37)
+  vs same-moment control: mean excess -0.21% per trade (SE 0.85, t -0.24); MDE ~2.38%; after 5 bp cost -0.26%
+  tails: >= +3% 5.0%, >= +5% 0.0%, <= -3% 15.0%, <= -5% 5.0%
+  best 5% of trades (1) sum +4.9% vs all -15.5%; mean max run-up to close +1.61%, mean max drawdown -2.04%

@@ -22,6 +22,11 @@ from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
+#: Alpaca feed of the shared bar stream. Consumers that compare streamed volume
+#: with a daily average must take that average from this same feed (intraday
+#: structure's opening_discovery.stream_feed); combined_server checks they match.
+SHARED_STREAM_FEED = "iex"
+
 _lock = threading.Lock()
 _instance: "SharedBarStream | None" = None
 
@@ -122,7 +127,7 @@ class SharedBarStream:
 
         return AlpacaBarStreamer(
             symbols=symbols,
-            feed=DataFeed.IEX,
+            feed=DataFeed(SHARED_STREAM_FEED),
             env_file=env_file,
             on_bar=on_bar,
         )

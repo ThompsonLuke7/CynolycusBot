@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import queue as queue_mod
+import re
 import threading
 import time
 import traceback
@@ -131,7 +132,7 @@ class DealerDashboardApp:
         self.broker = EventBroker()
         self._bar_queue = bar_queue
         # value: (fetched_at monotonic ts, chain payload)
-        self._chain_cache: "OrderedDict[tuple[str, str], tuple[float, dict[str, Any]]]" = OrderedDict()
+        self._chain_cache: "OrderedDict[tuple[str, date, date], tuple[float, dict[str, Any]]]" = OrderedDict()
         self._runner = None
         self._thread: threading.Thread | None = None
         self._meta_thread: threading.Thread | None = None
@@ -243,7 +244,14 @@ class DealerDashboardApp:
         client = SchwabDealerDataClient(config)
         scope = _clean_expiration_scope(expiration_scope)
         if scope:
-            chain_key = (clean_symbol, query_ref_date.isoformat())
+            start, end = query_ref_date, query_ref_date + timedelta(days=120)
+            if scope.startswith("custom:"):
+                min_dte, max_dte = _custom_dte_bounds(scope)
+                start = max(start, ref_date + timedelta(days=min_dte))
+                end = ref_date + timedelta(days=max_dte)
+                if end < start:
+                    raise ValueError("The custom expiration range has already passed")
+            chain_key = (clean_symbol, start, end)
             cached = self._chain_cache.get(chain_key)
             now_mono = time.monotonic()
             if cached is not None and (now_mono - cached[0]) <= _CHAIN_CACHE_TTL_SECONDS:
@@ -253,8 +261,8 @@ class DealerDashboardApp:
                 chain = client.get_option_chain(
                     clean_symbol,
                     query_ref_date,
-                    from_date=query_ref_date,
-                    to_date=query_ref_date + timedelta(days=120),
+                    from_date=start,
+                    to_date=end,
                 )
                 self._chain_cache[chain_key] = (now_mono, chain)
                 self._chain_cache.move_to_end(chain_key)
@@ -263,7 +271,7 @@ class DealerDashboardApp:
             available_expirations = _available_expirations_from_chain(chain)
             expirations = _select_expirations_for_scope(available_expirations, scope, ref_date=ref_date)
             if not expirations:
-                raise RuntimeError(f"option chain had no expirations for scope {scope}")
+                raise RuntimeError(f"No listed expirations in {_expiration_scope_label(scope)}")
             expiration_buckets = {expiration: idx for idx, expiration in enumerate(expirations)}
         else:
             expiration_buckets = trading_expiration_buckets(ref_date, config.dte_offsets)
@@ -364,10 +372,20 @@ def _ladder_grid_rows(ladder, levels: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _custom_dte_bounds(scope: str) -> tuple[int, int]:
+    match = re.fullmatch(r"custom:([0-9]{1,4}):([0-9]{1,4})", scope)
+    if not match or int(match[1]) > int(match[2]):
+        raise ValueError("Enter a valid minimum and maximum calendar DTE (0–9999, minimum ≤ maximum)")
+    return int(match[1]), int(match[2])
+
+
 def _clean_expiration_scope(scope: str | None) -> str | None:
     clean = str(scope or "").strip().lower().replace("-", "_")
     if not clean or clean in {"dte", "dtes"}:
         return None
+    if clean == "custom" or clean.startswith("custom:"):
+        minimum, maximum = _custom_dte_bounds(clean)
+        return f"custom:{minimum}:{maximum}"
     aliases = {
         "next": "next_expiration",
         "next_expiration": "next_expiration",
@@ -399,6 +417,9 @@ def _clean_expiration_scope(scope: str | None) -> str | None:
 
 
 def _expiration_scope_label(scope: str | None) -> str:
+    if scope and scope.startswith("custom:"):
+        minimum, maximum = _custom_dte_bounds(scope)
+        return f"{minimum}–{maximum} calendar DTE"
     return {
         None: "Trading-day DTE",
         "next_expiration": "Next expiration",
@@ -433,10 +454,13 @@ def _select_expirations_for_scope(
     *,
     ref_date: date,
 ) -> tuple[str, ...]:
+    scope = _clean_expiration_scope(scope) or "next_expiration"
     dates = sorted(d for d in (_parse_date(x) for x in expiration_dates) if d is not None and d >= ref_date)
+    if scope.startswith("custom:"):
+        minimum, maximum = _custom_dte_bounds(scope)
+        return tuple(d.isoformat() for d in dates if minimum <= (d - ref_date).days <= maximum)
     if not dates:
         return ()
-    scope = _clean_expiration_scope(scope) or "next_expiration"
     if scope == "next_expiration":
         return (dates[0].isoformat(),)
     if scope == "two_months":

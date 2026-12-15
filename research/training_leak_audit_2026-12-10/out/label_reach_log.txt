@@ -1,0 +1,132 @@
+Computing Fractal Pivots:   0%|          | 0/10086 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 10086/10086 [00:00<00:00, 261879.49it/s]
+Computing Fractal Pivots:   0%|          | 0/1563 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1563/1563 [00:00<00:00, 182401.63it/s]
+Computing Fractal Pivots:   0%|          | 0/1953 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1953/1953 [00:00<00:00, 249976.37it/s]
+Computing Fractal Pivots:   0%|          | 0/2343 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2343/2343 [00:00<00:00, 166205.87it/s]
+Computing Fractal Pivots:   0%|          | 0/2733 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2733/2733 [00:00<00:00, 247501.52it/s]
+Computing Fractal Pivots:   0%|          | 0/3123 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3123/3123 [00:00<00:00, 191749.79it/s]
+Computing Fractal Pivots:   0%|          | 0/3513 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3513/3513 [00:00<00:00, 267648.59it/s]
+Computing Fractal Pivots:   0%|          | 0/3903 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3903/3903 [00:00<00:00, 235639.80it/s]
+Computing Fractal Pivots:   0%|          | 0/4293 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4293/4293 [00:00<00:00, 304353.25it/s]
+Computing Fractal Pivots:   0%|          | 0/4683 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4683/4683 [00:00<00:00, 193697.80it/s]
+Computing Fractal Pivots:   0%|          | 0/5073 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 5073/5073 [00:00<00:00, 285323.36it/s]
+Computing Fractal Pivots:   0%|          | 0/5463 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 5463/5463 [00:00<00:00, 295318.70it/s]
+Computing Fractal Pivots:   0%|          | 0/5853 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 5853/5853 [00:00<00:00, 294762.10it/s]
+Computing Fractal Pivots:   0%|          | 0/6243 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 6243/6243 [00:00<00:00, 278935.18it/s]
+Computing Fractal Pivots:   0%|          | 0/6633 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 6633/6633 [00:00<00:00, 212900.85it/s]
+Computing Fractal Pivots:   0%|          | 0/7023 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 7023/7023 [00:00<00:00, 253366.11it/s]
+Computing Fractal Pivots:   0%|          | 0/7413 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 7413/7413 [00:00<00:00, 306437.51it/s]
+Computing Fractal Pivots:   0%|          | 0/7803 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 7803/7803 [00:00<00:00, 224935.77it/s]
+Computing Fractal Pivots:   0%|          | 0/8193 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 8193/8193 [00:00<00:00, 285336.52it/s]
+Computing Fractal Pivots:   0%|          | 0/8583 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 8583/8583 [00:00<00:00, 296985.66it/s]
+Computing Fractal Pivots:   0%|          | 0/8973 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 8973/8973 [00:00<00:00, 256342.86it/s]
+spy_daytrader {"embargo_sessions": 2, "cuts": 20, "long_swing_label": {"median": 0.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}, "short_swing_label": {"median": 0.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}, "mfe_up_atr": {"median": 1.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}, "mfe_down_atr": {"median": 1.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}}
+Computing Fractal Pivots:   0%|          | 0/4543 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4543/4543 [00:00<00:00, 283337.39it/s]
+2026-12-10 00:18:33  INFO      [AAPL] follow-through filter: long 363→308  short 383→316  (7% long  7% short kept)
+2026-12-10 00:18:33  INFO      [AAPL] soft labels: long core=308 zone=859  short core=316 zone=839
+Computing Fractal Pivots:   0%|          | 0/795 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 795/795 [00:00<00:00, 310472.22it/s]
+2026-12-10 00:18:33  INFO      [AAPL] follow-through filter: long 62→50  short 61→48  (6% long  6% short kept)
+2026-12-10 00:18:33  INFO      [AAPL] soft labels: long core=50 zone=143  short core=48 zone=125
+Computing Fractal Pivots:   0%|          | 0/1481 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1481/1481 [00:00<00:00, 313108.74it/s]
+2026-12-10 00:18:33  INFO      [AAPL] follow-through filter: long 119→100  short 123→97  (7% long  7% short kept)
+2026-12-10 00:18:33  INFO      [AAPL] soft labels: long core=100 zone=281  short core=97 zone=255
+Computing Fractal Pivots:   0%|          | 0/2182 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2182/2182 [00:00<00:00, 292199.21it/s]
+2026-12-10 00:18:33  INFO      [AAPL] follow-through filter: long 169→139  short 180→148  (6% long  7% short kept)
+2026-12-10 00:18:33  INFO      [AAPL] soft labels: long core=139 zone=388  short core=148 zone=392
+Computing Fractal Pivots:   0%|          | 0/2888 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2888/2888 [00:00<00:00, 299645.02it/s]
+2026-12-10 00:18:33  INFO      [AAPL] follow-through filter: long 227→191  short 238→191  (7% long  7% short kept)
+2026-12-10 00:18:33  INFO      [AAPL] soft labels: long core=191 zone=532  short core=191 zone=506
+Computing Fractal Pivots:   0%|          | 0/3595 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3595/3595 [00:00<00:00, 290049.68it/s]
+2026-12-10 00:18:34  INFO      [AAPL] follow-through filter: long 285→244  short 297→241  (7% long  7% short kept)
+2026-12-10 00:18:34  INFO      [AAPL] soft labels: long core=244 zone=679  short core=241 zone=641
+Computing Fractal Pivots:   0%|          | 0/4622 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4622/4622 [00:00<00:00, 218289.51it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 388→326  short 396→307  (7% long  7% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=326 zone=898  short core=307 zone=843
+Computing Fractal Pivots:   0%|          | 0/815 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 815/815 [00:00<00:00, 325402.93it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 67→56  short 69→52  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=56 zone=153  short core=52 zone=145
+Computing Fractal Pivots:   0%|          | 0/1514 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1514/1514 [00:00<00:00, 299550.75it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 133→113  short 137→98  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=113 zone=313  short core=98 zone=274
+Computing Fractal Pivots:   0%|          | 0/2196 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2196/2196 [00:00<00:00, 198694.70it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 186→153  short 195→142  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=153 zone=419  short core=142 zone=391
+Computing Fractal Pivots:   0%|          | 0/2887 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2887/2887 [00:00<00:00, 320971.10it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 248→203  short 251→186  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=203 zone=558  short core=186 zone=512
+Computing Fractal Pivots:   0%|          | 0/3586 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3586/3586 [00:00<00:00, 295154.42it/s]
+2026-12-10 00:18:34  INFO      [NVDA] follow-through filter: long 305→257  short 309→231  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [NVDA] soft labels: long core=257 zone=708  short core=231 zone=632
+Computing Fractal Pivots:   0%|          | 0/4541 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4541/4541 [00:00<00:00, 143415.79it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 354→303  short 349→287  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=303 zone=823  short core=287 zone=770
+Computing Fractal Pivots:   0%|          | 0/794 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 794/794 [00:00<00:00, 265593.54it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 61→54  short 59→52  (7% long  7% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=54 zone=147  short core=52 zone=140
+Computing Fractal Pivots:   0%|          | 0/1473 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1473/1473 [00:00<00:00, 276826.32it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 111→100  short 109→93  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=100 zone=271  short core=93 zone=252
+Computing Fractal Pivots:   0%|          | 0/2178 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2178/2178 [00:00<00:00, 263186.23it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 168→151  short 169→138  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=151 zone=410  short core=138 zone=374
+Computing Fractal Pivots:   0%|          | 0/2876 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2876/2876 [00:00<00:00, 261077.36it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 228→199  short 222→179  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=199 zone=542  short core=179 zone=484
+Computing Fractal Pivots:   0%|          | 0/3576 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3576/3576 [00:00<00:00, 288594.46it/s]
+2026-12-10 00:18:34  INFO      [XLE] follow-through filter: long 284→243  short 285→230  (7% long  6% short kept)
+2026-12-10 00:18:34  INFO      [XLE] soft labels: long core=243 zone=660  short core=230 zone=622
+Computing Fractal Pivots:   0%|          | 0/4524 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4524/4524 [00:00<00:00, 278242.58it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 327→265  short 327→269  (6% long  6% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=265 zone=713  short core=269 zone=722
+Computing Fractal Pivots:   0%|          | 0/794 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 794/794 [00:00<00:00, 298038.07it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 60→45  short 58→42  (6% long  5% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=45 zone=124  short core=42 zone=108
+Computing Fractal Pivots:   0%|          | 0/1489 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1489/1489 [00:00<00:00, 290763.94it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 112→85  short 112→88  (6% long  6% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=85 zone=230  short core=88 zone=232
+Computing Fractal Pivots:   0%|          | 0/2186 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2186/2186 [00:00<00:00, 164232.08it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 165→129  short 166→134  (6% long  6% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=129 zone=345  short core=134 zone=359
+Computing Fractal Pivots:   0%|          | 0/2878 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2878/2878 [00:00<00:00, 171534.23it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 218→172  short 217→176  (6% long  6% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=172 zone=458  short core=176 zone=471
+Computing Fractal Pivots:   0%|          | 0/3572 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3572/3572 [00:00<00:00, 290823.31it/s]
+2026-12-10 00:18:34  INFO      [SOFI] follow-through filter: long 267→215  short 265→219  (6% long  6% short kept)
+2026-12-10 00:18:34  INFO      [SOFI] soft labels: long core=215 zone=578  short core=219 zone=588
+Computing Fractal Pivots:   0%|          | 0/4476 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4476/4476 [00:00<00:00, 183510.79it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 353→300  short 354→299  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=300 zone=825  short core=299 zone=816
+Computing Fractal Pivots:   0%|          | 0/781 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 781/781 [00:00<00:00, 286291.86it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 68→53  short 62→55  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=53 zone=146  short core=55 zone=149
+Computing Fractal Pivots:   0%|          | 0/1458 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1458/1458 [00:00<00:00, 278791.67it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 120→98  short 114→96  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=98 zone=272  short core=96 zone=262
+Computing Fractal Pivots:   0%|          | 0/2150 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2150/2150 [00:00<00:00, 293498.90it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 174→145  short 166→134  (7% long  6% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=145 zone=397  short core=134 zone=367
+Computing Fractal Pivots:   0%|          | 0/2844 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2844/2844 [00:00<00:00, 173411.07it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 233→193  short 222→182  (7% long  6% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=193 zone=530  short core=182 zone=492
+Computing Fractal Pivots:   0%|          | 0/3526 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3526/3526 [00:00<00:00, 278294.30it/s]
+2026-12-10 00:18:35  INFO      [MARA] follow-through filter: long 280→232  short 275→227  (7% long  6% short kept)
+2026-12-10 00:18:35  INFO      [MARA] soft labels: long core=232 zone=640  short core=227 zone=617
+Computing Fractal Pivots:   0%|          | 0/4440 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 4440/4440 [00:00<00:00, 222954.37it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 350→293  short 346→288  (7% long  6% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=293 zone=805  short core=288 zone=793
+Computing Fractal Pivots:   0%|          | 0/768 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 768/768 [00:00<00:00, 272546.36it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 63→59  short 63→55  (8% long  7% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=59 zone=163  short core=55 zone=153
+Computing Fractal Pivots:   0%|          | 0/1443 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 1443/1443 [00:00<00:00, 221051.16it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 116→104  short 118→101  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=104 zone=288  short core=101 zone=280
+Computing Fractal Pivots:   0%|          | 0/2132 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2132/2132 [00:00<00:00, 228860.24it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 174→150  short 168→143  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=150 zone=410  short core=143 zone=396
+Computing Fractal Pivots:   0%|          | 0/2821 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 2821/2821 [00:00<00:00, 307383.98it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 227→193  short 224→190  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=193 zone=528  short core=190 zone=525
+Computing Fractal Pivots:   0%|          | 0/3510 [00:00<?, ?it/s]Computing Fractal Pivots: 100%|██████████| 3510/3510 [00:00<00:00, 304167.41it/s]
+2026-12-10 00:18:35  INFO      [COST] follow-through filter: long 280→235  short 276→232  (7% long  7% short kept)
+2026-12-10 00:18:35  INFO      [COST] soft labels: long core=235 zone=644  short core=232 zone=637
+swing_30m {"embargo_sessions": 4, "cuts": 30, "target": {"median": 0.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}, "soft_long_label": {"median": 0.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}, "soft_short_label": {"median": 0.0, "p90": 1.0, "max": 1, "share_over_embargo": 0.0}}
+momentum_htf_1h {"embargo_sessions": 21, "cuts": 30, "piv_long": {"median": 3.0, "p90": 3.0, "max": 3, "share_over_embargo": 0.0}}

@@ -154,6 +154,21 @@ def schwab_token_status(
     )
 
 
+def token_generation(token_path: Path | str | None = None) -> float | None:
+    """The refresh token's ``creation_timestamp``, or ``None`` if unreadable.
+
+    It changes only when a manual login mints a new refresh token (an access-token
+    refresh rewrites the file but keeps it), so a long-lived process can compare it
+    with the value its client was built from and notice a re-auth done in another
+    process, instead of holding a dead refresh token until restart.
+    """
+    path = Path(token_path) if token_path is not None else DEFAULT_TOKEN_PATH
+    try:
+        return float(json.loads(path.read_text())["creation_timestamp"])
+    except Exception:  # noqa: BLE001 - missing, mid-write or malformed all mean "unknown"
+        return None
+
+
 def banner_line(status: SchwabTokenStatus | None = None) -> str:
     """One aligned line for the combined_server startup banner."""
     status = status or schwab_token_status()
