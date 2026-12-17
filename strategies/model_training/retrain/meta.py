@@ -64,9 +64,11 @@ CONFIG: dict[str, Any] = {
     # @6 (retrain audit 2026-12-14): feature hygiene at export (7 day-level columns were exact copies of
     # others, e.g. credit_risk_z = risk_appetite_hyg_iei_z = liquidity_stress_credit_z) + per-fold early stopping.
     # The stack features are joined in the notebook and never screened.
-    "version": "meta-ranker-retrain@6",
+    # @7 (user 2026-12-15, checklist #51): the 1h matrix @3 = context-block@3 (identity sectors); only arm X's
+    # sector columns change and ctx_sector_margin is gone.
+    "version": "meta-ranker-retrain@7",
     "earnings_mode": "asof",              # @2: report-time-aware earnings features (was same-day dates)
-    "matrix_version": "momentum-htf-1h@2",
+    "matrix_version": "momentum-htf-1h@3",
     "regime_panel": "Data/research/market_regime_training/daily_regime_training.parquet",
     "economic_calendar_from": "2015-01-01",
     "source": "strategies/momentum_expansion/data/training_export_1h_clock",

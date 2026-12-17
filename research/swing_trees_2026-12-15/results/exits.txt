@@ -1,0 +1,35 @@
+matched exits / symbol+quantity+VWAP verified 479 476
+negative elapsed 0 0
+                                  n  timed      hours  median  winners   lag_s  change_n  change
+route  exit_reason                                                                              
+equity horizon                  236     52  1387.7026 -0.0999   0.3729  1.3541       213 -0.0014
+       stop_-39%                100     66   667.6514 -0.3983   0.0000  2.2401        99 -0.0010
+       take_profit_+30%          55     22   312.5008  0.3432   1.0000  1.1889        51 -0.0013
+option expiring_before_closure    2      0        NaN  1.6473   1.0000  0.2262         0     NaN
+       stop_-39%                 10      3    25.4938 -0.6466   0.0000  0.2121         4 -0.0000
+       take_profit_+30%          11      3    71.9629  0.9836   0.9091  0.2007        10 -0.0000
+       take_profit_full_+30%      1      0        NaN  0.8426   1.0000  0.4267         1 -0.0059
+       underlying_stop_-1.5atr   61     23    43.1910 -0.3735   0.0000  0.4916        60 -0.0000
+subhour {('option', 'stop_-39%'): 1, ('option', 'underlying_stop_-1.5atr'): 8}
+fast                 module        order_symbol  hours             exit_reason
+    momentum_expansion  MXL261016C00095000 0.4765 underlying_stop_-1.5atr
+    momentum_expansion  KOD261016C00100000 0.9110 underlying_stop_-1.5atr
+    momentum_expansion AEHR261016C00110000 0.0028 underlying_stop_-1.5atr
+multi_ticker_swing_htf PENG261016C00060000 0.6363 underlying_stop_-1.5atr
+multi_ticker_swing_htf  HUT261016C00090000 0.3695 underlying_stop_-1.5atr
+           meta_ranker  PBF261120C00080000 0.4174 underlying_stop_-1.5atr
+           meta_ranker  PBF261120C00077500 0.3676 underlying_stop_-1.5atr
+           meta_ranker  KOD261120C00095000 0.2747               stop_-39%
+           meta_ranker HIMS261120C00025000 0.0056 underlying_stop_-1.5atr
+exit with gain then negative 5
+mapped rows 1446 orders 585 first 2026-09-21 unmapped all modules 1287
+stock buys 125 eligible 58 dates 10
+        trimmed  closed  reached20  managed   fixed    peak  trough
+module                                                             
+M        0.2500  0.2500     0.0000  -0.2377 -0.2208  0.0392 -0.2550
+Meta     0.4091  0.2727     0.2273  -0.1091 -0.0981  0.1182 -0.2496
+P        0.2812  0.1562     0.2188  -0.1471 -0.1397  0.0992 -0.2292
+overall {'trimmed': 0.32759, 'closed': 0.2069, 'reached20': 0.2069, 'managed': -0.13895, 'fixed': -0.12952, 'peak': 0.10231, 'trough': -0.23874}
+reached 20 {'trimmed': 0.58333, 'closed': 0.0, 'reached20': 1.0, 'managed': 0.16269, 'fixed': 0.15539, 'peak': 0.33798, 'trough': -0.08402}
+date cluster interval and MDE [-0.023391  0.007818  0.021964]
+managed minus fixed -0.00944 closed 12 sold any 19

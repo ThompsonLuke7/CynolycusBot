@@ -52,16 +52,20 @@ def test_context_columns_match_the_shared_table():
 
 
 def test_units_use_the_current_context_block():
-    """2026-12-14: context-block@2 (history from 2017, votes from the training regime panel). A unit that
-    still names an older block would ship arm X with the era gap the backfill removed."""
+    """2026-12-14: context-block@2 (history from 2017, votes from the training regime panel); 2026-12-15:
+    @3 (identity sectors: no blank 2020 sector run). A unit that still names an older block would ship
+    arm X with a gap a later block removed."""
     from signals.group_state.feature_block import BLOCK_VERSION, MARKET_FILE, REPO
+    from strategies.momentum_expansion.ablation.build_1h_clock import VERSION as MATRIX_VERSION
 
-    spy = MODULES["spy_daytrader"].CONFIG["context_block"]
-    assert spy["version"] == BLOCK_VERSION
-    assert REPO / spy["file"] == MARKET_FILE
+    for name in ("spy_daytrader", "spy_levels"):
+        block = MODULES[name].CONFIG["context_block"]
+        assert block["version"] == BLOCK_VERSION, name
+        assert REPO / block["file"] == MARKET_FILE, name
     assert MODULES["swing_30m"].CONFIG["context_block"] == BLOCK_VERSION
+    assert MATRIX_VERSION == "momentum-htf-1h@3"
     for name in ("momentum_htf_1h", "meta_ranker"):
-        assert MODULES[name].CONFIG["matrix_version"] == "momentum-htf-1h@2", name
+        assert MODULES[name].CONFIG["matrix_version"] == MATRIX_VERSION, name
 
 
 def test_meta_trains_on_the_backfilled_regime_panel():

@@ -1,0 +1,2 @@
+hashes 8ac0d0c5d078bb16 93c2bbf1ac81c441
+rows, both targets present, L2 positives, L1 positives, disagreements, pivot present [2569500. 2536304.  507900.  507901.  250831. 2562159.]

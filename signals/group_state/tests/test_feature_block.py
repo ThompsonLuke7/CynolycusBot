@@ -1,5 +1,5 @@
-"""context-block@2: causal rows (incl. a newly listed name), previous-session joins, sector-relative trend,
-reused-ticker guard."""
+"""context-block@3: causal rows (incl. a newly listed name), previous-session joins, sector-relative trend,
+reused-ticker guard, identity sectors (every assigned name counts; the correlation table is refused)."""
 from __future__ import annotations
 
 import numpy as np
@@ -37,7 +37,7 @@ def _world(n_names=40, n_days=420, seed=1, young_from=None):
             if i == 30 and m >= months[len(months) // 2]:
                 etf = "XLK"                      # one name switches sector mid-sample
             rows.append({"sec_id": f"S{i:02d}", "symbol": f"S{i:02d}", "snapshot_month": m, "sector_etf": etf,
-                         "correlation": 0.6, "n_obs": 120, "runner_up_etf": "XLY", "runner_up_corr": 0.5})
+                         "label_source": "sic"})
     return bars, etfs, pd.DataFrame(rows), dates
 
 
@@ -50,7 +50,7 @@ def test_rows_are_causal():
     a = full[full["session"] <= cut].sort_values(key).reset_index(drop=True)
     b = part.sort_values(key).reset_index(drop=True)
     pd.testing.assert_frame_equal(a[key + FB.STOCK_FEATURES], b[key + FB.STOCK_FEATURES])
-    # the sector scale is populated where the sector has >= 20 confident members (XLK) and not otherwise
+    # the sector scale is populated where the sector has >= 20 liquid members (XLK) and not otherwise
     xlk = a["ctx_sector_code"] == FB.SECTOR_CODE["XLK"]
     assert a.loc[xlk, "ctx_sec_breadth20"].notna().mean() > 0.95
     assert a.loc[~xlk, "ctx_sec_breadth20"].isna().all()
@@ -112,3 +112,33 @@ def test_attach_symbols_drops_a_reused_ticker_overlap():
     sec = pd.DataFrame({"sec_id": ["ADT~1", "ADT"], "symbol": ["ADT", "ADT"]})
     out, n = FB.attach_symbols(block, sec)
     assert n == 2 and len(out) == 1 and out["session"].iloc[0] == s + pd.Timedelta(days=1)
+
+
+def test_the_correlation_assignment_is_refused():
+    """Checklist #51: @2's monthly correlation sectors emptied after the 2020 crash (margin rule). @3 takes
+    identity sectors only; handing it the old table fails instead of quietly mixing the two."""
+    import pytest
+
+    bars, etfs, sectors, dates = _world()
+    corr = sectors.assign(correlation=0.6, runner_up_corr=0.59)
+    with pytest.raises(ValueError, match="identity sectors"):
+        FB.build_block(bars, etfs, corr, None, start=str(dates[200].date()))
+    with pytest.raises(ValueError, match="unknown sector"):
+        FB.build_block(bars, etfs, sectors.assign(sector_etf="XYZ"), None, start=str(dates[200].date()))
+
+
+def test_a_name_without_a_sector_has_no_sector_scale():
+    """A shell (SIC with no sector) keeps NaN sector columns; it does not join another sector, and the
+    stock scale does not depend on the sector table."""
+    bars, etfs, sectors, dates = _world()
+    shell = sectors.assign(sector_etf=sectors["sector_etf"].where(sectors["sec_id"] != "S05"))
+    block, _ = FB.build_block(bars, etfs, shell, None, start=str(dates[200].date()))
+    base, _ = FB.build_block(bars, etfs, sectors, None, start=str(dates[200].date()))
+    s05 = block[block["sec_id"] == "S05"]
+    sector_cols = list(FB.SECTOR_COLS.values()) + FB.VS_SECTOR_COLS + FB.ID_COLS
+    assert len(s05) and s05[sector_cols].isna().all().all()
+    key = ["sec_id", "session"]
+    own = list(FB.STOCK_COLS.values())
+    pd.testing.assert_frame_equal(block.sort_values(key).reset_index(drop=True)[key + own],
+                                  base.sort_values(key).reset_index(drop=True)[key + own])
+    assert "ctx_sector_margin" not in block.columns

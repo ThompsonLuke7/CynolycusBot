@@ -1,0 +1,41 @@
+trees M [30, 76, 52, 4, 87, 312, 353]
+trees P [82, 53, 103, 71, 101, 156, 135]
+identity, growth, margin coverage 0.9521720179023156 0.7283136797042226 0.4578303171823312
+period 2020-07-01 1226
+M net,hit,early loss,fill [0.002385 0.228303 0.572838 0.999429] vs M net [0. 0. 0. 0.]
+growth net,hit,early loss,fill [5.41000e-04 2.18923e-01 6.02121e-01 9.99837e-01] vs M net [-0.001844 -0.014421  0.010635  0.018113]
+margins net,hit,early loss,fill [0.01058  0.19739  0.565416 0.999674] vs M net [ 0.008195 -0.006286  0.02238   0.020509]
+skip_report net,hit,early loss,fill [0.001145 0.227569 0.57398  0.999429] vs M net [-0.00124  -0.00321   0.000539  0.002732]
+post_only net,hit,early loss,fill [0.008854 0.089396 0.367863 0.776754] vs M net [ 0.006469 -0.011444  0.024429  0.025399]
+business1 net,hit,early loss,fill [0.008553 0.1823   0.556444 0.999918] vs M net [ 0.006168 -0.006336  0.017714  0.016857]
+business3 net,hit,early loss,fill [0.008932 0.183279 0.553181 0.999918] vs M net [ 0.006547 -0.00691   0.019096  0.018843]
+exposure3 net,hit,early loss,fill [0.001884 0.171533 0.554731 0.999429] vs M net [-0.000501 -0.013663  0.012801  0.018483]
+local_relief net,hit,early loss,fill [8.00000e-04 2.05383e-01 5.54894e-01 9.62643e-01] vs M net [-0.001585 -0.007293  0.003583  0.007648]
+veto net,hit,early loss,fill [6.32000e-04 1.64356e-01 4.58401e-01 8.00489e-01] vs M net [-0.001753 -0.01457   0.009196  0.016627]
+random_relief net,hit,early loss,fill [6.85000e-04 2.08483e-01 5.57504e-01 9.62724e-01] vs M net [-0.0017   -0.006094  0.002179  0.005826]
+business5 net,hit,early loss,fill [0.009079 0.184013 0.5469   0.999918] vs M net [ 0.006694 -0.006034  0.018983  0.017821]
+local_relief random_relief [ 0.000115 -0.002248  0.002367  0.003266]
+business3 exposure3 [0.007048 0.0013   0.012548 0.008155]
+M most profitable five (hindsight) ['COTY', 'MARA', 'AHT', 'NAKD', 'WULF'] net contribution 0.005867 rest cash for removed -0.003482 cap gains 50% -0.009927 top 10 cutoff ties 128
+M wait minus immediate [-9.600e-05 -2.205e-03  2.004e-03  3.022e-03] refresh minus wait [ 0.000413 -0.001518  0.002465  0.002849]
+P most profitable five (hindsight) ['FL', 'INSM', 'SUNW', 'MDGL', 'RXDX'] net contribution 0.001436 rest cash for removed 0.005375 cap gains 50% 0.0039 top 10 cutoff ties 91
+P wait minus immediate [-7.000e-05 -1.111e-03  1.075e-03  1.580e-03] refresh minus wait [ 0.000183 -0.001052  0.001378  0.001715]
+period 2025-07-01 197
+M net,hit,early loss,fill [0.074174 0.292893 0.484772 0.998985] vs M net [0. 0. 0. 0.]
+growth net,hit,early loss,fill [0.069027 0.352284 0.552284 0.999492] vs M net [-0.005146 -0.035747  0.023923  0.043565]
+margins net,hit,early loss,fill [0.083731 0.392893 0.52335  1.      ] vs M net [ 0.009558 -0.027493  0.044562  0.052063]
+skip_report net,hit,early loss,fill [0.075292 0.293401 0.486802 0.998985] vs M net [ 0.001118 -0.002318  0.004562  0.005011]
+post_only net,hit,early loss,fill [0.014725 0.095939 0.362944 0.757868] vs M net [-0.059449 -0.101603 -0.02575   0.056887]
+business1 net,hit,early loss,fill [0.058262 0.240609 0.464467 1.      ] vs M net [-0.015912 -0.032653  0.001379  0.023999]
+business3 net,hit,early loss,fill [0.056637 0.240102 0.460914 0.999492] vs M net [-0.017537 -0.038574  0.002454  0.02949 ]
+exposure3 net,hit,early loss,fill [0.054961 0.215736 0.484264 1.      ] vs M net [-0.019212 -0.047378  0.004837  0.037084]
+local_relief net,hit,early loss,fill [0.066756 0.275127 0.474619 0.979188] vs M net [-0.007417 -0.017262  0.        0.012546]
+veto net,hit,early loss,fill [0.058008 0.24467  0.418782 0.867005] vs M net [-0.016166 -0.035152 -0.000487  0.024658]
+random_relief net,hit,early loss,fill [0.07336  0.287817 0.474112 0.979188] vs M net [-0.000814 -0.006504  0.003826  0.007044]
+business5 net,hit,early loss,fill [0.051096 0.247716 0.454822 0.999492] vs M net [-0.023077 -0.050064  0.003798  0.039252]
+local_relief random_relief [-0.006604 -0.013017  0.        0.009225]
+business3 exposure3 [ 0.001676 -0.01376   0.018583  0.023653]
+M most profitable five (hindsight) ['CIFR', 'QBTS', 'TE', 'OPEN', 'ONDS'] net contribution 0.032432 rest cash for removed 0.041742 cap gains 50% 0.05048 top 10 cutoff ties 0
+M wait minus immediate [-0.005066 -0.011983  0.000879  0.009582] refresh minus wait [ 0.003978 -0.001939  0.010232  0.008411]
+P most profitable five (hindsight) ['LMND', 'POET', 'AMPX', 'VICR', 'DOCN'] net contribution 0.002635 rest cash for removed 0.014666 cap gains 50% 0.015824 top 10 cutoff ties 0
+P wait minus immediate [-0.002226 -0.004679  0.000493  0.003779] refresh minus wait [ 0.002779 -0.000489  0.006397  0.004918]

@@ -67,7 +67,10 @@ CONFIG: dict[str, Any] = {
     # features from SIP 1-minute bars (grid @2, 2016-01..2026-11) instead of IEX; same recipe, labels, folds,
     # hygiene and early stopping. SIP vs IEX on the same rows: feature correlation median 0.993, raw volume
     # (PVOL) 54x, pivot labels agree on 98.7%.
-    "version": "spy-daytrader-retrain@7",
+    # @8 (user 2026-12-15, checklist #51): arm X from context-block@3 (identity sectors). Under @2 the two
+    # sector-count columns were blank on 136 sessions (108 in one 2020 run, an era marker for arm X); @3: 35,
+    # no long run. Same grid, rows and base features as @7.
+    "version": "spy-daytrader-retrain@8",
     "grid": {"version": "spy-minute-grid@2", "source": "Data/processed/spy/minute_grid_sip", "bar_minutes": 10},
     "bundle_glob": "spy_grid_phase*.parquet",
     "minutes_file": "spy_minutes.parquet",
@@ -76,7 +79,7 @@ CONFIG: dict[str, Any] = {
     # indicators are blank in the first months (CRSI_3_2_100__1d is the last, from 2020-12-17); left in,
     # a tree can read "blank" as "this is 2020". The first test fold (2022-01) is unchanged.
     # @7: the SIP grid starts 2016-01-04; every normally filled grid feature is warm from 2016-05-27 (the same
-    # last one, CRSI_3_2_100__1d; 04_spy_sip_grid_check.py). The arm-X context block (context-block@2) starts
+    # last one, CRSI_3_2_100__1d; 04_spy_sip_grid_check.py). The arm-X context block (context-block@2/@3) starts
     # 2017-01-03, and a 2016 left blank there would mark the era for arm X only, so rows start with it: 4 more
     # years than @6.
     "data_start": "2017-01-03",
@@ -130,8 +133,8 @@ CONFIG: dict[str, Any] = {
     # joined as of the previous session's 20:00 ET row. Kept only if the fixed rule below passes.
     "arms": {"base": [], "X": ["ctx_mkt_breadth20", "ctx_mkt_sectors_weak", "ctx_mkt_sectors_breakdown",
                                "ctx_mkt_regime_votes"]},
-    "context_block": {"version": "context-block@2",           # @2: votes complete from 2020-07 (were 0% in 2020)
-                      "file": "Data/research/context_block/context_block_v2_market.parquet"},
+    "context_block": {"version": "context-block@3",           # @2: votes complete from 2020-07; @3 identity sectors
+                      "file": "Data/research/context_block/context_block_v3_market.parquet"},
     "arm_rule": {"block": "week", "draws": 500, "min_year_share": 2 / 3,
                  "keep_if": "skill(X) - skill(base) week-block bootstrap 95% CI > 0, X beats its twin, "
                             "and X > base in >= 2/3 of validation years"},

@@ -1,0 +1,60 @@
+trees M [30, 76, 52, 4, 87, 312, 353]
+trees P [82, 53, 103, 71, 101, 156, 135]
+trees Q [55, 20, 21, 2, 72, 81]
+trees U [32, 68, 129, 161, 143, 100]
+period 2020-07-01
+liq positive basket, beat broad, beat broad minus 50% paired 0.56444 0.55791 [ 0.05791 -0.04405  0.155    0.14133]
+mid positive basket, beat broad, beat broad minus 50% paired 0.58728 0.66558 [0.16558 0.08728 0.24633 0.11502]
+mix positive basket, beat broad, beat broad minus 50% paired 0.5522 0.51876 [ 0.01876 -0.02121  0.06117  0.05821]
+episodes 19676 unique 3101 median days 16.0
+random 10 daily redraw expected any, early [1624.46  887.78]
+random 50 daily redraw expected any, early [6725.95 3913.52]
+random 250 daily redraw expected any, early [16106.14 11798.43]
+two recheck slots displaced 763 net, hit, early loss paired vs gate
+[ 0.00078  -0.000144  0.001726  0.001338]
+[-0.002773 -0.005057 -0.000408  0.003344]
+[-0.00367  -0.006201 -0.00106   0.003777]
+name,anchor day,any available before hit,first fill <= 6.67%,median sessions after anchor
+liq 2764 3179 2963 0.0
+mid 2171 3458 2759 0.0
+mix 1982 13242 7528 3.0
+gate 2021 8431 4178 5.0
+M250 5370 12145 9450 1.0
+M50 1451 4338 3141 2.0
+M 314 1103 802 3.0
+P 383 1071 950 3.0
+Q 225 540 428 1.0
+U 568 1134 944 0.0
+split 373 1116 902 2.0
+combo 375 1067 824 2.0
+Mliq 227 861 577 3.0
+Mgate 184 1567 632 7.0
+retry 179 1591 634 7.0
+period 2025-07-01
+liq positive basket, beat broad, beat broad minus 50% paired 0.61421 0.49239 [-0.00761 -0.23604  0.20558  0.31886]
+mid positive basket, beat broad, beat broad minus 50% paired 0.62437 0.31472 [-0.18528 -0.32741 -0.00749  0.23269]
+mix positive basket, beat broad, beat broad minus 50% paired 0.69036 0.54822 [ 0.04822 -0.07868  0.16003  0.1787 ]
+episodes 3499 unique 1320 median days 16.0
+random 10 daily redraw expected any, early [288.42 166.61]
+random 50 daily redraw expected any, early [1196.82  731.69]
+random 250 daily redraw expected any, early [2887.48 2174.03]
+two recheck slots displaced 99 net, hit, early loss paired vs gate
+[-0.000916 -0.004978  0.003293  0.005844]
+[-0.006091 -0.01269   0.        0.009081]
+[-0.004061 -0.009645  0.000508  0.007381]
+name,anchor day,any available before hit,first fill <= 6.67%,median sessions after anchor
+liq 583 647 607 0.0
+mid 408 607 506 0.0
+mix 457 2475 1509 3.0
+gate 651 1846 1090 3.0
+M250 1086 2145 1755 0.0
+M50 256 846 597 3.0
+M 54 240 154 4.0
+P 57 174 150 4.0
+Q 31 77 53 4.0
+U 74 154 125 1.0
+split 59 206 156 4.0
+combo 41 195 136 5.0
+Mliq 49 185 125 3.0
+Mgate 57 327 148 6.0
+retry 56 334 148 7.0

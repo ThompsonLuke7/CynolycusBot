@@ -3223,3 +3223,35 @@ Found: block sector columns blank 2020-04..09 (confident-member share halved aft
 {2026-12-15 11:43 ET} {agent: Codex} {Swing capture, subgroup context and watchlist audit}
 Ran trace.py and validation.py in research/swing_capture_2026-12-15. HTF caught MU (+$5,005 paper), 30m caught late AMD and opened a one-day AAPL call. Nov 25 liquid watchlist improved early capture but gave much back. Three 2017–25 alerts inconclusive on returns (MDE 0.38–0.61 pp).
 39 focused tests passed, four existing partial-trim assertions failed. No trading changes. Next compare liquid vs full ranks, rotation risk and exit duration through walk-forward and shadow tests, checking partial-fill reconciliation.
+
+{2026-12-15 17:52 ET} {agent: Codex} {Swing alignment, watchlist, ranking and holdout experiments}
+Ran snapshot, experiment, extension, price and tails in research/swing_alignment_2026-12-15 on 3.501M daily rows from the @2 hourly export. Linear proxies, liquid 250 vs 1,500 +0.34/+0.83 pp (MDE 1.40/2.01). Random narrowing helped too. No policy change. Updated research sources.
+Six new and 26 existing tests passed. Verified deterministic primary results. Next use NEXT_TESTS.md to audit top ranks, delayed fills, gates and routing on actual kit OOF scores, then shadow fresh evidence and exit reconciliation. Final Stage 3 stayed sealed.
+
+{2026-12-15 18:13 ET} {agent: Claude} {sectors, context block #51, SEC data}
+User: a sector is a business identity, not a monthly price guess. Built identity-sectors@1 (SEC SIC as of each filing, 43 FSDS quarters in Data/raw/sec_fsds_sub; same rule for live and dead names; correlation fallback only where SEC has no filer, since 97% of unmapped names are dead; Yahoo sector kept as info only). AAPL/MSFT/HD/LLY fixed for 129 months, 0.047%/month change (dated pivots).
+Candidate block (separate folder, BLOCK_VERSION still @2): blank sector sessions 136 -> 35, 2020 run gone, stock cols identical; 54 group-state + 18 unit-config tests pass. Next: user OK for context-block@3 + arm X re-export after swing30@4.
+
+{2026-12-15 23:35 ET} {agent: Claude} {swing capture README refresh}
+Added "Update, Dec 15 evening" to research/swing_capture_2026-12-15/README.md plus a status line on each next test: watchlist can't tell yet (random 250 helps as much; top-10 ranks earn less), Nov 25 example holds, swing_trees in progress, identity sectors not adopted.
+Rechecked Dec 15: 30m still exits-only, 4 partial-trim tests still fail, Momentum/HTF @2 + Meta @6 untrained. Docs only. Next: NEXT_TESTS 1-3 rank-band audit on kit OOF scores.
+
+{2026-12-15 23:45 ET} {agent: Codex} {swing ranking, watchlists and paper attribution}
+Added research/swing_trees_2026-12-15 and source index. Ran 94 closing-clock @2/@6 fits, matched labels, exact random and episode replays plus paper audit. Keep broad M+HTF, Meta quality missed IC hurdle and raw 0.40 admits zero later. Stage 3 sealed, no deployment.
+12 research and 83 execution tests passed, 4 legacy trim assertions conflict with ownership/fill timing. Next log trigger quotes (24/58 ATR stop discrepancies), repeat scorecards on full hourly @3/@7 and forward paper versions.
+
+{2026-12-16 00:21 ET} {agent: Claude} {theme explorer: past weeks, week summaries, family clouds, spacing}
+Live site still updated weekly (Mon 12-14 build). Added weekly_archive.py (one payload per ISO week, rules-based summary: tape, dominant story = |move z| + news-attention z, Finnhub headlines, leaders/laggards, map changes; attention off W30-36 by coverage guard) + backfill from Pages git history (19 weeks W30-W50); viewer: family clouds (cohesion+collision), 15% family-spacing slider, week picker, sync layout warmup, canvas sizing fix.
+Publisher mirrors docs/weeks/*.json (never deletes); 45 tests pass, published + verified live. Pre-existing date-bound failure: test_business_assignment retry test. Next: check index.json after the next weekend refresh.
+
+{2026-12-16 01:03 ET} {agent: Claude} {root README / GitHub landing page}
+Rewrote README.md (last updated 08-30) to current state: Dec 2026 status box (no live edge yet, leak-free retrain via the kit, 30m exits-only, SIP move), module table incl. level-fade shadow + scalper, 17 pages (8764-8781), actual schedule (Meta 14:20/16:20, HTF/Mom 14:25/16:25, Dealer 15:45, 16:45, 22:15, weekly).
+Research conventions add sealed test, shuffled-label controls, plain verdicts, sources; read-next adds retrain plan/checklist; PROJECT_STATUS marked stale. All local links resolve. Docs only; no dollar figures on the public page.
+
+{2026-12-16 01:37 ET} {agent: Claude} {theme explorer: week-move node colours, label sizing}
+Week summaries gain theme_moves (median move/share up/priced names per theme; backfill --force for all 19 weeks); nodes default to green/red by week move (hollow <3 priced), pickers + family toggle saved in browser; family names sized on screen, shrink and hide up close.
+Tests 46 passed; headless checks (perf/family/light/picker/zoom/W45/prefs) OK; published and verified live (W40). Next: none required; check index.json after the weekend refresh.
+
+{2026-12-16 02:02 ET} {agent: Claude} {context-block@3, retrain kit, identity sectors}
+User OK: context-block@3 adopted (identity sectors; ctx_sector_margin gone; correlation table refused). 1h matrix @3; kit re-exported and swapped 02:00: spy@8, swing30@4 (IEX; SIP rebuild = @5), momentum@3, meta@7, levels@2 (prereg amendment). Every part: same rows, only ctx_* sector cols changed; era scan arm-X flags 8/8/2 -> 0; 101 tests pass.
+@2 matrix/kit archived (training_export_1h_clock_v2_ctx2_20261214, _archive/cynolycus_retrain_ctx2_20261215); swing_trees/verification froze @2 configs, so point KIT at the archive. Next: upload kit + Colab run; residual XLC pre-2018 vs-sector gap (2.8 pp of 2017).

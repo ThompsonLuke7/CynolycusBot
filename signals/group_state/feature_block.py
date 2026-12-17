@@ -1,4 +1,4 @@
-"""Context feature block ``context-block@1``: stock, sector and market state as candidate model inputs.
+"""Context feature block ``context-block@3``: stock, sector and market state as candidate model inputs.
 
 Built for the per-module retrains (research/retraining_plan_2026-11-30.md, "Context block arm"). Each
 module tests it as an ablation arm on its OWN label: base vs base + block, same folds, plus the
@@ -6,10 +6,10 @@ permuted-label twin. It is never baked into a base model, and nothing here is a 
 
 Scales:
   stock   (one row per security and session) the name's own group-state@1 components vs SPY, and its
-          trend vs its PIT sector ETF
-  sector  group-state@1 components of the name's PIT correlation sector. Members are the month's
-          confident, liquid names, frozen per month (the PREREG Family A rule, as in the shadow log's
-          ``sector:<ETF>`` groups). Also the sector code and the assignment margin.
+          trend vs its sector ETF
+  sector  group-state@1 components of the name's identity sector (what the company does, as of each
+          month). Members are the month's liquid names in that sector, frozen per month. Also the
+          sector code.
   market  (one row per session) the share of liquid names above their 20-session average, the share of
           sectors with >= 2 / >= 3 flags, and the 7-vote regime count (signals/market_regime/regime_vote.py)
 
@@ -26,18 +26,27 @@ value is NaN, never carried forward.
 
 Research inputs:
   Data/research/bars_1d_sip_adj_pit (PIT, delisted names included, 2016-01-04 .. 2026-09-24)
-  Data/research/sector_history_pit/sector_assignments_pit.parquet (monthly from 2017-01)
+  Data/research/sector_identity/sector_identity_pit.parquet (signals/group_state/identity_sectors.py:
+      SEC SIC as of each filing, monthly from 2016-01)
   Data/research/market_regime_training/daily_regime_training.parquet (signals.market_regime.training_panel:
       the live panel's formulas on SIP history from 2016 with 2015 warm-up; votes from 2016-03)
 
 @2 (2026-12-14): starts 2017-01 (was 2019-06; momentum's rows start 2017-01), regime votes from the
 training panel (the live panel starts mid-2021), and the as-of young-name rule above.
 
+@3 (2026-12-15, checklist #51; user: a sector is a business identity, not a monthly price guess): sectors
+come from identity_sectors.py instead of the monthly best-correlation assignment
+(sector_history_pit, @1/@2). Under @2 a name counted only when its correlation margin was >= 0.05, so
+after the 2020 crash (everything moved with the market) the confident share halved and the sector
+columns were blank for 108 sessions. Every assigned liquid name now counts; ``ctx_sector_margin`` is
+gone (an identity has no margin). research/sector_identity_2026-12-15.
+
     PYTHONPATH=. .venv/bin/python -m signals.group_state.feature_block
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import subprocess
@@ -52,11 +61,11 @@ from signals.group_state.state import build_panel, group_components, load_bars, 
 
 logger = logging.getLogger("group_state.feature_block")
 
-BLOCK_VERSION = "context-block@2"
+BLOCK_VERSION = "context-block@3"
 REPO = Path(__file__).resolve().parents[2]
 BARS = REPO / "Data/research/bars_1d_sip_adj_pit"
 SECURITIES = REPO / "Data/research/pit_universe/securities.parquet"
-SECTORS = REPO / "Data/research/sector_history_pit/sector_assignments_pit.parquet"
+SECTORS = REPO / "Data/research/sector_identity/sector_identity_pit.parquet"     # identity_sectors.OUT
 REGIME = REPO / "Data/research/market_regime_training/daily_regime_training.parquet"
 OUT = REPO / "Data/research/context_block"
 _TAG = BLOCK_VERSION.replace("@", "_v").replace("-", "_")
@@ -69,7 +78,7 @@ MAX_STALE_DAYS = 5
 LOOKBACK_SESSIONS = 150     # history before the first output session (SMA50, 60-session highs, slack)
 LIQUID_N, MIN_PX = 1500, 5.0
 MIN_BARS = 60               # bars a stock needs, as of the date, before it counts anywhere
-SECTOR_MIN_MARGIN, SECTOR_MIN_MEMBERS = 0.05, 20
+SECTOR_MIN_MEMBERS = 20
 MKT_MIN_NAMES, MKT_MIN_SECTORS = 200, 8
 SECTOR_CODE = {etf: float(i) for i, etf in enumerate(SECTOR_ETFS)}
 
@@ -81,7 +90,7 @@ SECTOR_COLS = {"rel_vs_sma50": "ctx_sec_rel_vs_sma50", "rel_slope20": "ctx_sec_r
                "breadth20": "ctx_sec_breadth20", "capture_asym20": "ctx_sec_capture_asym20",
                "lower_high_share": "ctx_sec_lower_high_share", "n_flags": "ctx_sec_n_flags"}
 VS_SECTOR_COLS = ["ctx_stk_vs_sec_slope20", "ctx_stk_vs_sec_vs_sma50"]
-ID_COLS = ["ctx_sector_code", "ctx_sector_margin"]
+ID_COLS = ["ctx_sector_code"]
 STOCK_FEATURES = list(STOCK_COLS.values()) + VS_SECTOR_COLS + list(SECTOR_COLS.values()) + ID_COLS
 MARKET_FEATURES = ["ctx_mkt_breadth20", "ctx_mkt_sectors_weak", "ctx_mkt_sectors_breakdown",
                    "ctx_mkt_regime_votes"]
@@ -129,28 +138,33 @@ def monthly_liquid(close: pd.DataFrame, dvol: pd.DataFrame, months,
     return out
 
 
-def sector_frames(sectors: pd.DataFrame, sessions: pd.DatetimeIndex, names: pd.Index):
-    """(code, margin, confident) frames, sessions x names, from the month's PIT assignment."""
+def sector_frames(sectors: pd.DataFrame, sessions: pd.DatetimeIndex, names: pd.Index) -> pd.DataFrame:
+    """Sector code per (session, name) from the month's identity sector; NaN = no sector (e.g. a shell)."""
+    if "correlation" in sectors.columns:
+        raise ValueError(f"{BLOCK_VERSION} takes identity sectors (signals/group_state/identity_sectors.py), "
+                         "not the monthly correlation assignment")
+    missing = {"sec_id", "snapshot_month", "sector_etf"} - set(sectors.columns)
+    if missing:
+        raise KeyError(f"sector table lacks {sorted(missing)}")
     s = sectors[sectors["sec_id"].isin(set(names))].copy()
+    if s.duplicated(["sec_id", "snapshot_month"]).any():
+        raise ValueError("sector table has more than one row per (sec_id, snapshot_month)")
+    unknown = set(s["sector_etf"].dropna()) - set(SECTOR_CODE)
+    if unknown:
+        raise ValueError(f"unknown sector ETFs {sorted(unknown)}")
     s["month"] = pd.to_datetime(s["snapshot_month"])
     s["code"] = s["sector_etf"].map(SECTOR_CODE)
-    s["margin"] = s["correlation"] - s["runner_up_corr"].fillna(-1.0)
     month_of = pd.DatetimeIndex(sessions.to_period("M").to_timestamp())
-
-    def _frame(col):
-        p = s.pivot_table(index="month", columns="sec_id", values=col, aggfunc="first")
-        p = p.reindex(index=month_of, columns=names)
-        p.index = sessions
-        return p
-
-    code, margin = _frame("code"), _frame("margin")
-    return code, margin, margin >= SECTOR_MIN_MARGIN
+    code = s.pivot_table(index="month", columns="sec_id", values="code", aggfunc="first")
+    code = code.reindex(index=month_of, columns=names)
+    code.index = sessions
+    return code
 
 
 # ------------------------------------------------------------------ scales
-def sector_states(panel, spy_ret, code, confident, liquid, sessions_out) -> dict[str, pd.DataFrame]:
+def sector_states(panel, spy_ret, code, liquid, sessions_out) -> dict[str, pd.DataFrame]:
     """group-state@1 components per sector ETF for ``sessions_out``: each month's members are its
-    confident, liquid names, frozen for the month and applied over the lookback (past prices only)."""
+    liquid names in that sector, frozen for the month and applied over the lookback (past prices only)."""
     ret = panel["ret"]
     sessions = ret.index
     frames: dict[str, list[pd.DataFrame]] = {etf: [] for etf in SECTOR_ETFS}
@@ -162,9 +176,9 @@ def sector_states(panel, spy_ret, code, confident, liquid, sessions_out) -> dict
         lo = max(0, sessions.get_loc(first) - LOOKBACK_SESSIONS)
         span = sessions[lo: sessions.get_loc(in_m[-1]) + 1]
         cols = pd.Index([t for t in names if t in ret.columns])
-        row_code, row_conf = code.loc[first, cols], confident.loc[first, cols]
+        row_code = code.loc[first, cols]
         for etf in SECTOR_ETFS:
-            mem = cols[(row_code == SECTOR_CODE[etf]).to_numpy() & row_conf.to_numpy()]
+            mem = cols[(row_code == SECTOR_CODE[etf]).to_numpy()]
             if len(mem) < SECTOR_MIN_MEMBERS:
                 continue
             sub = {k: v.loc[span, mem] for k, v in panel.items()}
@@ -184,7 +198,7 @@ def sector_states(panel, spy_ret, code, confident, liquid, sessions_out) -> dict
 
 def vs_sector_trend(panel, etf_lvl: pd.DataFrame, code: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stock's 20-session slope and distance from its 50-session average, relative to the ETF of
-    its PIT sector that month (any assignment, confident or not)."""
+    its sector that month (NaN before the ETF has history, e.g. XLC before 2018-06-19)."""
     lvl = panel["lvl"]
     slope = pd.DataFrame(np.nan, index=lvl.index, columns=lvl.columns)
     vs50 = slope.copy()
@@ -221,13 +235,13 @@ def build_block(bars: dict[str, pd.DataFrame], etfs: dict[str, pd.DataFrame], se
     months = pd.date_range(sessions_out[0].to_period("M").to_timestamp(), sessions_out[-1], freq="MS")
     seasoned = close.notna().cumsum() >= MIN_BARS           # as of each session: no future bar counts
     liquid = monthly_liquid(close, dvol, months, seasoned)
-    code, margin, confident = sector_frames(sectors, sessions, names)
+    code = sector_frames(sectors, sessions, names)
 
     logger.info("stock components: %d names x %d sessions", len(names), len(sessions))
     stk = stock_components(panel, spy_ret)
     vs_slope, vs_50 = vs_sector_trend(panel, epanel["lvl"], code)
     logger.info("sector states: %d months", len(liquid))
-    sec_state = sector_states(panel, spy_ret, code, confident, liquid, sessions_out)
+    sec_state = sector_states(panel, spy_ret, code, liquid, sessions_out)
 
     # --- stock rows: every (security, session) with a bar in the output window
     present = (close.loc[sessions_out].notna() & seasoned.loc[sessions_out]).to_numpy()
@@ -240,7 +254,6 @@ def build_block(bars: dict[str, pd.DataFrame], etfs: dict[str, pd.DataFrame], se
     out["ctx_stk_vs_sec_vs_sma50"] = vs_50.to_numpy()[pos, c_idx]
     codes = code.to_numpy()[pos, c_idx]
     out["ctx_sector_code"] = codes
-    out["ctx_sector_margin"] = margin.to_numpy()[pos, c_idx]
     for src, dst in SECTOR_COLS.items():
         vals = np.full(len(r_idx), np.nan)
         for etf, f in sec_state.items():
@@ -351,6 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end", default=None, help="last output session (default: end of the bars)")
     ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args(argv)
+    out = Path(args.out)
+    from signals.group_state.identity_sectors import VERSION as SECTORS_VERSION
+    if not SECTORS.exists():
+        raise FileNotFoundError(f"{SECTORS} missing: build it with research/sector_identity_2026-12-15/"
+                                "02_build_and_validate.py")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     load_from = (pd.Timestamp(args.start) - pd.Timedelta(days=330)).strftime("%Y-%m-%d")
@@ -364,7 +382,6 @@ def main(argv: list[str] | None = None) -> int:
     stock_block, market_block = build_block(bars, etfs, sectors, regime, start=args.start, end=args.end)
     stock_block, n_dup = attach_symbols(stock_block, sec)
 
-    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     for name, df in (("stock", stock_block), ("market", market_block)):
         tmp = out / f"{_TAG}_{name}.parquet.tmp"
@@ -374,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
         "version": BLOCK_VERSION, "built_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_head": _git_head(), "start": args.start, "end": str(stock_block["session"].max().date()),
         "inputs": {"bars": str(BARS.relative_to(REPO)), "sectors": str(SECTORS.relative_to(REPO)),
+                   "sectors_version": SECTORS_VERSION,
+                   "sectors_sha256": hashlib.sha256(SECTORS.read_bytes()).hexdigest()[:16],
                    "regime": str(REGIME.relative_to(REPO))},
         "rows": {"stock": len(stock_block), "market": len(market_block)},
         "dropped_duplicate_symbol_session_rows": n_dup,

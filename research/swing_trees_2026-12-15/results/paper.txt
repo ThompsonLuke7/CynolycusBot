@@ -1,0 +1,31 @@
+runs                     n   median   minlag   maxlag  runtime_s  picks
+module hour stale                                                 
+M      9    False  16  1064.93  1063.86  3946.25     467.30     23
+       14   False  18    34.60    31.21    46.07     484.16     28
+       16   False  17    34.07    31.09    43.20     457.30     29
+Meta   9    False  16  1055.27  1055.20  3935.35      12.32    129
+       14   False   7    37.31    20.21    40.65      11.05     64
+       16   False  17    30.70    20.20    44.51      11.31    134
+            True    1   140.24   140.24   140.24      11.82     10
+P      9    False  16  1057.07  1057.03  3937.09       1.03    156
+       14   False  16    30.41    25.04    40.05       0.74    160
+       16   False  14    30.24    25.03    39.11       0.76    136
+            True    4   160.04   160.04   160.13       1.01     40
+mapped rows 1446 orders 585 first 2026-09-21 unmapped all modules 1287
+entry registry to first fill                size  min  median      max
+module route                             
+M      equity     7  0.5     0.8      1.1
+       option     8  0.1   728.9   8963.8
+Meta   equity    42  0.4     1.9    114.8
+       option    12  0.1     1.0  16995.0
+P      equity    76  0.3     1.1     77.6
+       option     4  0.2     1.6    336.4
+same-hour associations 67 of 69
+              n  decision_fill_s  bar_fill_min
+module hour                                   
+M      14     7             8.49         39.46
+Meta   9     17            27.84       1055.75
+       14     3             8.09         38.45
+P      9     20            24.88       1057.50
+       14    20             7.48         37.58
+14h equity open to fill 24 [ 0.00244 -0.0007   0.00725]

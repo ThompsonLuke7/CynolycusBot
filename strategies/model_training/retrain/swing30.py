@@ -22,6 +22,8 @@ builder's dropna removed every 10:00 decision; now the session's open vs the pre
 opening-gap fill rate (was always 0) and the 30m raw store caught up for the 238 names whose bars stopped
 on 2026-04-14 / June (tier 3 and v3-only names; live only refreshes tiers 1-2). sector_id and
 market_cap_bucket are dropped (always "Unknown"), plus feature hygiene and per-fold early stopping (xsec).
+@4 (user 2026-12-15, checklist #51): arm X from context-block@3 (identity sectors: SEC SIC as of each filing,
+not the monthly correlation pick; ctx_sector_margin gone). Same 30m matrix (IEX). The SIP rebuild is the next version.
 """
 from __future__ import annotations
 
@@ -41,8 +43,8 @@ UNIT = "swing_30m"
 HOLD_BARS = 26
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "swing-30m-retrain@3",
-    "context_block": "context-block@2",          # arm X columns; votes complete from 2021 (was 27% in 2021)
+    "version": "swing-30m-retrain@4",
+    "context_block": "context-block@3",          # arm X columns; @2 votes complete from 2021; @3 identity sectors
     "source": "Data/research/swing_30m_wide_20261214",   # @3: gap fix + raw store caught up (docstring)
     "bundle_glob": "swing_*.parquet",
     "closes_file": "closes.parquet",

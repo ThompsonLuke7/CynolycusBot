@@ -90,4 +90,8 @@ model can look for. The design must still separate three answers:
 - The threshold never uses the test fold or a later fold. There is no within-day ranking.
 
 ## Amendments
-(none)
+- **2026-12-15, before any training run (no spy_levels result exists).** Arm X uses `context-block@3` instead of
+  `@2` (unit `spy-levels@2`). Same four columns, same join. @3 takes sector membership from what the company does
+  (SEC SIC as of each filing) instead of a monthly price-correlation pick, which left the two sector-count columns
+  blank on 136 sessions under @2 (research/sector_identity_2026-12-15). Within this unit's 2023-03..2026-05 rows the
+  breadth and vote columns are unchanged; only `ctx_mkt_sectors_weak` / `_breakdown` values move. Nothing else changes.

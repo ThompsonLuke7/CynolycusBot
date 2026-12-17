@@ -2,7 +2,7 @@
 
 User decisions 2026-12-01: train every module in one notebook; momentum and HTF decide on 1h bars
 ("9:30 am to 4 split using 1hr"); every module gets the shared context table as a with/without arm.
-Matrix: `strategies/momentum_expansion/ablation/build_1h_clock.py` (momentum-htf-1h@1): point-in-time
+Matrix: `strategies/momentum_expansion/ablation/build_1h_clock.py` (momentum-htf-1h@3): point-in-time
 universe (delisted names included), top 1,500 by lagged dollar volume per decision, decisions at the end of
 each 1h session bar, today's 4H features as of the last complete 4H bar plus the hourly block.
 
@@ -30,21 +30,23 @@ from strategies.model_training.retrain.common import (EARLY_STOPPING, HYGIENE_RU
                                                        write_json)
 
 UNIT = "momentum_htf_1h"
-# context-block@1 columns (signals.group_state.feature_block STOCK_FEATURES + MARKET_FEATURES); copied here
-# because the Colab kit does not ship `signals`; a test keeps the two lists equal.
+# context-block@3 columns (signals.group_state.feature_block STOCK_FEATURES + MARKET_FEATURES); copied here
+# because the Colab kit does not ship `signals`; a test keeps the two lists equal. @3 dropped ctx_sector_margin.
 CONTEXT_FEATURES = [
     "ctx_stk_rel_vs_sma50", "ctx_stk_rel_slope20", "ctx_stk_rel_ret_60", "ctx_stk_above_sma20",
     "ctx_stk_capture_asym20", "ctx_stk_lower_high", "ctx_stk_n_flags", "ctx_stk_vs_sec_slope20",
     "ctx_stk_vs_sec_vs_sma50", "ctx_sec_rel_vs_sma50", "ctx_sec_rel_slope20", "ctx_sec_breadth20",
-    "ctx_sec_capture_asym20", "ctx_sec_lower_high_share", "ctx_sec_n_flags", "ctx_sector_code", "ctx_sector_margin",
+    "ctx_sec_capture_asym20", "ctx_sec_lower_high_share", "ctx_sec_n_flags", "ctx_sector_code",
     "ctx_mkt_breadth20", "ctx_mkt_sectors_weak", "ctx_mkt_sectors_breakdown", "ctx_mkt_regime_votes",
 ]
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
     # @2 (retrain audit 2026-12-14): feature hygiene at export + per-fold early stopping (the fixed 400 trees
     # were 3-4x the 108-143 Stage 3's early stopping chose at the same learning rate)
-    "version": "momentum-htf-1h-retrain@2",
-    "matrix_version": "momentum-htf-1h@2",       # @2: context-block@2 (ctx_* from 2017-01, no era gap)
+    # @3 (user 2026-12-15, checklist #51): matrix @3 = context-block@3, identity sectors (SEC SIC as of each
+    # filing) instead of the monthly correlation pick; no blank 2020 sector run, ctx_sector_margin gone
+    "version": "momentum-htf-1h-retrain@3",
+    "matrix_version": "momentum-htf-1h@3",       # @2: context-block@2 (2017-01 start); @3: context-block@3
     "source": "strategies/momentum_expansion/data/training_export_1h_clock",
     "bundle_glob": "matrix_*.parquet",
     "closes_file": "closes.parquet",

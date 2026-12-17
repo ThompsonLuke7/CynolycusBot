@@ -1,0 +1,15 @@
+publication and observation verified stories since Nov 17 3071
+usable AI timestamps 12
+M decisions 35 top decile unselected 6890 with timely story 433 AI covered 1099 improving 570 both 75 distinct names 28
+new evidence on retained watch 349 unique 153
+Meta decisions 25 top decile unselected 6858 with timely story 344 AI covered 187 improving 92 both 15 distinct names 13
+new evidence on retained watch 146 unique 113
+P decisions 34 top decile unselected 9275 with timely story 404 AI covered 759 improving 404 both 52 distinct names 25
+new evidence on retained watch 184 unique 121
+last five observations
+   session             logged_at_utc     state  breadth20
+2026-12-09 2026-12-10T04:02:22+00:00    NORMAL   0.470968
+2026-12-10 2026-12-11T06:39:02+00:00 BREAKDOWN   0.180645
+2026-12-11 2026-12-12T03:53:21+00:00 BREAKDOWN   0.258065
+2026-12-14 2026-12-15T03:58:41+00:00 BREAKDOWN   0.219355
+2026-12-15 2026-12-16T04:06:36+00:00 WEAKENING   0.251613

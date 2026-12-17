@@ -1,0 +1,174 @@
+identity-sectors@1: SIC history 284,037 filings, 13,194 filers, 2016-01-04..2026-09-30
+Yahoo profile snapshot dates 2026-06-05..2026-11-16 (3,105 tickers)
+modern labels for 2,962 SEC filers
+wrote Data/research/sector_identity/sector_identity_pit.parquet: 606,095 security-months, 8,158 securities
+
+=== 1. coverage on the block's liquid universe (top 1,500 a month) ===
+      names  has_cik  has_sector  src_filing  src_first  src_current  label_sic  label_corr
+year                                                                                       
+2017   1500    0.930       0.999       0.849      0.075        0.006      0.929       0.070
+2018   1500    0.941       1.000       0.896      0.038        0.005      0.940       0.060
+2019   1500    0.949       0.999       0.926      0.018        0.004      0.948       0.051
+2020   1500    0.961       0.999       0.941      0.014        0.004      0.959       0.040
+2021   1500    0.963       0.997       0.944      0.015        0.004      0.960       0.037
+2022   1500    0.971       0.998       0.956      0.011        0.003      0.968       0.030
+2023   1500    0.980       0.999       0.968      0.007        0.003      0.978       0.021
+2024   1500    0.984       0.999       0.974      0.004        0.003      0.981       0.018
+2025   1500    0.987       1.000       0.980      0.003        0.002      0.985       0.015
+2026   1174    0.990       0.998       0.982      0.001        0.002      0.985       0.013
+why no sector (security-months): {'SIC with no sector (shell/nonclassifiable)': 127, 'no SEC filer and no correlation row': 89}
+
+=== 2. members per sector per month (liquid names; the block needs >= 20) ===
+min over months: {'XLK': 70, 'XLF': 77, 'XLI': 103, 'XLY': 59, 'XLRE': 22, 'XLB': 29, 'XLC': 25, 'XLV': 128, 'XLP': 21, 'XLE': 20, 'XLU': 15}
+median: {'XLK': 249, 'XLF': 174, 'XLI': 228, 'XLY': 201, 'XLRE': 84, 'XLB': 98, 'XLC': 43, 'XLV': 197, 'XLP': 72, 'XLE': 90, 'XLU': 49}
+Apr-Sep 2020 min: {'XLK': 244, 'XLF': 165, 'XLI': 225, 'XLY': 196, 'XLRE': 81, 'XLB': 88, 'XLC': 44, 'XLV': 212, 'XLP': 73, 'XLE': 61, 'XLU': 46}
+months with any sector < 20: 1 of 118 {Timestamp('2026-10-01 00:00:00'): {'XLK': 70, 'XLF': 77, 'XLI': 103, 'XLY': 59, 'XLRE': 22, 'XLB': 29, 'XLC': 25, 'XLV': 128, 'XLP': 21, 'XLE': 20, 'XLU': 15}}
+
+=== 3. agreement with Yahoo sector (today's names; Yahoo is independent of SIC) ===
+names 2,898: agree 84.8% (dollar-volume weighted 85.0%)
+top 300 by liquidity: agree 82.7%
+by identity sector (agree share, n):
+             mean  size
+sector_etf             
+XLB         0.736   216
+XLC         0.851   101
+XLE         0.907   150
+XLF         0.947   432
+XLI         0.689   456
+XLK         0.815   464
+XLP         0.895   105
+XLRE        0.980   151
+XLU         0.859    85
+XLV         0.975   435
+XLY         0.782   303
+largest disagreement cells (SIC sector -> Yahoo sector): {('XLI', 'XLK'): 46, ('XLI', 'XLY'): 39, ('XLK', 'XLC'): 39, ('XLB', 'XLI'): 26, ('XLK', 'XLI'): 24, ('XLY', 'XLI'): 22, ('XLF', 'XLK'): 17, ('XLI', 'XLE'): 17, ('XLY', 'XLP'): 15, ('XLK', 'XLV'): 13}
+disagreements among the 300 most liquid:
+symbol    sic                                              sic_description sector_etf yahoo_etf                            industry
+  META 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+ GOOGL 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+  MSTR 6199.0                                             Finance Services        XLF       XLK              Software - Application
+  GOOG 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+  BABA 7389.0                              Services-Business Services, NEC        XLI       XLY                     Internet Retail
+   APP 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC                Advertising Agencies
+  NBIS 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+  BIDU 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+   DHR 3823.0 Industrial Instruments For Measurement, Display, and Control        XLK       XLV              Diagnostics & Research
+  PYPL 7389.0                              Services-Business Services, NEC        XLI       XLF                     Credit Services
+     V 7389.0                              Services-Business Services, NEC        XLI       XLF                     Credit Services
+  RBLX 7372.0                                Services-Prepackaged Software        XLK       XLC      Electronic Gaming & Multimedia
+   GLW 3357.0                     Drawing & Insulating of  Nonferrous Wire        XLB       XLK               Electronic Components
+   DIS 7990.0                Services-Miscellaneous Amusement & Recreation        XLY       XLC                       Entertainment
+   VRT 3679.0                                   Electronic Components, NEC        XLK       XLI        Electrical Equipment & Parts
+    MA 7389.0                              Services-Business Services, NEC        XLI       XLF                     Credit Services
+  UBER 7389.0                              Services-Business Services, NEC        XLI       XLK              Software - Application
+  ASTS 4899.0                                 Communications Services, NEC        XLC       XLK             Communication Equipment
+   MMM 3841.0                   Surgical & Medical Instruments & Apparatus        XLV       XLI                       Conglomerates
+  SNAP 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+  SPCE 4700.0                                      Transportation Services        XLY       XLI                 Aerospace & Defense
+   PDD 7389.0                              Services-Business Services, NEC        XLI       XLY                     Internet Retail
+   DJT 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+   ECL 2840.0   Soap, Detergents, Cleang Preparations, Perfumes, Cosmetics        XLP       XLB                 Specialty Chemicals
+  DASH 7389.0                              Services-Business Services, NEC        XLI       XLY                     Internet Retail
+  ABNB 7340.0                      Services-To Dwellings & Other Buildings        XLI       XLY                     Travel Services
+  RDDT 7374.0              Services-Computer Processing & Data Preparation        XLK       XLC      Internet Content & Information
+    SE 7380.0                     Services-Miscellaneous Business Services        XLI       XLY                     Internet Retail
+   ACN 7389.0                              Services-Business Services, NEC        XLI       XLK     Information Technology Services
+  SPGI 7320.0      Services-Consumer Credit Reporting, Collection Agencies        XLI       XLF    Financial Data & Stock Exchanges
+   NKE 3021.0                                   Rubber & Plastics Footwear        XLB       XLY              Footwear & Accessories
+  NCLH 4400.0                                         Water Transportation        XLI       XLY                     Travel Services
+   TMO 3829.0                         Measuring & Controlling Devices, NEC        XLI       XLV              Diagnostics & Research
+    QS 3690.0     Miscellaneous Electrical Machinery, Equipment & Supplies        XLI       XLY                          Auto Parts
+   RCL 4400.0                                         Water Transportation        XLI       XLY                     Travel Services
+  SNDL 2833.0                     Medicinal Chemicals & Botanical Products        XLV       XLP Beverages - Wineries & Distilleries
+  MTCH 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+   CCL 4400.0                                         Water Transportation        XLI       XLY                     Travel Services
+  MELI 7389.0                              Services-Business Services, NEC        XLI       XLY                     Internet Retail
+  PINS 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC      Internet Content & Information
+   TEM 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLV         Health Information Services
+   LNG 4924.0                                     Natural Gas Distribution        XLU       XLE                 Oil & Gas Midstream
+   TTD 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLC                Advertising Agencies
+   CVS 5912.0                    Retail-Drug Stores and Proprietary Stores        XLP       XLV                    Healthcare Plans
+   FIS 7389.0                              Services-Business Services, NEC        XLI       XLK     Information Technology Services
+  FLUT 7370.0         Services-Computer Programming, Data Processing, Etc.        XLK       XLY                            Gambling
+   SHW 5200.0           Retail-Building Materials, Hardware, Garden Supply        XLY       XLB                 Specialty Chemicals
+  BILI 7374.0              Services-Computer Processing & Data Preparation        XLK       XLC      Internet Content & Information
+  AKAM 7389.0                              Services-Business Services, NEC        XLI       XLK           Software - Infrastructure
+  CIFR 6199.0                                             Finance Services        XLF       XLK     Information Technology Services
+   HWM 3350.0            Rolling Drawing & Extruding of  Nonferrous Metals        XLB       XLI                 Aerospace & Defense
+  ETSY 7389.0                              Services-Business Services, NEC        XLI       XLY                     Internet Retail
+
+=== 3b. survival neutrality (liquid security-months; alive = still trading at the data end) ===
+               rows  no_sector  label_sic  label_corr
+state                                                
+alive today  151221     0.0003     0.9920      0.0077
+dead today    24867     0.0070     0.7851      0.2079
+(a code that is missing, or from a different source, mainly for dead names would tell a model who dies)
+
+=== 4. stability: SEC-based sector changes ===
+sector changes: 274 over 583,920 security-months (0.047% a month); securities ever changing 251 of 8,158
+changes among liquid names: 43
+symbol snapshot_month  from_sic    sic from_sector sector_etf
+  AFRM        2022-03    7389.0 6141.0         XLI        XLF
+   AME        2020-11    3621.0 3823.0         XLI        XLK
+  APLD        2023-09    6199.0 7374.0         XLF        XLK
+  ARCH        2017-01    5531.0 3841.0         XLY        XLV
+   BFH        2024-03    7389.0 6141.0         XLI        XLF
+  BKNG        2019-12    7389.0 4700.0         XLI        XLY
+  BLNK        2021-04    3612.0 3790.0         XLI        XLY
+  COMP        2026-03    7371.0 6531.0         XLK       XLRE
+  DBRG        2024-03    6798.0 6282.0        XLRE        XLF
+  EGHT        2018-12    4813.0 7374.0         XLC        XLK
+  ENOV        2022-06    3561.0 3842.0         XLI        XLV
+   EXE        2018-12    7373.0 4813.0         XLK        XLC
+  FBIN        2021-03    1520.0 2430.0         XLY        XLB
+  FISV        2022-03    7374.0 7389.0         XLK        XLI
+   HON        2019-08    3714.0 3724.0         XLY        XLI
+  IDEX        2021-04    7389.0 3711.0         XLI        XLY
+  IRDM        2025-11    3669.0 4899.0         XLK        XLC
+   JEF        2019-05    2011.0 6211.0         XLP        XLF
+  LTBR        2025-12    8742.0 2810.0         XLI        XLB
+  LVGO        2019-12    8090.0 7370.0         XLV        XLK
+  MARA        2021-04    6794.0 7374.0         XLF        XLK
+  MARA        2024-09    7374.0 6199.0         XLK        XLF
+   MAS        2020-08    2430.0 3430.0         XLB        XLI
+  MMAT        2021-09    1311.0 3674.0         XLE        XLK
+  MSTR        2025-03    7372.0 6199.0         XLK        XLF
+  MTCH        2022-03    7200.0 7370.0         XLY        XLK
+  NKLA        2020-07    3713.0 3711.0         XLI        XLY
+  NTES        2021-05    7389.0 7372.0         XLI        XLK
+   NXT        2026-06    3812.0 3674.0         XLI        XLK
+  PPLI        2021-03    5990.0 7370.0         XLY        XLK
+  PTON        2021-06    3600.0 3949.0         XLI        XLY
+   QXO        2025-09    7374.0 5030.0         XLK        XLI
+  RIOT        2021-04    2835.0 7374.0         XLV        XLK
+  RIOT        2023-04    7374.0 6199.0         XLK        XLF
+  SBAC        2017-04    4899.0 6798.0         XLC       XLRE
+  SBET        2026-04    7372.0 6199.0         XLK        XLF
+  SERV        2025-06    3790.0 3569.0         XLY        XLI
+  SITE        2021-04     700.0 5040.0         XLP        XLI
+  SOLS        2026-03    3724.0 2800.0         XLI        XLB
+  UBER        2019-12    7372.0 7389.0         XLK        XLI
+  UPXI        2025-09    2833.0 6199.0         XLV        XLF
+  VSAT        2025-10    3663.0 4899.0         XLK        XLC
+   WST        2023-03    3060.0 3841.0         XLB        XLV
+
+=== 5. agreement with the monthly correlation sector (liquid names) ===
+all: agree 52.9%; confident rows 73.7%; non-confident 34.4%
+snapshot_month  2017Q1  2017Q2  2017Q3  2017Q4  2018Q1  2018Q2  2018Q3  2018Q4  2019Q1  2019Q2  2019Q3  2019Q4  2020Q1  2020Q2  2020Q3  2020Q4  2021Q1  2021Q2  2021Q3  2021Q4  2022Q1  2022Q2  2022Q3  2022Q4  2023Q1  2023Q2  2023Q3  2023Q4  2024Q1  2024Q2  2024Q3  2024Q4  2025Q1  2025Q2  2025Q3  2025Q4  2026Q1  2026Q2  2026Q3  2026Q4
+agree            0.521   0.599   0.638   0.604   0.584    0.60   0.609   0.555   0.575   0.616   0.617   0.541   0.515   0.372   0.419   0.500   0.496   0.473   0.499   0.498   0.502   0.519   0.536   0.563   0.549   0.545   0.534   0.516   0.463   0.499   0.517   0.486   0.499   0.519   0.503   0.491   0.513   0.529   0.550   0.328
+confident        0.598   0.602   0.638   0.649   0.598    0.46   0.475   0.510   0.399   0.413   0.510   0.442   0.433   0.130   0.151   0.391   0.462   0.463   0.501   0.482   0.485   0.427   0.359   0.347   0.365   0.466   0.516   0.483   0.409   0.469   0.526   0.517   0.538   0.409   0.307   0.500   0.602   0.613   0.657   0.421
+
+=== 6. large names across time: identity vs correlation (months in each sector) ===
+AAPL   identity {'XLK': 129}  correlation {'XLK': 100, 'XLY': 8, 'XLC': 4, 'XLF': 4, 'XLB': 1, 'XLP': 1}
+MSFT   identity {'XLK': 129}  correlation {'XLK': 115, 'XLY': 2, 'XLF': 1}
+AMZN   identity {'XLY': 129}  correlation {'XLY': 79, 'XLK': 29, 'XLC': 10}
+GOOGL  identity {'XLK': 129}  correlation {'XLC': 89, 'XLK': 29}
+META   identity {'XLK': 129}  correlation {'XLC': 97, 'XLK': 21}
+HD     identity {'XLY': 129}  correlation {'XLY': 81, 'XLRE': 14, 'XLI': 13, 'XLB': 7, 'XLK': 2, 'XLF': 1}
+LLY    identity {'XLV': 129}  correlation {'XLV': 115, 'XLP': 3}
+JPM    identity {'XLF': 129}  correlation {'XLF': 115, 'XLI': 3}
+XOM    identity {'XLE': 129}  correlation {'XLE': 118}
+V      identity {'XLI': 129}  correlation {'XLK': 62, 'XLF': 44, 'XLY': 5, 'XLI': 3, 'XLB': 2, 'XLRE': 1, 'XLC': 1}
+MSTR   identity {'XLK': 110, 'XLF': 19}  correlation {'XLY': 54, 'XLK': 32, 'XLC': 14, 'XLI': 12, 'XLF': 4, 'XLB': 2}
+MARA   identity {'XLF': 67, 'XLK': 41}  correlation {'XLY': 40, 'XLK': 39, 'XLI': 12, 'XLE': 7, 'XLC': 4, 'XLB': 2, 'XLV': 1}
+NFLX   identity {'XLC': 129}  correlation {'XLC': 75, 'XLK': 31, 'XLY': 12}

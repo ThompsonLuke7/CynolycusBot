@@ -9,7 +9,7 @@ SIP feed, lives kept apart), so the two differ only where the clock forces it:
             NEW 4H session bars (09:30-14:00, 14:00-16:00) and joined AS OF THE LAST COMPLETE 4H BAR
             (bar_end <= decision), plus the hourly block (`features.hourly_block`: what happened today up
             to the decision). At 14:00 and 16:00 a row carries exactly what the 4H model sees.
-  context   the shared context table (`signals.group_state.feature_block`, context-block@1): stock,
+  context   the shared context table (`signals.group_state.feature_block`, context-block@3): stock,
             sector and market scales, as of the previous session's 20:00 ET row (arm X only).
   labels    momentum: L2_20, the Stage 2 vol-neutral label (top quintile of the SPY-excess 20-session
             return within the same-decision vol decile), entry at the NEXT 1h bar's open, exit at the
@@ -61,7 +61,8 @@ from strategies.momentum_expansion.features.hourly_block import hourly_block
 
 logger = logging.getLogger(__name__)
 
-VERSION = "momentum-htf-1h@2"            # @2: context-block@2 (2017-01 start, training regime votes)
+VERSION = "momentum-htf-1h@3"            # @2: context-block@2 (2017-01 start, training regime votes)
+#                                          @3: context-block@3 (identity sectors), 2026-12-15
 SESSION_BARS = RESEARCH / "session_bars_sip_adj"
 WORK = MODULE_ROOT / "data" / "work_1h_clock"
 EXPORT_DIR = MODULE_ROOT / "data" / "training_export_1h_clock"

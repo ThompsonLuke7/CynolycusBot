@@ -2,7 +2,9 @@
 """Publish the generated Theme Explorer to its dedicated static repository."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -25,6 +27,13 @@ PUBLISH_BRANCH = "main"
 # deployed page.
 PUBLISH_DIRECTORY = "docs"
 PUBLISH_PATHSPEC = f"{PUBLISH_DIRECTORY}/index.html"
+# Past weeks: one payload per ISO week plus the manifest the page reads. Files
+# are added or replaced, never deleted, so the public archive survives a lost
+# local archive (rebuild it with weekly_archive backfill).
+DEFAULT_WEEKS_DIR = REPO_ROOT / "themes/dynamic_theme/outputs/explorer_weeks"
+PUBLISH_WEEKS_DIRECTORY = f"{PUBLISH_DIRECTORY}/weeks"
+WEEKS_MANIFEST = "index.json"
+WEEK_FILE_RE = re.compile(r"^\d{4}-W\d{2}\.json$")
 
 PublishResult = Literal["disabled", "unchanged", "published"]
 
@@ -105,6 +114,37 @@ def validate_artifact(path: Path) -> bytes:
     return content
 
 
+def collect_week_files(weeks_dir: Path | None) -> dict[str, bytes]:
+    """{file name: bytes} for the manifest and every ISO-week payload. Other
+    names (temporary files) are ignored; a malformed archive fails the run."""
+    if weeks_dir is None or not weeks_dir.exists():
+        return {}
+    if weeks_dir.is_symlink() or not weeks_dir.is_dir():
+        raise PublishError(f"Theme Explorer week archive is not a directory: {weeks_dir}")
+    files: dict[str, bytes] = {}
+    for path in sorted(weeks_dir.iterdir()):
+        name = path.name
+        if name != WEEKS_MANIFEST and not WEEK_FILE_RE.match(name):
+            continue
+        if path.is_symlink() or not path.is_file():
+            raise PublishError(f"Theme Explorer week archive entry is not a regular file: {name}")
+        content = path.read_bytes()
+        try:
+            document = json.loads(content)
+        except ValueError as exc:
+            raise PublishError(f"Theme Explorer week archive file is not valid JSON: {name}") from exc
+        if name == WEEKS_MANIFEST:
+            ok = isinstance(document, dict) and isinstance(document.get("weeks"), list)
+        else:
+            ok = isinstance(document, dict) and {"nodes", "links", "week"} <= document.keys()
+        if not ok:
+            raise PublishError(f"Theme Explorer week archive file failed structural validation: {name}")
+        files[name] = content
+    if files and WEEKS_MANIFEST not in files:
+        raise PublishError("Theme Explorer week archive has week files but no index.json")
+    return files
+
+
 def _git_env(key_path: Path) -> dict[str, str]:
     env = os.environ.copy()
     env["GIT_SSH_COMMAND"] = (
@@ -176,6 +216,26 @@ def _destination_in_checkout(checkout: Path, temporary_root: Path) -> Path:
     return destination
 
 
+def _week_destination(checkout: Path, temporary_root: Path, name: str) -> Path:
+    """Destination for one archive file, after the same escape checks."""
+    if name != WEEKS_MANIFEST and not WEEK_FILE_RE.match(name):
+        raise PublishError(f"Theme Explorer week file name is not allowed: {name}")
+    _destination_in_checkout(checkout, temporary_root)
+    weeks_directory = checkout / PUBLISH_WEEKS_DIRECTORY
+    destination = weeks_directory / name
+    for path in (weeks_directory, destination):
+        if path.is_symlink():
+            raise PublishError(f"Theme Explorer destination contains a symlink: {path.name}")
+    try:
+        resolved_destination = destination.resolve(strict=False)
+        resolved_checkout = checkout.resolve(strict=True)
+    except OSError as exc:
+        raise PublishError("Theme Explorer week destination cannot be resolved safely") from exc
+    if not _is_within(resolved_destination, resolved_checkout):
+        raise PublishError("Theme Explorer week destination escapes the temporary checkout")
+    return destination
+
+
 def _validate_publish_config(config: PublishConfig) -> None:
     if config.branch != PUBLISH_BRANCH:
         raise PublishError("Theme Explorer publication branch must be main")
@@ -190,6 +250,7 @@ def publish(
     config: PublishConfig,
     artifact_path: Path = DEFAULT_ARTIFACT,
     *,
+    weeks_dir: Path | None = None,
     now: datetime | None = None,
 ) -> PublishResult:
     if not config.enabled:
@@ -199,6 +260,7 @@ def publish(
     _validate_publish_config(config)
 
     artifact = validate_artifact(artifact_path)
+    week_files = collect_week_files(weeks_dir)
     git_env = _git_env(config.deploy_key_path)
     timestamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     timestamp_text = timestamp.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -220,12 +282,23 @@ def publish(
             operation="clone",
         )
 
+        changed: list[str] = []
         destination = _destination_in_checkout(checkout, tmp_path)
-        if destination.exists() and destination.read_bytes() == artifact:
+        if not destination.exists() or destination.read_bytes() != artifact:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination = _destination_in_checkout(checkout, tmp_path)
+            destination.write_bytes(artifact)
+            changed.append(PUBLISH_PATHSPEC)
+        for name, content in week_files.items():
+            week_destination = _week_destination(checkout, tmp_path, name)
+            if week_destination.exists() and week_destination.read_bytes() == content:
+                continue
+            week_destination.parent.mkdir(parents=True, exist_ok=True)
+            week_destination = _week_destination(checkout, tmp_path, name)
+            week_destination.write_bytes(content)
+            changed.append(f"{PUBLISH_WEEKS_DIRECTORY}/{name}")
+        if not changed:
             return "unchanged"
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination = _destination_in_checkout(checkout, tmp_path)
-        destination.write_bytes(artifact)
 
         _run_git(
             ["config", "user.name", config.git_name],
@@ -240,7 +313,7 @@ def publish(
             operation="identity configuration",
         )
         _run_git(
-            ["add", "--", PUBLISH_PATHSPEC],
+            ["add", "--", *changed],
             cwd=checkout,
             env=git_env,
             operation="staging",
@@ -264,7 +337,7 @@ def main() -> int:
     load_dotenv(REPO_ROOT / ".env", override=False)
     try:
         config = config_from_env(os.environ)
-        result = publish(config)
+        result = publish(config, weeks_dir=DEFAULT_WEEKS_DIR)
     except PublishError as exc:
         print(f"Theme Explorer publication failed: {exc}", file=sys.stderr)
         return 1

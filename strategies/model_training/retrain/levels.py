@@ -42,11 +42,11 @@ NEVER = {"day", "copy", "real", "tid", "layer", "level", "orig_level", "e", "exi
 MARKET_FEATURES = ["ctx_mkt_breadth20", "ctx_mkt_sectors_weak", "ctx_mkt_sectors_breakdown", "ctx_mkt_regime_votes"]
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "spy-levels@1",
+    "version": "spy-levels@2",           # @2: arm X from context-block@3 (prereg amendment 2026-12-15, before any run)
     "prereg": "research/level_scope_2026-12-09/08_ml_preregistration.md",
     "source": "Data/research/level_scope/event_table.parquet",
-    "context_block": {"version": "context-block@2",
-                      "file": "Data/research/context_block/context_block_v2_market.parquet"},
+    "context_block": {"version": "context-block@3",
+                      "file": "Data/research/context_block/context_block_v3_market.parquet"},
     "data_end": "2026-06-01",
     "labels": {"held": {"column": "held", "outcome": "usd_net"}},
     "cost_per_share": 0.02,

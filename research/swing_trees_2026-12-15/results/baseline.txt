@@ -1,0 +1,71 @@
+y_L2_20 2019-07-01 n/rate 898871 0.2003 liquid 0.2003
+y_L2_20 2020-07-01 n/rate 1273496 0.2002 liquid 0.2046
+y_L2_20 2021-07-01 n/rate 1647663 0.2003 liquid 0.2028
+y_L2_20 2022-07-01 n/rate 2023182 0.2003 liquid 0.2041
+y_L2_20 2023-07-05 n/rate 2397905 0.2003 liquid 0.2038
+y_L2_20 2024-07-01 n/rate 2769606 0.2003 liquid 0.2064
+y_L2_20 2025-07-01 n/rate 3139884 0.2002 liquid 0.2078
+y_PIV 2019-07-01 n/rate 899455 0.2137 liquid 0.2144
+y_PIV 2020-07-01 n/rate 1274250 0.214 liquid 0.215
+y_PIV 2021-07-01 n/rate 1649063 0.2144 liquid 0.2151
+y_PIV 2022-07-01 n/rate 2025356 0.2147 liquid 0.2148
+y_PIV 2023-07-05 n/rate 2400107 0.2141 liquid 0.2139
+y_PIV 2024-07-01 n/rate 2771913 0.2142 liquid 0.2136
+y_PIV 2025-07-01 n/rate 3142274 0.2137 liquid 0.2127
+trees M [30, 76, 52, 4, 87, 312, 353]
+trees P [82, 53, 103, 71, 101, 156, 135]
+trees Mmid [1, 144, 1, 88, 33, 86, 51]
+trees Mliq [13, 5, 1, 13, 31, 36, 3]
+trees Mmix [1, 143, 18, 58, 72, 145, 223]
+baseline period 2020-07-01
+M net old -0.006829 new-old [ 0.009214 -0.007261  0.026375  0.024174]
+M hit old 0.14633 new-old [0.081974 0.053263 0.111831 0.041452]
+M loss old 0.531811 new-old [0.041028 0.01835  0.064439 0.032804]
+M shared last seat 89
+M expected tie net 0.00245
+P net old 0.004334 new-old [ 0.002477 -0.001323  0.006417  0.005475]
+P hit old 0.096085 new-old [-0.005546 -0.011827  0.001062  0.009163]
+P loss old 0.451794 new-old [ 0.004078 -0.007182  0.0155    0.016037]
+P shared last seat 53
+P expected tie net 0.006875
+Mmid net old 0.008733 new-old [-0.002966 -0.011058  0.004328  0.010958]
+Mmid hit old 0.070228 new-old [ 0.007667 -0.002692  0.01917   0.015675]
+Mmid loss old 0.464111 new-old [ 0.023573 -0.001799  0.049592  0.037069]
+Mmid shared last seat 238
+Mmid expected tie net 0.004825
+Mliq net old 0.001611 new-old [ 0.000683 -0.012888  0.013281  0.017965]
+Mliq hit old 0.106607 new-old [2.3654e-02 8.0000e-05 5.0334e-02 3.6836e-02]
+Mliq loss old 0.478956 new-old [ 0.020799 -0.002202  0.041517  0.031782]
+Mliq shared last seat 389
+Mliq expected tie net 0.001377
+Mmix net old -0.000851 new-old [0.007548 0.000316 0.014851 0.010261]
+Mmix hit old 0.128059 new-old [ 0.016558 -0.000983  0.035155  0.025816]
+Mmix loss old 0.499674 new-old [ 0.013051 -0.006776  0.032955  0.028034]
+Mmix shared last seat 7
+Mmix expected tie net 0.006706
+baseline period 2025-07-01
+M net old 0.004605 new-old [0.069569 0.042053 0.106526 0.047926]
+M hit old 0.165482 new-old [0.127411 0.085787 0.179695 0.067903]
+M loss old 0.508122 new-old [-0.02335  -0.058883  0.012703  0.052149]
+M shared last seat 0
+M expected tie net 0.074174
+P net old 0.002045 new-old [0.015256 0.007987 0.023317 0.011127]
+P hit old 0.08934 new-old [ 0.00203  -0.013198  0.016751  0.021462]
+P loss old 0.437056 new-old [-0.030457 -0.047716 -0.015228  0.022905]
+P shared last seat 0
+P expected tie net 0.017301
+Mmid net old 0.001667 new-old [ 0.004204 -0.006711  0.014236  0.014877]
+Mmid hit old 0.07868 new-old [-0.003046 -0.027411  0.018782  0.032834]
+Mmid loss old 0.479695 new-old [ 0.005584 -0.03453   0.044683  0.057286]
+Mmid shared last seat 0
+Mmid expected tie net 0.005871
+Mliq net old 0.012888 new-old [ 0.003121 -0.021463  0.024334  0.033472]
+Mliq hit old 0.160914 new-old [-0.059898 -0.102538 -0.022322  0.057002]
+Mliq loss old 0.509137 new-old [-0.022843 -0.061929  0.015228  0.054708]
+Mliq shared last seat 151
+Mliq expected tie net 0.014326
+Mmix net old 0.013767 new-old [0.046934 0.016407 0.081195 0.047631]
+Mmix hit old 0.155838 new-old [0.126904 0.086294 0.171574 0.06103 ]
+Mmix loss old 0.478173 new-old [ 0.030964 -0.01066   0.071066  0.06026 ]
+Mmix shared last seat 0
+Mmix expected tie net 0.060701

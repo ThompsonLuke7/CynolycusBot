@@ -695,3 +695,28 @@ Writeup [Which swings did CynolycusBot catch?](./swing_capture_2026-12-15/README
 - [Finnhub Company News](https://finnhub.io/docs/api/company-news), [Google News](https://news.google.com/) and [Yahoo Finance Earnings Calendar](https://finance.yahoo.com/calendar/earnings), rolling feeds. Local timestamp and coverage checks only. Individual publisher links are incomplete.
 - OCC, [Equity Options](https://www.theocc.com/clearance-and-settlement/clearing/equity-options-product-specifications) and Options Industry Council, [Option Price Behavior](https://www.optionseducation.org/referencelibrary/faq/option-price-behavior), undated.
 - Kenneth R. French, [Detail for Daily Momentum Factor](https://mba.tuck.dartmouth.edu/pages/Faculty/ken.french/Data_Library/det_mom_factor_daily.html), undated. Kent Daniel and Tobias J. Moskowitz, [Momentum Crashes](https://www.nber.org/papers/w20439), NBER Working Paper 20439, 2014.
+
+Additional Dec 15 writeup [Where the swing system loses the move](./swing_alignment_2026-12-15/README.md) and [experiment plan](./swing_alignment_2026-12-15/NEXT_TESTS.md)
+
+- Alpaca, [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars), undated. Local adjusted SIP session bars, Dec 1 raw daily bars, Dec 14 momentum-htf-1h@2 export and local Nov 25 snapshot and decision archives.
+- Yahoo Finance, [Earnings Calendar](https://finance.yahoo.com/calendar/earnings), rolling feed. Three derived Meta @6 flags. Historical announcement vintages incomplete.
+- Kenneth R. French, [Detail for Daily Momentum Factor](https://mba.tuck.dartmouth.edu/pages/Faculty/ken.french/Data_Library/det_mom_factor_daily.html), undated. Prior-month-skipping horizon only.
+
+## 2026-12-15 — Identity sectors from SEC SIC codes (context block checklist #51)
+
+Writeup: [Identity sectors: a fixed business label per company](./sector_identity_2026-12-15/README.md).
+
+- U.S. Securities and Exchange Commission, Division of Economic and Risk Analysis, *Financial Statement Data Sets* (SUB table, 2016Q1–2026Q3), [landing page](https://www.sec.gov/dera/data/financial-statement-data-sets); quarterly files `https://www.sec.gov/files/dera/data/financial-statement-data-sets/{YYYYqN}.zip`. Incomplete: the SEC field-definition document was not opened; the as-of-filing SIC was verified on the data.
+- U.S. Securities and Exchange Commission, EDGAR submissions and full-text search (through the existing security→CIK map).
+- Yahoo Finance company profiles (sector, industry), snapshots 2026-06-05..2026-11-16, cross-check only. Incomplete: no publisher documentation of the classification scheme.
+- Select Sector SPDR ETF daily bars (Alpaca SIP, PIT research cache).
+
+## 2026-12-15 — Swing tree rankings, watchlists and paper execution
+
+[Experiment report](./swing_trees_2026-12-15/README.md) and [reproduction](./swing_trees_2026-12-15/METHODS.md).
+
+- Alpaca, [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars), [Retrieve Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2) and [Paper Trading](https://docs.alpaca.markets/us/docs/paper-trading), undated. Local SIP bars, shared cache and paper journals. Actual risk-trigger feed unverified.
+- U.S. Securities and Exchange Commission, [Financial Statement Data Sets](https://www.sec.gov/data-research/sec-markets-data/financial-statement-data-sets) and [EDGAR Application Programming Interfaces](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), rolling data. Local filing and monthly feature panels.
+- Financial Modeling Prep, [Treasury Rates](https://site.financialmodelingprep.com/developer/docs/stable/treasury-rates), undated. Yahoo Finance, [Earnings Calendar](https://finance.yahoo.com/calendar/earnings), rolling calendar. Original vendor vintages incomplete.
+- Alpaca, [News](https://docs.alpaca.markets/us/reference/news-3), Google, [Google News](https://news.google.com/) and Federal Reserve Board, [RSS Feeds](https://www.federalreserve.gov/feeds/feeds.htm), rolling feeds. Archived headlines with incomplete original publisher links.
+- Kenneth R. French, [Detail for Daily Momentum Factor](https://mba.tuck.dartmouth.edu/pages/Faculty/ken.french/Data_Library/det_mom_factor_daily.html), undated. Lookback inspiration only.
