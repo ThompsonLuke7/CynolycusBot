@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Cynolycus Live Dashboard</title>
-  <link rel="stylesheet" href="/static/cynolycus_theme.css">
+  <link rel="stylesheet" href="static/cynolycus_theme.css">
   <style>
     * { box-sizing: border-box; }
     body {
@@ -1982,7 +1982,7 @@
 
     function attachEvents() {
       if (eventSource) eventSource.close();
-      eventSource = new EventSource("/api/events");
+      eventSource = new EventSource("api/events");
       eventSource.onmessage = (msg) => {
         const evt = JSON.parse(msg.data);
         const p = evt.payload || {};
@@ -2144,7 +2144,7 @@
       } else {
         resetWarmupTimer();
       }
-      const out = await api("/api/start", "POST", currentPayload());
+      const out = await api("api/start", "POST", currentPayload());
       if (!out.ok) {
         resetWarmupTimer();
         state.last_error = `start failed (${out.status}): ${out.error || "unknown"}`;
@@ -2155,7 +2155,7 @@
       applySnapshot(out.state || out.data?.state || out.data);
     });
     document.getElementById("stopBtn").addEventListener("click", async () => {
-      const out = await api("/api/stop", "POST", {});
+      const out = await api("api/stop", "POST", {});
       if (!out.ok) {
         state.last_error = `stop failed (${out.status}): ${out.error || "unknown"}`;
         state.status_message = "stop failed";
@@ -2166,7 +2166,7 @@
       applySnapshot(out.state || out.data?.state || out.data);
     });
     document.getElementById("refreshBtn").addEventListener("click", async () => {
-      const out = await api("/api/state");
+      const out = await api("api/state");
       if (!out.ok) {
         state.last_error = `refresh failed (${out.status}): ${out.error || "unknown"}`;
         state.status_message = "refresh failed";
@@ -2210,7 +2210,7 @@
     (async function init() {
       loadWarmupTimer();
       if (warmupTimer.active) ensureWarmupInterval();
-      const out = await api("/api/state");
+      const out = await api("api/state");
       if (out.ok) applySnapshot(out.data);
       else {
         state.last_error = `init failed (${out.status}): ${out.error || "unknown"}`;

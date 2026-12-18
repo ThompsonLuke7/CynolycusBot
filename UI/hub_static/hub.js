@@ -30,7 +30,11 @@
   const tone = n => n == null ? '' : n < 0 ? 'negative' : n > 0 ? 'positive' : '';
   const attention = d => !d.up || /error|fail|warming|stopping/i.test(d.state || '');
   const description = d => meta[d.key] || ['•', 'System module', '#94a4a9', 'research'];
+  // Opened on the hub's own port, modules are other ports on this host; served
+  // through the gateway (UI/gateway.py) they are paths on this origin.
+  const direct = location.port === ($('dashboard-config').dataset.hubPort || '8764');
   const moduleURL = d => {
+    if (!direct) return '/' + d.key + '/';
     // Use the browser-visible host, including IPv6, with the configured module port.
     const url = new URL(location.href);
     url.protocol = 'http:'; url.port = String(d.port); url.pathname = '/'; url.search = ''; url.hash = '';

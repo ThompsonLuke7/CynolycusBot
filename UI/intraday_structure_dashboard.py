@@ -69,7 +69,7 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--bo
 </div><script>
 function f(v,d=2){return v==null?'-':Number(v).toFixed(d)}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function tick(){let s=await(await fetch('/api/state')).json();
+async function tick(){let s=await(await fetch('api/state')).json();
 document.getElementById('status').textContent=(s.running?'running':'stopped')+' · '+s.candidate_count+' candidates · '+(s.qualified_dealer_plate_signals||[]).length+' qualified dealer plates';
 document.getElementById('setups').innerHTML=(s.active_signals||[]).map(x=>{let p=x.dealer_plate||{};let plate=p.qualified?` · <b>dealer plate ${f(p.score)}</b> → ${esc(p.target_type||'-')} ${f(p.target)}`:` · dealer plate ${f(p.score)}`;return `<div class=setup><div class=head><span class=ticker>${esc(x.ticker)}</span><span class=pill>${esc(x.state)}</span><span>${esc(x.direction)}</span></div><b>${esc(x.setup_type)}</b><div>spot ${f(x.spot)} · pivot ${f(x.pivot)} · stop ${f(x.invalidation)}</div><div>target ${f(x.active_target)} · runway ${f(x.runway_score)} · confidence ${f(x.confidence)}${plate}</div><div class=evidence>${(x.evidence||[]).map(esc).join(' · ')}</div></div>`}).join('')||'<span class=muted>No active detected setups.</span>';
 let pl=s.premarket_plan||{};let setups=pl.setups||[];let avoid=pl.avoid||[];

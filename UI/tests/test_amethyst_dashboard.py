@@ -10,6 +10,7 @@ import pytest
 from UI import dealer_positioning_dashboard as dealer_dashboard
 from UI.amethyst_dashboard import AmethystDashboardApp, _PAGE, _daily_price_levels, _json_safe
 from UI.dealer_positioning_dashboard import _select_expirations_for_scope
+from UI.ui_chrome import CHART_LIB_SCRIPT
 
 pytestmark = pytest.mark.safe
 
@@ -157,7 +158,7 @@ def test_amethyst_page_has_wired_modes_and_no_dead_nav_labels():
     assert "resetView" in _PAGE
     # Chart: vendored Lightweight Charts (wheel/drag zoom and the crosshair come from the library),
     # same-price levels merged into one labelled line, levels kept in the autoscaled range.
-    assert "/static/lightweight-charts.js" in _PAGE and "LightweightCharts" in _PAGE
+    assert CHART_LIB_SCRIPT in _PAGE and "LightweightCharts" in _PAGE
     assert "id=insight" in _PAGE
     assert "function syncLevels" in _PAGE and "join(' · ')" in _PAGE
     assert "autoscaleInfoProvider" in _PAGE

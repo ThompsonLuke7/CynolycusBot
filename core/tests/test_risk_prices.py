@@ -88,3 +88,13 @@ def test_quote_request_failure_still_tries_the_bar():
             raise RuntimeError("down")
     client = _Down(None, {"t": "2026-09-18T13:59:00Z", "c": 97.0})
     assert _prices(client).get("ABC") == 97.0
+
+
+def test_bar_evidence_has_no_stale_quote_fields():
+    client = _QuotesAndBars({"t": "2026-09-18T13:55:00Z", "bp": 99, "ap": 101},
+                            {"t": "2026-09-18T13:58:00Z", "c": 98.5})
+    prices = _prices(client)
+    assert prices.get("ABC") == 98.5
+    obs = prices.observation("ABC")
+    assert obs["source"] == "bar" and obs["age_seconds"] == 60 and "bid" not in obs
+    assert len(client.calls) == 2

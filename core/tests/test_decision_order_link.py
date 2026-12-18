@@ -187,6 +187,7 @@ def test_a_record_queued_before_the_change_falls_back_to_its_signal_audit():
 
 
 def test_an_execute_plan_failure_keeps_the_broker_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.calendar.is_market_open_now", lambda now=None: True)
     monkeypatch.setattr(engine, "filter_entry_orders_for_readiness", lambda plan, **_: (plan, {}, "ok"))
 
     class Client:

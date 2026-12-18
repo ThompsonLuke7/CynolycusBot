@@ -90,6 +90,54 @@ Optional browser verification requires Playwright plus Chromium:
 Browser checks use fixture snapshots and intercept all downstream requests.
 `CYNO_UI_SCREENSHOTS=/tmp/cyno-ui-review` saves fixture-only desktop/mobile images.
 
+## Remote access: one origin through the gateway (port 8800)
+
+The dashboards stay separate servers on their own loopback ports. `UI/gateway.py`
+(started by combined_server, default on) gives them a single origin at
+`http://127.0.0.1:8800`, which is the only port a tunnel needs:
+
+| Path | Goes to |
+| --- | --- |
+| `/<key>/...` | that dashboard's port, with `/<key>` removed (`/amethyst/api/state` -> `:8772/api/state`) |
+| `/<key>` | 308 to `/<key>/` |
+| anything else | the hub (`/`, `/api/state`, `/architecture/`) |
+
+Keys are the sidebar keys in `UI/ui_chrome.py` `NAV_SECTIONS`: `spy`, `swing`, `htf`,
+`momentum`, `dealer`, `dealer_ranker`, `meta`, `amethyst`, `options_flow`,
+`intraday_structure`, `library`, `trades`, `universe`, `personal`, `replay`, `levels`.
+Pages use relative URLs (`api/state`, `static/...`), so the same page works at
+`http://127.0.0.1:8772/` and at `/amethyst/`. Opened on a dashboard port, the sidebar and
+hub link to the other ports as before. Through the gateway, they link to `/<key>/`.
+`UI/tests/test_gateway.py` fails if a page brings back a root-absolute `/api/` or `/static/` URL.
+
+The gateway always binds to loopback. It answers only loopback `Host` headers and the
+hostnames listed in `CYNO_GATEWAY_HOSTS` (comma-separated; read from the environment,
+else `.env`, plus any `--gateway-public-host`); any other host gets a 421 response.
+It refuses writes whose `Origin` is another site, and it streams responses, so
+`/api/events` (SSE) works. It sends modules `Host: 127.0.0.1:<port>`, so the personal
+page's loopback check still passes, and sends the public host in `X-Forwarded-Host`.
+It does **not** authenticate anyone: Cloudflare Access does.
+
+Cloudflare Tunnel setup, one route only:
+
+1. Set the published application route for `trading.<your-domain>` to the service
+   `http://localhost:8800` (replacing `:8764`).
+2. In that route's origin parameters, turn on **Protect with Access** with your team name
+   and the Access application's AUD tag. cloudflared then refuses any request without a
+   valid Access JWT, even if the Access policy is later changed by mistake.
+3. Add `CYNO_GATEWAY_HOSTS=trading.<your-domain>` to `.env`, then restart combined_server
+   through the normal lifecycle. Page HTML is loaded at import time, so the relative URLs
+   take effect only after a restart.
+4. Check from a machine that is not signed in: `curl -sI https://trading.<your-domain>/swing/api/state`
+   must return a redirect to the Access login or a 403, never 200.
+
+Limits: Cloudflare stops waiting on an origin after about 100 s. A hub **Start** that blocks
+longer (swing warm-up can take up to 120 s) can show an error in the browser, even though
+the start keeps going on the server. Refresh the hub to see the result.
+Disable the gateway with `--no-gateway`; change the port with `--port-gateway`.
+Standalone: `PYTHONPATH=. .venv/bin/python -m UI.gateway --public-host trading.<your-domain>`
+(after a combined_server restart has loaded the relative-URL pages).
+
 ## Personal portfolio (Schwab, read-only)
 
 `http://127.0.0.1:8778/` shows the user's own Schwab account next to the research

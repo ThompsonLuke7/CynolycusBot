@@ -395,7 +395,7 @@ function maxCell(up,dn){
 async function loadRecords(){
   var p=params({limit:STATE.limit,offset:STATE.offset});
   $('status').textContent='Searching…';
-  var r=await (await fetch('/api/search?'+p.toString())).json();
+  var r=await (await fetch('api/search?'+p.toString())).json();
   if(r.building){$('status').textContent=r.message||'Building index…';
     $('tbl').innerHTML='';setTimeout(loadRecords,4000);return;}
   if(r.error){$('status').textContent=r.error;$('tbl').innerHTML='';return;}
@@ -490,7 +490,7 @@ async function loadChart(){
   if(!t){STATE.bars=[];STATE.events=[];STATE.classes=[];
     $('chartTitle').textContent='Price & news';resetView();renderLegend('Enter a ticker to plot price.');return;}
   var p=params({days:$('f_days').value,color_by:$('f_colorby').value});
-  var r=await (await fetch('/api/price?'+p.toString())).json();
+  var r=await (await fetch('api/price?'+p.toString())).json();
   if(r.building){setTimeout(loadChart,4000);return;}
   STATE.bars=r.bars||[];STATE.events=r.events||[];STATE.classes=r.classes||[];
   STATE.colorBy=r.color_by||$('f_colorby').value;
@@ -607,7 +607,7 @@ function applyHighlight(){
 /* ---------- filters ---------- */
 async function loadFacets(){
   var t=($('f_ticker').value||'').trim().toUpperCase();
-  var r=await (await fetch('/api/facets?ticker='+encodeURIComponent(t))).json();
+  var r=await (await fetch('api/facets?ticker='+encodeURIComponent(t))).json();
   if(r.building){setTimeout(loadFacets,4000);return;}
   var f=r.facets||{};
   [['f_family','catalyst_family','any family'],['f_source','source','any source'],
@@ -621,7 +621,7 @@ async function loadFacets(){
 }
 async function loadTickers(){
   var t=($('f_ticker').value||'').trim().toUpperCase();
-  var r=await (await fetch('/api/tickers?q='+encodeURIComponent(t))).json();
+  var r=await (await fetch('api/tickers?q='+encodeURIComponent(t))).json();
   if(r.building)return;
   $('tickerlist').innerHTML=(r.tickers||[]).map(function(v){
     return '<option value="'+esc(v)+'">';}).join('');
@@ -654,7 +654,7 @@ $('f_colorby').addEventListener('change',loadChart);
 window.addEventListener('resize',draw);
 
 async function status(){
-  var s=await (await fetch('/api/state')).json();
+  var s=await (await fetch('api/state')).json();
   var i=s.index||{};
   $('idx').textContent=i.building?'building index…'
     :(i.rows?(i.rows.toLocaleString()+' records · '+i.tickers.toLocaleString()

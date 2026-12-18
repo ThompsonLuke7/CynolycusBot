@@ -182,7 +182,7 @@
     const cls = (v) => Number(v) < 0 ? "bad" : "good";
 
     async function loadState() {
-      const res = await fetch("/api/state", { cache: "no-store" });
+      const res = await fetch("api/state", { cache: "no-store" });
       const state = await res.json();
       render(state);
     }

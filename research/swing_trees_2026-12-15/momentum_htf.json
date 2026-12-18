@@ -1,0 +1,124 @@
+{
+  "unit": "momentum_htf_1h",
+  "version": "momentum-htf-1h-retrain@2",
+  "matrix_version": "momentum-htf-1h@2",
+  "source": "strategies/momentum_expansion/data/training_export_1h_clock",
+  "bundle_glob": "matrix_*.parquet",
+  "closes_file": "closes.parquet",
+  "data_end": "2026-05-15",
+  "labels": {
+    "momentum_L2_20": {
+      "column": "y_L2_20",
+      "outcome": "fret_20",
+      "report_label": "L2_20",
+      "exit_col": "exit_ts_20",
+      "hold_sessions": 20
+    },
+    "htf_PIV": {
+      "column": "y_PIV",
+      "outcome": "fret_10",
+      "report_label": "L2_10",
+      "exit_col": "exit_ts_10",
+      "hold_sessions": 10
+    }
+  },
+  "model": {
+    "objective": "binary:logistic",
+    "tree_method": "hist",
+    "learning_rate": 0.04,
+    "max_depth": 5,
+    "subsample": 0.85,
+    "colsample_bytree": 0.85,
+    "min_child_weight": 50
+  },
+  "early_stopping": {
+    "inner_share": 0.15,
+    "rounds": 60,
+    "max_trees": 1000
+  },
+  "hygiene": {
+    "version": "feature-hygiene@1",
+    "near_constant": 0.99,
+    "dup_abs_spearman": 0.99,
+    "sample_rows": 200000,
+    "dup_sample_rows": 20000,
+    "always_drop": []
+  },
+  "seeds": {
+    "momentum_L2_20": 42,
+    "htf_PIV": 43
+  },
+  "folds": {
+    "starts": [
+      "2019-07-01",
+      "2020-07-01",
+      "2021-07-01",
+      "2022-07-01",
+      "2023-07-01",
+      "2024-07-01",
+      "2025-07-01"
+    ],
+    "end": "2026-05-15",
+    "embargo_sessions": 21
+  },
+  "selection_end": "2025-07-01",
+  "policy": {
+    "k": 10,
+    "cost_bp": 20.0,
+    "cadences": {
+      "every_1h": null,
+      "every_2h": [
+        "12:00",
+        "14:00",
+        "16:00"
+      ],
+      "every_4h": [
+        "14:00",
+        "16:00"
+      ],
+      "daily_close": [
+        "16:00"
+      ]
+    }
+  },
+  "leak_screen": {
+    "clocks": [
+      "10:00",
+      "14:00"
+    ],
+    "threshold": 0.25,
+    "max_rows": 200000
+  },
+  "report": {
+    "top_frac": 0.01,
+    "n_examples": 2,
+    "example_bars": 70
+  },
+  "arms": {
+    "base": [],
+    "X": [
+      "ctx_stk_rel_vs_sma50",
+      "ctx_stk_rel_slope20",
+      "ctx_stk_rel_ret_60",
+      "ctx_stk_above_sma20",
+      "ctx_stk_capture_asym20",
+      "ctx_stk_lower_high",
+      "ctx_stk_n_flags",
+      "ctx_stk_vs_sec_slope20",
+      "ctx_stk_vs_sec_vs_sma50",
+      "ctx_sec_rel_vs_sma50",
+      "ctx_sec_rel_slope20",
+      "ctx_sec_breadth20",
+      "ctx_sec_capture_asym20",
+      "ctx_sec_lower_high_share",
+      "ctx_sec_n_flags",
+      "ctx_sector_code",
+      "ctx_sector_margin",
+      "ctx_mkt_breadth20",
+      "ctx_mkt_sectors_weak",
+      "ctx_mkt_sectors_breakdown",
+      "ctx_mkt_regime_votes"
+    ]
+  },
+  "arm_rule": "keep X only if its IC beats base with a week-block bootstrap CI clear of 0, beats its twin, and gains in >= 2/3 of selection years (retraining plan, fixed before any run)"
+}

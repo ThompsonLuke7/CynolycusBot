@@ -253,7 +253,7 @@ async function load(){
   [['ticker','f_ticker'],['module','f_module'],['status','f_status'],['route','f_route'],
    ['outcome','f_outcome'],['reason','f_reason'],['start','f_start'],['end','f_end']]
    .forEach(function(x){var v=$(x[1]).value.trim();if(v)p.set(x[0],v)});
-  var r=await (await fetch('/api/positions?'+p.toString())).json();
+  var r=await (await fetch('api/positions?'+p.toString())).json();
   POS=r.positions||[];
   var s=r.summary||{},b=r.book||{};
   $('gen').textContent='book: '+b.closed+' closed / '+b.open+' open';
@@ -288,7 +288,7 @@ function render(){
 }
 async function loadPos(id){
   if(!id)return;
-  var r=await (await fetch('/api/position?id='+encodeURIComponent(id)+'&tf='+$('f_tf').value)).json();
+  var r=await (await fetch('api/position?id='+encodeURIComponent(id)+'&tf='+$('f_tf').value)).json();
   CUR=r;
   var p=r.position||{};
   $('chartTitle').textContent=p.ticker+' — '+p.module.replace(/_/g,' ')+' · '+p.route
@@ -364,7 +364,7 @@ function reset(){['f_ticker','f_module','f_status','f_route','f_outcome','f_reas
 $('f_ticker').addEventListener('input',function(){clearTimeout(window._t);window._t=setTimeout(load,250)});
 window.addEventListener('resize',draw);
 (async function(){
-  var f=await (await fetch('/api/facets')).json();
+  var f=await (await fetch('api/facets')).json();
   (f.modules||[]).forEach(function(m){var o=document.createElement('option');
     o.value=m;o.textContent=m.replace(/_/g,' ');$('f_module').appendChild(o)});
   (f.reasons||[]).forEach(function(m){var o=document.createElement('option');

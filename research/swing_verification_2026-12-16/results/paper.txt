@@ -1,0 +1,92 @@
+                                    n  liquid_dates  start_lag  compute_s  decision_lag
+module                 slot fresh                                                      
+meta_ranker            14   True    7             3     37.117     11.054        37.307
+                       16   False   1             0     20.042     11.825        20.239
+                            True   18            14     30.458     11.343        30.679
+momentum_expansion     14   True   19            14     25.037    477.847        32.997
+                       16   True   18            13     25.036    458.362        33.763
+multi_ticker_swing_htf 14   True   17            13     30.391      0.744        30.409
+                       16   False   4             3     40.027      1.012        40.044
+                            True   15            11     30.061      0.838        30.075
+watch                   added  outside  retained  review  selected  unavailable
+module                                                                         
+meta_ranker              2253    55158     11519    1390       204         2819
+momentum_expansion        571    65282      7330    1053        61        28420
+multi_ticker_swing_htf   1532    76134     11191    1028       316        11249
+                        reviews  names  story  group
+module                                              
+meta_ranker                1390    480    518    981
+momentum_expansion         1053    250    318    834
+multi_ticker_swing_htf     1028    317    417    723
+buy records with IDs 168 matched scheduled candidates 168
+buying power 124 of 124 rejections on 66 names
+record period 2026-12-01 14:46:08.368148-05:00 2026-12-16 14:30:31.686347-05:00
+unique module,decision,ticker groups 168 with fills 43 rejected and no fill 124
+                                                 records  record_s    fill_s
+module                 route  deferred status                               
+meta_ranker            equity False    filled          3      7.01      8.09
+                                       rejected        3      7.53       NaN
+                              True     filled         11  61541.31  61556.01
+                                       rejected       22  61375.40       NaN
+                       option False    rejected        2      8.14       NaN
+                              True     filled          1  61544.35  78539.36
+                                       rejected        3  60798.13       NaN
+                                       unfilled        1  61337.33       NaN
+momentum_expansion     equity False    filled          1      2.83      3.64
+                                       rejected        2      2.73       NaN
+                              True     filled          1  61798.66  61800.89
+                                       rejected        3  61842.81       NaN
+                       option False    filled          2      5.40    377.98
+                              True     rejected        1  61735.75       NaN
+multi_ticker_swing_htf equity False    filled         15      4.76      5.58
+                                       rejected       47      4.40       NaN
+                              True     filled          9  61612.75  61615.69
+                                       rejected       35  61500.75       NaN
+                       option False    rejected        3      5.89       NaN
+                              True     rejected        3  61661.73       NaN
+Case coverage, scheduled decisions only
+watch   added  outside  retained  review  selected  unavailable
+ticker                                                         
+AAPL        0       94         0       0         0            5
+AMD         5       20        53      16         0            5
+APP         2       63         8      12         0           14
+GE          0       94         0       0         0            5
+LLY         0       85         0       0         0           10
+MU          9        7        51      23         4            5
+WMT         0       92         0       0         0            7
+                              et ticker                 module  rank  liquid_rank    watch                              action      gate_reason
+2026-11-25 14:36:12.438546-05:00    WMT     momentum_expansion 361.0         54.0  outside                               gated            top_n
+2026-11-25 14:36:12.438546-05:00     MU     momentum_expansion   NaN          NaN retained                               gated candidate_filter
+2026-11-25 14:36:12.438546-05:00    LLY     momentum_expansion   NaN          NaN  outside                               gated      in_universe
+2026-11-25 14:36:12.438546-05:00     GE     momentum_expansion   NaN          NaN  outside                               gated candidate_filter
+2026-11-25 14:36:12.438546-05:00    APP     momentum_expansion   NaN          NaN  outside                               gated candidate_filter
+2026-11-25 14:36:12.438546-05:00    AMD     momentum_expansion   NaN          NaN retained                               gated candidate_filter
+2026-11-25 14:36:12.438546-05:00   AAPL     momentum_expansion 317.0         42.0  outside                               gated            top_n
+2026-11-25 14:37:05.521299-05:00    WMT multi_ticker_swing_htf   NaN          NaN  outside                               gated   htf_rank_floor
+2026-11-25 14:37:05.521299-05:00     MU multi_ticker_swing_htf   4.0          1.0 selected                            selected             <NA>
+2026-11-25 14:37:05.521299-05:00   AAPL multi_ticker_swing_htf   NaN          NaN  outside                               gated   htf_rank_floor
+2026-11-25 14:37:05.521299-05:00    AMD multi_ticker_swing_htf  34.0         13.0 retained                               gated            top_k
+2026-11-25 14:37:05.521299-05:00    APP multi_ticker_swing_htf   NaN          NaN  outside                               gated   htf_rank_floor
+2026-11-25 14:37:05.521299-05:00     GE multi_ticker_swing_htf   NaN          NaN  outside                               gated   htf_rank_floor
+2026-11-25 14:37:05.521299-05:00    LLY multi_ticker_swing_htf   NaN          NaN  outside                               gated   htf_rank_floor
+2026-11-25 14:37:18.418344-05:00    WMT            meta_ranker   NaN          NaN  outside                               gated      combo_floor
+2026-11-25 14:37:18.418344-05:00     MU            meta_ranker  71.0         16.0    added                               gated            top_k
+2026-11-25 14:37:18.418344-05:00    LLY            meta_ranker   NaN          NaN  outside                               gated      combo_floor
+2026-11-25 14:37:18.418344-05:00    APP            meta_ranker   NaN          NaN  outside                               gated      combo_floor
+2026-11-25 14:37:18.418344-05:00    AMD            meta_ranker  31.0          7.0 retained                               gated            top_k
+2026-11-25 14:37:18.418344-05:00   AAPL            meta_ranker   NaN          NaN  outside                               gated      combo_floor
+2026-11-25 14:37:18.418344-05:00     GE            meta_ranker   NaN          NaN  outside                               gated      combo_floor
+2026-12-11 14:32:38.386478-05:00     MU     momentum_expansion   1.0          1.0 selected entry_trigger:pullback_continuation             <NA>
+2026-12-14 14:32:54.702065-05:00     MU     momentum_expansion   1.0          1.0 selected  entry_trigger:break_body_prev_high             <NA>
+2026-12-16 14:32:52.936989-05:00     MU     momentum_expansion   1.0          1.0 selected  entry_trigger:break_body_prev_high             <NA>
+First review per module and symbol
+                              et ticker                 module  rank  liquid_rank  watch action      gate_reason
+2026-11-24 14:36:32.744074-05:00     MU     momentum_expansion   NaN          NaN review  gated candidate_filter
+2026-11-24 14:37:25.505693-05:00     MU multi_ticker_swing_htf   NaN          NaN review  gated  liquidity_floor
+2026-12-02 14:36:43.124547-05:00    AMD     momentum_expansion   NaN          NaN review  gated candidate_filter
+2026-12-02 16:41:39.201700-05:00     MU            meta_ranker   NaN          NaN review  gated      combo_floor
+2026-12-02 16:41:39.201700-05:00    APP            meta_ranker   NaN          NaN review  gated      combo_floor
+2026-12-04 14:39:19.245370-05:00    AMD            meta_ranker  87.0         14.0 review  gated            top_k
+2026-12-09 14:29:23.556161-05:00    AMD multi_ticker_swing_htf   NaN          NaN review  gated   htf_rank_floor
+2026-12-09 14:32:32.260241-05:00    APP     momentum_expansion   NaN          NaN review  gated candidate_filter
+2026-12-16 MU270115C00800000 insufficient_options_buying_power

@@ -391,3 +391,9 @@ research/discord_ledger_2026-09-21/**
 !research/discord_ledger_2026-09-21/*.md
 !research/discord_ledger_2026-09-21/**/
 !research/discord_ledger_2026-09-21/**/*.py
+
+# Frozen swing experiment recipes and aggregate verification artifacts
+!research/swing_trees_2026-12-15/meta.json
+!research/swing_trees_2026-12-15/momentum_htf.json
+!research/swing_verification_2026-12-16/results/*.csv
+!research/swing_verification_2026-12-16/results/*.json

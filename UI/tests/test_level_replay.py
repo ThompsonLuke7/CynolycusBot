@@ -93,7 +93,7 @@ def test_flags_append_and_validate(tmp_path, monkeypatch):
 
 def test_dashboard_serves_page_days_and_flags(tmp_path, monkeypatch):
     from UI import level_replay_dashboard as dash
-    from UI.ui_chrome import CHART_LIB_URL
+    from UI.ui_chrome import CHART_LIB_SCRIPT
 
     monkeypatch.setattr(lr, "FLAGS_PATH", tmp_path / "flags.jsonl")
     monkeypatch.setattr(lr, "listed_days", lambda: ["2026-06-12"])
@@ -105,7 +105,7 @@ def test_dashboard_serves_page_days_and_flags(tmp_path, monkeypatch):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request("GET", "/")
         page = conn.getresponse().read().decode()
-        assert CHART_LIB_URL in page and "__NAV__" not in page and "__THEME__" not in page
+        assert CHART_LIB_SCRIPT in page and "__NAV__" not in page and "__THEME__" not in page
         conn.request("GET", "/api/days")
         assert json.loads(conn.getresponse().read())["days"][0]["day"] == "2026-06-12"
         body = json.dumps({"day": "2026-06-12", "kind": "other", "note": "x"})

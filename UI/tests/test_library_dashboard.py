@@ -47,7 +47,7 @@ def test_page_renders_with_shared_chrome(server):
     text = body.decode()
     assert status == 200 and "text/html" in ctype
     assert "cyno-nav" in text                      # shared nav injected
-    assert "/static/cynolycus_theme.css" in text   # shared theme linked
+    assert 'href="static/cynolycus_theme.css"' in text   # shared theme linked (relative)
     assert "__DEFAULT_TICKER__" not in text        # placeholder substituted
     assert "'AAPL'" in text
 

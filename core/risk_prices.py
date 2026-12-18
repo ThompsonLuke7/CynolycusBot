@@ -53,6 +53,7 @@ class CurrentUnderlyingPrices:
         self.bars_at = None
         #: symbol -> "quote" | "bar" | None, for audit of which source priced the stop.
         self.source: dict[str, str | None] = {}
+        self._observed: dict[str, dict] = {}
 
     def _fetch(self, method):
         """(payload, fetch time). The fetch time is taken AFTER the response."""
@@ -84,7 +85,13 @@ class CurrentUnderlyingPrices:
             if not (age <= self.max_age and 0 < bid <= ask
                     and math.isfinite(bid) and math.isfinite(ask)):
                 raise ValueError("stale or invalid quote")
-            return (bid + ask) / 2
+            mid = (bid + ask) / 2
+            self._observed[symbol] = {
+                "source": "quote", "feed": self.feed, "bid": bid, "ask": ask,
+                "spread": ask - bid, "price": mid, "age_seconds": age,
+                "quote_ts": str(q["t"]), "fetched_at": str(self.quotes_at),
+            }
+            return mid
         except (KeyError, ValueError, TypeError):
             return None
 
@@ -105,11 +112,20 @@ class CurrentUnderlyingPrices:
             close = float(b["c"])
             if not (age <= self.max_bar_age and close > 0 and math.isfinite(close)):
                 raise ValueError("stale or invalid bar")
+            self._observed[symbol] = {
+                "source": "bar", "feed": self.feed, "price": close, "age_seconds": age,
+                "bar_open_ts": str(b["t"]), "fetched_at": str(self.bars_at),
+            }
             return close
         except (KeyError, ValueError, TypeError):
             return None
 
+    def observation(self, symbol):
+        """Copy evidence from the last lookup without fetching a second price."""
+        return dict(self._observed.get(symbol, {"source": None, "feed": self.feed}))
+
     def get(self, symbol):
+        self._observed.pop(symbol, None)
         px = self._from_quote(symbol)
         if px is not None:
             self.source[symbol] = "quote"

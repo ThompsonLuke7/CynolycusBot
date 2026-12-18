@@ -535,7 +535,7 @@ let d=document.getElementById('rankDate').value;
 let c=document.getElementById('compareDate').value;
 let top=Number(document.getElementById('rankRows').value||15);
 let q='?top='+encodeURIComponent(top)+(d?'&date='+encodeURIComponent(d):'')+(c?'&compare='+encodeURIComponent(c):'');
-let r=await(await fetch('/api/rankings'+q)).json();
+let r=await(await fetch('api/rankings'+q)).json();
 document.getElementById('rankMeta').textContent=(r.selected_date||'-')+(r.compare_date?' vs '+r.compare_date:'')+' · history '+(r.history_exists?'saved':'missing');
 if((r.dates||[]).join('|')!==rankDatesKey){
   rankDatesKey=(r.dates||[]).join('|');
@@ -548,7 +548,7 @@ renderRankTable('bullRank',r.bullish_shift,'bull');
 renderRankTable('bearRank',r.bearish_shift,'bear');
 renderMovers(r.cross_day_movers);
 }
-async function tick(){let s=await(await fetch('/api/state')).json();
+async function tick(){let s=await(await fetch('api/state')).json();
 let live=!!s.config.live;
 document.getElementById('cfg').textContent=(live?'real money':'paper')+' · $'+f(s.config.target_notional,0);
 document.getElementById('cfg').className='pill '+(live?'live':'paper');
@@ -563,10 +563,10 @@ document.getElementById('scan').innerHTML='<tr><th>#</th><th class=t>ticker</th>
 document.getElementById('pos').innerHTML='<tr><th class=t>symbol</th><th>qty</th><th>entry</th><th>current</th><th>mkt val</th><th>unreal P/L</th><th>%</th></tr>'+
 (a.positions||[]).map(p=>{let c=p.upl>=0?'pos':'neg';return '<tr><td class=t>'+p.symbol+'</td><td>'+f(p.qty,0)+'</td><td>'+f(p.avg_entry)+'</td><td>'+f(p.current)+'</td><td>$'+f(p.mv,0)+'</td><td class='+c+'>$'+f(p.upl,0)+'</td><td class='+c+'>'+p.upl_pct+'%</td></tr>'}).join('');
 document.getElementById('hist').innerHTML=(s.history||[]).map(h=>h.ts+' — '+(h.profile||'paper')+' — '+(h.orders||0)+' orders').join('<br>')||'none yet';}
-async function setLive(v){await fetch('/api/set-live',{method:'POST',body:JSON.stringify({live:v})});tick();}
+async function setLive(v){await fetch('api/set-live',{method:'POST',body:JSON.stringify({live:v})});tick();}
 async function runLoop(){document.getElementById('msg').textContent='launching...';
 let body={top_k:Number(document.getElementById('topk').value||10),workers:Number(document.getElementById('workers').value||8),target_notional:Number(document.getElementById('target_notional').value||5000),refresh_chain:document.getElementById('refresh').checked};
-let r=await(await fetch('/api/run-loop',{method:'POST',body:JSON.stringify(body)})).json();
+let r=await(await fetch('api/run-loop',{method:'POST',body:JSON.stringify(body)})).json();
 document.getElementById('msg').textContent=r.started?('running ('+(r.live?'real money':'paper')+')'):('skipped: '+r.reason);}
 tick();loadRankings();setInterval(tick,5000);
 </script></body></html>""".replace("__THEME_LINK__", THEME_LINK).replace("__NAV_HTML__", NAV_HTML)

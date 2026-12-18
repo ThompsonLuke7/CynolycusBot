@@ -720,3 +720,23 @@ Writeup: [Identity sectors: a fixed business label per company](./sector_identit
 - Financial Modeling Prep, [Treasury Rates](https://site.financialmodelingprep.com/developer/docs/stable/treasury-rates), undated. Yahoo Finance, [Earnings Calendar](https://finance.yahoo.com/calendar/earnings), rolling calendar. Original vendor vintages incomplete.
 - Alpaca, [News](https://docs.alpaca.markets/us/reference/news-3), Google, [Google News](https://news.google.com/) and Federal Reserve Board, [RSS Feeds](https://www.federalreserve.gov/feeds/feeds.htm), rolling feeds. Archived headlines with incomplete original publisher links.
 - Kenneth R. French, [Detail for Daily Momentum Factor](https://mba.tuck.dartmouth.edu/pages/Faculty/ken.french/Data_Library/det_mom_factor_daily.html), undated. Lookback inspiration only.
+
+## 2026-12-17 — Swing verification and paper execution
+
+[Findings](./swing_verification_2026-12-16/README.md) and [replication guide](./swing_verification_2026-12-16/REPRODUCE.md).
+
+- XGBoost developers, [XGBoost GPU Support, 3.2 series](https://xgboost.readthedocs.io/en/release_3.2.0/gpu/index.html), undated. The installed version was 3.2.0.
+- Alpaca, [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars), [Retrieve Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2) and [Paper Trading](https://docs.alpaca.markets/us/docs/paper-trading), undated. Local exported histories and paper activity.
+- Alpaca, [News](https://docs.alpaca.markets/us/reference/news-3), Google, [Google News](https://news.google.com/) and Federal Reserve Board, [RSS Feeds](https://www.federalreserve.gov/feeds/feeds.htm), rolling feeds. Individual publisher provenance incomplete.
+- [Dec 15 source register](../swing_trees_2026-12-15/README.md#sources) for the reproduced context, rates, calendar and trend controls.
+
+## 2026-12-17 — Event-driven swing review and agentic coordination
+
+[Repository comparison, watch audit and proposed experiments](./agentic_coordination_2026-12-17.md). User brainstorm supplied privately on Dec 17.
+
+- Fengrui Hua et al., [Agentic Quantitative Trading: A Survey of Workflows, Systems, and Evaluation](https://arxiv.org/abs/2608.31041), August 31, 2026, preprint.
+- Haochen Luo et al., [QFinZero: A Unified Financial Toolchain for LLM-Based Trading Agents](https://aclanthology.org/2026.acl-demo.7/), ACL System Demonstrations, July 2026.
+- Tianyu Fan et al., [AI-Trader: Benchmarking Autonomous Agents in Real-Time Financial Markets](https://arxiv.org/abs/2512.10971), December 1, 2025, preprint.
+- HKU Business School, [Testing AI in the Real World – HKU Business School Released AI Agents’ Trading Performance](https://www.hkubs.hku.hk/media/press-release/testing-ai-in-the-real-world-hku-business-school-released-ai-agents-trading-performance/), July 14, 2026, press release.
+- NautilusTrader, [Architecture](https://nautilustrader.io/docs/latest/concepts/architecture/), rolling documentation, publication date unavailable.
+- Upstream sources for the existing local replay and cited paper audit include Alpaca [News](https://docs.alpaca.markets/us/reference/news-3) and [Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2), [Google News](https://news.google.com/) and Federal Reserve Board [RSS](https://www.federalreserve.gov/feeds/feeds.htm), rolling feeds or undated documentation. See the [original source register](./swing_verification_2026-12-16/README.md#sources) for coverage and provenance limits.

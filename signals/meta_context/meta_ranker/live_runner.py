@@ -59,6 +59,7 @@ from core.live_signal_audit import (
     build_signal_audit,
 )
 from signals.meta_context.meta_ranker.score import score_frame
+from signals.meta_context.meta_ranker.compatibility import DEFAULT_QUALITY_FLOOR
 from signals.meta_context.meta_ranker.ticker_state_publication import dollar_volume_20d
 from core.live_4h_exec import (
     ExecPolicy,
@@ -507,7 +508,7 @@ def main() -> int:
                     help="Min dollar_vol_pctile_252 to be eligible (generalizable; raises holdout return).")
     ap.add_argument("--combo-floor", type=float, default=0.90,
                     help="Min combo rank-pct to be eligible (confidence gate; generalizable).")
-    ap.add_argument("--quality-floor", type=float, default=0.4,
+    ap.add_argument("--quality-floor", type=float, default=DEFAULT_QUALITY_FLOOR,
                     help="Min raw s_quality to be eligible for a NEW entry. Backtested (Sep25-May26): "
                          "gating top-5 cross-in entries on s_quality>=0.4 lifts mean forward-close "
                          "from ~8.9%% to ~13.4%% and blocks pyramiding into blow-off tops (e.g. CAR). "
@@ -603,6 +604,12 @@ def main() -> int:
     # the floor — this is the backtested "cross-in + quality" entry rule.
     quality_by_ticker = top.set_index("ticker")["s_quality"].to_dict()
     quality_ok = {t: float(quality_by_ticker.get(t, float("-inf"))) >= args.quality_floor for t in targets}
+    if not any(quality_ok.values()) and "s_quality" in ranking_result.scored:
+        quality = pd.to_numeric(ranking_result.scored["s_quality"], errors="coerce")
+        if not quality.ge(args.quality_floor).any():
+            logger.warning("Meta %s: no raw quality score clears %g across %d names (max=%s). "
+                           "Check model and threshold compatibility. Entries remain gated.",
+                           bar, args.quality_floor, len(quality), quality.max())
     # Dollar-volume floor, NEW entries only: the same metric and threshold the
     # nervous-system liquidity rule applied (mean daily close*volume over the
     # last 20 cached bars; an unreadable metric fails closed, as it did there).

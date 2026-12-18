@@ -51,6 +51,14 @@ def import_tar(tar_path: Path, dest_root: Path = DEST, *, allow_config_mismatch:
     if res.get("smoke", {}).get("max_folds") or res.get("smoke", {}).get("n_trees_override"):
         print(f"WARNING: smoke-test run {res['smoke']}; not a result")
     final = dest_root / unit / stamp
+    if unit == "meta_ranker":
+        from signals.meta_context.meta_ranker.compatibility import check_import
+        check = check_import(roots[0], res["variants"])
+        with (roots[0] / "quality_preflight.json").open("x") as stream:
+            json.dump(check, stream, indent=2)
+        if check["incompatible"]:
+            print(f"WARNING: raw Meta quality floor incompatible with {check['incompatible']}. "
+                  "Preserving research results. Review quality_preflight.json before model replacement.")
     final.parent.mkdir(parents=True, exist_ok=True)
     roots[0].rename(final)
     tmp.rmdir()

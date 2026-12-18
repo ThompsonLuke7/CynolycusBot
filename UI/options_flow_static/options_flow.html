@@ -181,7 +181,7 @@ __NAV__
 </div>
 <script>
 'use strict';
-const S={tab:'live',live:null,daily:null,sort:{},filter:{},liveTimer:null,amethyst:'http://'+location.hostname+':8772/'};
+const S={tab:'live',live:null,daily:null,sort:{},filter:{},liveTimer:null,amethyst:cynoModuleHref('amethyst',8772)};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DASH='<span class=dim>–</span>';
@@ -358,12 +358,12 @@ function marketHours(){  // weekday 09:30-16:15 ET; holidays show as open with a
   const m=(+p.hour%24)*60+(+p.minute);return !['Sat','Sun'].includes(p.weekday)&&m>=570&&m<=975;}
 async function getJSON(url){const r=await fetch(url,{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;}
 async function loadLive(){
-  try{S.live=await getJSON('/api/live_overview?window='+$('liveWindow').value);renderLiveText();renderStatus();renderCoverage();
+  try{S.live=await getJSON('api/live_overview?window='+$('liveWindow').value);renderLiveText();renderStatus();renderCoverage();
     render('live',S.live.names);render('liveu',liveContractRows());markPresets();}
   catch(e){$('liveWarn').hidden=false;$('liveWarn').textContent='Live overview failed: '+e.message;}
 }
 async function loadDaily(){
-  try{S.daily=await getJSON('/api/daily_overview');renderDailyText();renderStatus();renderCoverage();renderAll();}
+  try{S.daily=await getJSON('api/daily_overview');renderDailyText();renderStatus();renderCoverage();renderAll();}
   catch(e){$('status').insertAdjacentHTML('beforeend','<span class=neg>Daily overview failed: '+esc(e.message)+'</span>');}
 }
 function scheduleLive(){clearTimeout(S.liveTimer);const caught=S.live&&S.live.status&&S.live.status.caught_up;

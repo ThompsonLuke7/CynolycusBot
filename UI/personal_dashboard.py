@@ -500,17 +500,17 @@ function render(d){let r=d.report,s=d.status,tk=d.token||{};let b=[];
   +(cl.length?'Correlated clusters (daily corr ≥ '+r.config.cluster_corr+'): '+cl.map(c=>esc(c.join(' + '))).join('; ')+'. ':'No correlated clusters. ')
   +(h?'Risk tiles replay '+h.n_days+' sessions ('+esc(h.start)+' to '+esc(h.end)+') on today\'s exposures, delta-linear with each long option\'s loss capped at its premium; no gamma, decay, or IV moves, so option upside is understated.'+(h.excluded.length?' Left out for short history: '+esc(h.excluded.join(', '))+'.':''):'');
  $('#watchlist').innerHTML=r.watchlist.map(w=>'<tr><td><b>'+esc(w.ticker)+'</b>'+(w.held?' <span class="tag on">held</span>':'')+(w.look_through&&w.look_through.verified?'<div class=small>'+num(w.look_through.leverage,0)+'× '+esc(w.look_through.underlying)+'</div>':'')+'</td><td class=num>'+usd(w.mark??w.close,2)+'</td><td class=num>'+spct(w.net_pct==null?null:w.net_pct/100)+'</td><td class=num>'+spct(w.vs_sma200,0)+'</td><td>'+momTag(w.momentum)+'</td><td class=num>'+num(w.beta_spy,2)+'</td><td class=num>'+pct(w.vol,0)+'</td><td>'+earnCell(w.earnings)+'</td><td class=small>'+esc(w.theme||'—')+'</td><td class=small>'+esc(w.note)+'</td><td><button class=lnk data-chart="'+esc(w.ticker)+'">chart</button><button class=x title="Remove" data-t="'+esc(w.ticker)+'">×</button></td></tr>').join('')||'<tr><td colspan=11>Empty. Add a ticker above.</td></tr>';
- document.querySelectorAll('button.x[data-t]').forEach(el=>el.onclick=()=>post('/api/watchlist/remove',{ticker:el.dataset.t}));
+ document.querySelectorAll('button.x[data-t]').forEach(el=>el.onclick=()=>post('api/watchlist/remove',{ticker:el.dataset.t}));
  document.querySelectorAll('button.lnk[data-chart]').forEach(el=>el.onclick=()=>{H.sel=null;H.ticker=el.dataset.chart;H.tf='ticker';hChart();$('#history').scrollIntoView({behavior:'smooth'})});
  let m=r.momentum,rec=m.record||{},cum=rec.cumulative||{};
  $('#sleeve').innerHTML=m.decision_date?('<div>Decision '+esc(m.decision_date)+' (next '+esc(rec.next_decision||'?')+'): '+m.sleeve.map(x=>'<span class=tag>'+esc(x)+'</span>').join(' ')+'</div>'
   +'<div class=small style="margin-top:6px">Forward shadow since 2026-10-05, marked through '+esc(rec.marked_through||'?')+': top-300 sleeve '+esc(cum.mom_top300??'?')+'%, 70/30 blend '+esc(cum.core_sat_300??'?')+'%, SPY '+esc(cum.spy??'?')+'%. Ranks use bars up to the decision date; 12-1 momentum skips the latest month by design.</div>'):'Momentum ranking unavailable.';
  $('#footer').innerHTML='Daily bars through '+esc(r.data.bars_through||'—')+' (Alpaca SIP, split+dividend adjusted; Data/personal/bars_1d). Earnings: Yahoo via yfinance; consensus may not be point-in-time. Themes are dynamic labels that churn weekly and can be wrong. Flags are logged once per day to Data/personal/flag_log.jsonl so they can be tested later.';
 }
-async function load(force){clearTimeout(timer);try{let resp=await fetch('/api/portfolio'+(force?'?force=1':''),{cache:'no-store'});let d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');render(d);
+async function load(force){clearTimeout(timer);try{let resp=await fetch('api/portfolio'+(force?'?force=1':''),{cache:'no-store'});let d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');render(d);
  timer=setTimeout(load,d.status.state==='syncing'||d.status.state==='never'?2000:60000);}catch(e){$('#banners').innerHTML='<div class="banner error">'+esc(e.message)+'</div>';timer=setTimeout(load,15000)}}
 async function post(path,body){$('#watcherr').textContent='';try{let resp=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');render(d);clearTimeout(timer);timer=setTimeout(load,2000)}catch(e){$('#watcherr').textContent=e.message}}
-$('#watchform').onsubmit=e=>{e.preventDefault();let f=e.target;post('/api/watchlist',{ticker:f.ticker.value,note:f.note.value}).then(()=>{if(!$('#watcherr').textContent)f.reset()})};
+$('#watchform').onsubmit=e=>{e.preventDefault();let f=e.target;post('api/watchlist',{ticker:f.ticker.value,note:f.note.value}).then(()=>{if(!$('#watcherr').textContent)f.reset()})};
 // ---------- trade history ----------
 const H={rep:null,sel:null,ticker:null,tf:'1d',sort:{k:'open_time',d:-1},gsel:null,timer:null};
 const HG={b_type:'Type',b_year:'Year opened',b_dte:'DTE at entry',b_hold:'Holding time',b_moneyness:'Moneyness at entry',b_trend:'Trend at entry (50-day avg)',b_extension:'Distance from 20-day high',b_into_entry:'Move since prior close',b_entry_time:'Entry time (ET)',b_spy:'SPY regime at entry',b_size:'Position size',b_class:'Underlying class',b_earnings:'Earnings',b_entry_style:'Entry style (dip / momentum)',b_exit_trigger:'Exit trigger',b_exit:'Exit',b_scaled:'Scaling',chart_symbol:'Underlying'};
@@ -580,8 +580,8 @@ function reviewHtml(e){let c=e.ctx||{},L=[],M=v=>v==null?'—':sgn(v),P=(v,d=1)=
  return L.length?'<div style="display:grid;gap:4px">'+L.map(x=>'<div>'+x+'</div>').join('')+'</div>':''}
 async function hChart(){document.querySelectorAll('#ct_tf button').forEach(b=>b.classList.toggle('on',b.dataset.tf===H.tf));
  let ep=H.sel&&H.rep?H.rep.episodes.find(e=>e.id===H.sel):null,url;
- if(H.tf==='ticker'){let t=H.ticker||(ep&&ep.chart_symbol);if(!t)return;H.ticker=t;url='/api/history/chart?ticker='+encodeURIComponent(t)}
- else{if(!ep)return;url='/api/history/chart?id='+ep.id+'&tf='+H.tf}
+ if(H.tf==='ticker'){let t=H.ticker||(ep&&ep.chart_symbol);if(!t)return;H.ticker=t;url='api/history/chart?ticker='+encodeURIComponent(t)}
+ else{if(!ep)return;url='api/history/chart?id='+ep.id+'&tf='+H.tf}
  $('#ct_title').textContent=ep&&H.tf!=='ticker'?(ep.kind==='option'?ep.underlying+' '+ep.expiry+' '+ep.strike+' '+ep.put_call:ep.symbol):H.ticker+': all trades';
  $('#ct_sub').innerHTML=ep&&H.tf!=='ticker'?esc(ep.open_date)+' → '+esc(ep.close_date||'open')+' · '+(ep.pnl!=null?sgn(ep.pnl)+' ('+pct(ep.return_pct,0,true)+')':ep.unrealized!=null?'<i>'+sgn(ep.unrealized)+' unrealized</i>':'P&L unknown')+(ep.kind==='option'?' · bars: '+esc(ep.chart_symbol):''):'Loading…';
  $('#ct_notes').textContent='Loading bars…';$('#ct_fills').innerHTML='';$('#ct_review').innerHTML='';
@@ -602,7 +602,7 @@ async function hChart(){document.querySelectorAll('#ct_tf button').forEach(b=>b.
 document.querySelectorAll('#ct_tf button').forEach(b=>b.onclick=()=>{H.tf=b.dataset.tf;hChart()});
 document.querySelectorAll('th[data-sort]').forEach(th=>{th.style.cursor='pointer';th.onclick=()=>{let k=th.dataset.sort;H.sort=H.sort.k===k?{k,d:-H.sort.d}:{k,d:-1};hRender()}});
 ['#f_type','#f_side','#f_outcome','#f_year'].forEach(s=>$(s).onchange=hRender);$('#f_sym').oninput=hRender;$('#f_group').onchange=()=>{H.gsel=null;hRender()};
-async function hLoad(force,full){clearTimeout(H.timer);try{let resp=await fetch('/api/history'+(full?'?full=1':force?'?force=1':''),{cache:'no-store'}),d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');
+async function hLoad(force,full){clearTimeout(H.timer);try{let resp=await fetch('api/history'+(full?'?full=1':force?'?force=1':''),{cache:'no-store'}),d=await resp.json();if(!resp.ok)throw Error(d.error||'request failed');
  let s=d.status,first=!H.rep&&d.report;H.rep=d.report||H.rep;
  $('#hsync').textContent=(s.state==='syncing'?'syncing ('+(s.phase||'')+')… ':'')+(s.error?'last sync failed: '+s.error+' ':'')+(H.rep?'built '+when(H.rep.generated_at):'');
  if(H.rep){if(first||$('#f_year').options.length<2){let yrs=[...new Set(H.rep.episodes.map(e=>e.open_date.slice(0,4)))].sort().reverse();$('#f_year').innerHTML='<option value=all>All</option>'+yrs.map(y=>'<option>'+y+'</option>').join('');

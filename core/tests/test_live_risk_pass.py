@@ -240,3 +240,41 @@ def test_risk_exit_action_matches_the_4h_reason_strings():
                             cfg=RiskPassConfig())
     four_h = exit_action(gain, 1, 0, False, DEALER, peak_gain=peak)
     assert risk == four_h == ("exit", "stop_-50%")
+
+
+def test_trigger_quote_is_the_same_one_that_drove_the_stop(monkeypatch):
+    import pandas as pd
+    from core import risk_prices
+    from core.live_4h_exec import closed_trade_record
+
+    now = pd.Timestamp("2026-08-13 15:00:00Z")
+    monkeypatch.setattr(risk_prices, "_utc_now", lambda: now)
+    client = _Client()
+    calls = []
+
+    def quotes(**kwargs):
+        calls.append(kwargs)
+        return {"quotes": {"HPE": {"t": "2026-08-13T14:59:55Z", "bp": 93, "ap": 95}}}
+
+    client.get_stock_quotes = quotes
+    result = _eval(_managed(u_entry=100, u_atr=4), _pos(cur=.90), client=client)
+    assert result.plan == [(HPE, "sell", 52, "underlying_stop_-1.5atr", "option")]
+    state = result.exit_context[HPE][1]
+    row = closed_trade_record(module="m", bar=now, ticker="HPE", order_symbol=HPE,
+                              route="option", qty=52, exit_reason=result.plan[0][3],
+                              entry_avg_price=.92, exit_fill_price=.9, realized_pnl=-104,
+                              entry_state=state, order_id="id")
+    e = row["stop_evidence"]
+    assert e["price"] == e["threshold"] == 94 and e["spread"] == 2
+    assert e["age_seconds"] == 5 and e["source"] == "quote"
+    assert calls == [{"symbols": "HPE", "feed": e["feed"]}]
+
+
+def test_trace_failure_never_blocks_stop_or_reuses_old_evidence():
+    from core.live_4h_exec import stop_context
+    state = dict(u_entry=100, u_atr=4, stop_evidence={"price": 104})
+    def broken():
+        raise ValueError("missing metadata")
+    assert "stop_evidence" not in stop_context(
+        state, "underlying_stop_-1.5atr", DEALER, 94, path="test", source="provided", observation=broken)
+    assert "stop_evidence" not in stop_context(state, "horizon", DEALER, 101, path="test", source="provided")

@@ -93,7 +93,7 @@ def test_missing_stream_says_so(tmp_path):
     app = AmethystDashboardApp(bars_root=tmp_path, live_flow=LiveOptionFlow(root=tmp_path, status_path=tmp_path / "x"))
     out = app.live_flow({"symbol": "QQQ"})
     assert out["status"]["lines"] == 0 and out["rows"] == [] and out["summary"] is None
-    assert "/api/live_flow?" in _PAGE and "id=tapeSource" in _PAGE and "createSeriesMarkers" in _PAGE
+    assert "'api/live_flow?" in _PAGE and "id=tapeSource" in _PAGE and "createSeriesMarkers" in _PAGE
 
 
 def test_daily_swing_view_serves_history_scanner_and_markers(tmp_path):
@@ -135,4 +135,4 @@ def test_daily_swing_view_serves_history_scanner_and_markers(tmp_path):
     result = scan.query(symbol="XYZ", scope="all")
     assert result["scanner_date"] == "2026-12-16" and result["scanner"][0]["symbol"] == "XYZ"
     assert result["scanner"][0]["top_contract"].startswith("01-15 105C +5,100 OI")
-    assert "/api/daily_flow?" in _PAGE and "value=daily" in _PAGE
+    assert "'api/daily_flow?" in _PAGE and "value=daily" in _PAGE

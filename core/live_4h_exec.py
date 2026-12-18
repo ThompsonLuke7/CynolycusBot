@@ -346,6 +346,25 @@ def underlying_stop_level(policy: ExecPolicy, u_entry, u_atr) -> float | None:
     return float(u_entry) - float(policy.underlying_stop_atr) * float(u_atr)
 
 
+def stop_context(state, reason, policy, u_now, *, path, source, observation=None):
+    """Copy the exact observation behind this exit. A retry must not inherit a prior trigger."""
+    context = dict(state)
+    context.pop("stop_evidence", None)
+    if not str(reason).startswith("underlying_stop_"):
+        return context
+    try:
+        entry, atr = state["u_entry"], state["u_atr"]
+        context["stop_evidence"] = {
+            "path": path, "decision_ts": now_utc_iso(), "source": source,
+            "basis": float(entry), "atr": float(atr), "entry_bar": str(state.get("entry_bar") or ""),
+            "basis_source": state.get("u_basis_source"), "threshold": underlying_stop_level(policy, entry, atr),
+            "price": float(u_now), **(observation() if observation else {}),
+        }
+    except Exception:
+        logger.exception("Stop observation unavailable, preserving exit")
+    return context
+
+
 def exit_action(gain, runs_held, bars_out, trimmed, policy: ExecPolicy,
                 *, peak_gain=None, route: str = "equity",
                 u_entry=None, u_now=None, u_atr=None, dte=None,
@@ -884,7 +903,9 @@ def build_mixed_plan(
         if action == "exit":
             out.plan.append((sym, "sell", held, reason, route))
             out.order_audits[sym] = _sell_audit(tkr, sym, held, route)
-            out.exit_context[sym] = (tkr, dict(st))
+            out.exit_context[sym] = (tkr, stop_context(
+                st, reason, policy, u_now, path="scheduled",
+                source="provided" if underlying_fn else "cached_4h_close"))
             continue
         if action == "trim":
             q = min(held, int(st.get("trim_remaining_qty") or trim_quantity(policy.scale_frac, held)))
@@ -1279,6 +1300,8 @@ def closed_trade_record(*, module, bar, ticker, order_symbol, route, qty, exit_r
         "entry_filled_qty": es.get("entry_filled_qty"),
         "u_entry": es.get("u_entry"),
         "u_atr": es.get("u_atr"),
+        **({"stop_evidence": es["stop_evidence"]} if es.get("stop_evidence")
+           and str(exit_reason).startswith("underlying_stop_") else {}),
         # The entry rule that opened the position (momentum: break_body_prev_high
         # / pullback_continuation). Null for modules without one, and for
         # positions whose state predates the signal audit — null is UNKNOWN.

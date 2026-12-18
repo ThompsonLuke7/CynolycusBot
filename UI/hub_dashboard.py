@@ -545,7 +545,9 @@ class HubHandler(BaseHTTPRequestHandler):
                         "tradeable": d.tradeable, "up": False}
                        for d in self._app().dashboards]
             config = json.dumps(initial).replace("<", "\\u003c")
-            page = _PAGE.replace("</head>", '<script id="dashboard-config" type="application/json">'
+            # data-hub-port lets hub.js tell direct access (this port) from the gateway.
+            page = _PAGE.replace("</head>", '<script id="dashboard-config" type="application/json" '
+                                 f'data-hub-port="{self.server.server_address[1]}">'
                                  + config + '</script></head>')
             self._send(page.encode("utf-8"), ctype="text/html; charset=utf-8")
         elif path in _HUB_ASSETS:

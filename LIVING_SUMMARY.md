@@ -3255,3 +3255,15 @@ Tests 46 passed; headless checks (perf/family/light/picker/zoom/W45/prefs) OK; p
 {2026-12-16 02:02 ET} {agent: Claude} {context-block@3, retrain kit, identity sectors}
 User OK: context-block@3 adopted (identity sectors; ctx_sector_margin gone; correlation table refused). 1h matrix @3; kit re-exported and swapped 02:00: spy@8, swing30@4 (IEX; SIP rebuild = @5), momentum@3, meta@7, levels@2 (prereg amendment). Every part: same rows, only ctx_* sector cols changed; era scan arm-X flags 8/8/2 -> 0; 101 tests pass.
 @2 matrix/kit archived (training_export_1h_clock_v2_ctx2_20261214, _archive/cynolycus_retrain_ctx2_20261215); swing_trees/verification froze @2 configs, so point KIT at the archive. Next: upload kit + Colab run; residual XLC pre-2018 vs-sector gap (2.8 pp of 2017).
+
+{2026-12-17 00:21 ET} {agent: Codex} {swing verification, stop evidence, Meta compatibility, persistent watch}
+research/swing_verification_2026-12-16 verified 94 local closing fits (34,473,000 identical scores), seven replays, base parity and 120 list comparisons. Added stop evidence, quality warnings and 99 immutable shadow snapshots. MU caught by HTF Nov 25, Dec 16 Momentum blocked by buying power.
+194 focused tests passed. 124/168 linked Dec paper buy attempts rejected for buying power. Next replay capital allocation under unchanged risk and run full Colab @3/@7. No deployment or order changes.
+
+{2026-12-17 01:00 ET} {agent: Codex} {swing coordination, watch evidence}
+research/agentic_coordination_2026-12-17.md and source register compare the brainstorm with active and parked systems. Embedded audit replayed 99 snapshots, 39 of 581 fresh selections had new watch evidence. MU Nov 25 caught without a new fact at entry, three later selections blocked by buying power.
+3 watch tests passed and 36 internal links checked. No trading changes. Next log evidence independently of selection and replay pre-order capacity before testing an advisory model.
+
+{2026-12-17 01:10 ET} {agent: Claude} {UI remote access: single-origin gateway for the Cloudflare tunnel}
+Added UI/gateway.py (stdlib, started by combined_server on 127.0.0.1:8800): /<nav key>/ -> module port with the prefix stripped, else hub. Host allowlist CYNO_GATEWAY_HOSTS (set in .env), cross-origin writes refused, SSE streamed. All module pages now use relative URLs; nav and hub use port links when opened directly, /<key>/ through the gateway.
+331 UI tests pass (19 new, incl. a relative-URL guard); headless Chrome smoke on spare ports OK, live server untouched. Next: user restarts combined_server, points the tunnel route at localhost:8800, turns on Protect with Access, and checks unauthenticated curl is refused.

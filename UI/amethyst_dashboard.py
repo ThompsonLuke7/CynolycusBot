@@ -969,7 +969,7 @@ async function loadTape(advance){
   const {live,daily,scopeAll}=syncTapeControls(),status=document.getElementById('tapeStatus');let next=live?3000:30000;
   if(daily){next=600000;
     if(!document.hidden){try{const qs=new URLSearchParams({symbol:DATA.symbol,flow_scope:scopeAll?'all':'symbol',sort:['symbol','opened','calls','puts','vol_z'].includes(TAPE.sort)?TAPE.sort:'vol_z'});
-      const r=await fetch('/api/daily_flow?'+qs.toString(),{cache:'no-store'}),flow=await r.json();if(seq!==TAPE.seq)return;if(!r.ok)throw new Error(flow.error||('HTTP '+r.status));
+      const r=await fetch('api/daily_flow?'+qs.toString(),{cache:'no-store'}),flow=await r.json();if(seq!==TAPE.seq)return;if(!r.ok)throw new Error(flow.error||('HTTP '+r.status));
       renderDaily(flow);TAPE.markers=(flow.markers||[]).map(m=>({...m,daily:true}));syncMarkers();}
       catch(err){if(seq!==TAPE.seq)return;status.innerHTML='<span class=err>'+esc(String(err.message||err))+'</span>';}}
     TAPE.timer=setTimeout(()=>loadTape(true),next);return;}
@@ -978,7 +978,7 @@ async function loadTape(advance){
     if(live){qs.set('flow_scope',document.getElementById('tapeScope').value);qs.set('side',document.getElementById('tapeSide').value);}
     else{qs.set('advance',String(advance));qs.set('multi',String(document.getElementById('tapeMulti').checked));if(advance)status.textContent='loading trades...';}
     if(TAPE.strike!=null)qs.set('strike',TAPE.strike);
-    try{const r=await fetch((live?'/api/live_flow?':'/api/flow?')+qs.toString(),{cache:'no-store'}),flow=await r.json();if(seq!==TAPE.seq)return;if(!r.ok)throw new Error(flow.error||('HTTP '+r.status));
+    try{const r=await fetch((live?'api/live_flow?':'api/flow?')+qs.toString(),{cache:'no-store'}),flow=await r.json();if(seq!==TAPE.seq)return;if(!r.ok)throw new Error(flow.error||('HTTP '+r.status));
       if(live)renderLive(flow);else{renderTape(flow);if(flow.backfilling&&!flow.error)next=6000;}
       TAPE.markers=flow.markers||[];syncMarkers();}
     catch(err){if(seq!==TAPE.seq)return;status.innerHTML='<span class=err>'+esc(String(err.message||err))+'</span>';}
@@ -1146,7 +1146,7 @@ async function load(){
 }
 async function fetchView({symbol,days,expiration_scope,window_pct}){
   const qs=new URLSearchParams({symbol,days,scope:expiration_scope,window_pct});
-  const response=await fetch('/api/view?'+qs,{cache:'no-store'}),view=await response.json();
+  const response=await fetch('api/view?'+qs,{cache:'no-store'}),view=await response.json();
   if(!response.ok)throw new Error(view.error||('HTTP '+response.status));
   return view;
 }
@@ -1174,7 +1174,7 @@ function setTimeframe(tf){TF=tf;document.querySelectorAll('[data-tf]').forEach(b
 async function refreshIntraday(redraw=true,forceBars=false){
   if(!DATA||MARKET_REFRESHING)return;MARKET_REFRESHING=true;const symbol=DATA.symbol;
   const includeBars=forceBars||!LAST_INTRADAY_BARS_FETCH||Date.now()-LAST_INTRADAY_BARS_FETCH>=60000;
-  try{const r=await fetch('/api/intraday?'+new URLSearchParams({symbol,include_bars:String(includeBars)}),{cache:'no-store'});const intraday=await r.json();if(!r.ok)throw new Error(intraday.error||('HTTP '+r.status));if(DATA&&DATA.symbol===symbol){const prior=DATA.intraday||{};if(includeBars){LAST_INTRADAY_BARS_FETCH=Date.now();}else{intraday.bars=prior.bars||[];intraday.bars_as_of=prior.bars_as_of||intraday.bars_as_of;intraday.bars_error=prior.bars_error||intraday.bars_error;intraday.extended_bars=prior.extended_bars||[];intraday.extended_as_of=prior.extended_as_of;}DATA.intraday=intraday;}}
+  try{const r=await fetch('api/intraday?'+new URLSearchParams({symbol,include_bars:String(includeBars)}),{cache:'no-store'});const intraday=await r.json();if(!r.ok)throw new Error(intraday.error||('HTTP '+r.status));if(DATA&&DATA.symbol===symbol){const prior=DATA.intraday||{};if(includeBars){LAST_INTRADAY_BARS_FETCH=Date.now();}else{intraday.bars=prior.bars||[];intraday.bars_as_of=prior.bars_as_of||intraday.bars_as_of;intraday.bars_error=prior.bars_error||intraday.bars_error;intraday.extended_bars=prior.extended_bars||[];intraday.extended_as_of=prior.extended_as_of;}DATA.intraday=intraday;}}
   catch(err){if(DATA&&DATA.symbol===symbol){const prior=DATA.intraday||{},staleQuote=prior.live_quote?{...prior.live_quote,fresh:false}:null;DATA.intraday={...prior,feed:'IEX',bars:prior.bars||[],live_quote:staleQuote,live_bar:null,error:String(err),quote_error:String(err)};}}
   finally{MARKET_REFRESHING=false;}
   if(redraw&&DATA&&DATA.symbol===symbol){renderQuoteHeader();renderLevels(DATA.levels||{});updateIndicatorControls();redrawLevels();}

@@ -1,0 +1,94 @@
+{
+  "python": "3.12.3",
+  "packages": {
+    "xgboost": "3.2.0",
+    "pandas": "2.3.2",
+    "numpy": "2.2.6",
+    "pyarrow": "23.0.0",
+    "scipy": "1.13.1",
+    "scikit-learn": "1.6.1"
+  },
+  "sha256": {
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/bundle_manifest.json": "9de143b3c2e16070ab4ddc51a8afb8c81e3cfdadae24abbb8908a208bac76f85",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/closes.parquet": "3ecd9fda86237c31af000e633c0760d90dfb0fa4e5821346b80c84026fca9a34",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2019.parquet": "9a917adafeb2a838981d572cb4d6dda34d3531b5d8a1ea589814147d46f7e0f3",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2020.parquet": "4039bddf598a371487532ce3365570447c2aac4a5e6941417721a74cc1227017",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2021.parquet": "e6c5845c20ee167c9be4b788c6dec0df409f3fc59f07b4be8ad510335d0d0adb",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2022.parquet": "676987d31ed67deb22b1f391d96aa4248b8511932b5d4b6282d870346ad8e040",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2023.parquet": "110269534a7d06e7cd49e2d4014e483a9787a536563cda02410df869767971b4",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2024.parquet": "7e1a5efda2779dafa65d4cb2c532a1e26361d3a3f1fdafcf8095ddabb8103ce6",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2025.parquet": "576c7757d2fa68c7a1c12d39c127387ea85cc85297d90ffecb9fb4b99ce10673",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/meta_ranker/meta_2026.parquet": "ef4656c622e5499fb7a080f78de63604c9ebd41004ec3ec328c15b05f76717e8",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/bundle_manifest.json": "4c295bd4a50e02e18f93b6f54c6b6cfa48bac0f1377c2dc0e7c16396e763db7a",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/closes.parquet": "3ecd9fda86237c31af000e633c0760d90dfb0fa4e5821346b80c84026fca9a34",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2017.parquet": "a9fbc517a2a21b06a6b521b13f8129f59b1e9b5227acace405b1864c6ef77558",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2018.parquet": "e0e74744192fa062b29db84b94a5c4e1fdd62c98b92366bba346a39dc3270586",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2019.parquet": "2301f4cb416ddbc4b1749d882ca3b3b99f5daaf6d6f3b4eb766914914da3729b",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2020.parquet": "b9a7a321c47625cc42dc542f0650199b0c4e4b804f4abd7409ba3f933730be06",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2021.parquet": "823ba44f9d80eaa1fb0a2b116d366d708e09712b7ca44e465c7ccf9c7ae3dac4",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2022.parquet": "88d19db4868686cfccee4b0291e5dd6bc63a914e401252d1c65a97cef153dada",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2023.parquet": "0763ef882b4261e5683bf7372967256f36a3140985a3c7e742ea6c12aad17c6d",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2024.parquet": "27a61e85e01593c50286b334c87f03b0b82936d5a4664422a546f5b9e1126cd9",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2025.parquet": "0e8305b9b1d5fb7e6c86695d2e92aad016047d471431b82a362afd23fe60796c",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles/momentum_htf_1h/matrix_2026.parquet": "1634d9ad202713415c99dbb7363b5305569f235408dbb7cef195531cdd46e567",
+    "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/retrain_all.ipynb": "5431c996e24c27d8fd2617a577d8a1c64ed8799edb139dfcd7600bd684e7058a",
+    "research/swing_alignment_2026-12-15/experiment.py": "a169d794c235415c8201072e0fe0389de789218798a0f0a38372ed1a004280e7",
+    "research/swing_alignment_2026-12-15/extension.py": "701d130e6852c6d105d07eea6cb90fd395787762bed138fd5623ed18d77359c9",
+    "research/swing_alignment_2026-12-15/price.py": "afabdc52cd23aea66bab8ba119e8d93db77f55cbfbd949599e2942e7e6b9d508",
+    "research/swing_alignment_2026-12-15/snapshot.py": "ed8b7ae936d468895888224623c4e5c41a8dead1edbeea34a587f8281b38ee34",
+    "research/swing_alignment_2026-12-15/tails.py": "ee2db510e927ce041ab2aa9d89af6289f4c1a43a8f2206229e5cd613dc6b6e5c",
+    "research/swing_alignment_2026-12-15/test_alignment.py": "77f1456af4d1ecf03abbc5d64c70b8517489350a8b294a0b63c230b9c04ac0cd",
+    "research/swing_trees_2026-12-15/baseline.py": "1f0bb310a87e9da868a6818fee08962758609373a8019dff16de2dd2bde0daa6",
+    "research/swing_trees_2026-12-15/combination.py": "5346711aa78e2b3e78bb117cb7ef1a94d82591a818b49cc17d24e7165b36577b",
+    "research/swing_trees_2026-12-15/context.py": "f3ab697f0dc15e94bbc5726c67edee70dd2d44a296f9674ec2b94a72b6fbde06",
+    "research/swing_trees_2026-12-15/episodes.py": "f34094cd8d32f28aafdc1801853d0eb5c73e995004613b76a045a7ecbd246431",
+    "research/swing_trees_2026-12-15/evidence.py": "6e993b7647cfb6e3d452e0a6163cdfe32ded2e0d80aa29e4ea19756f14b9f9e7",
+    "research/swing_trees_2026-12-15/exits.py": "e4adcc78c00055f6b88212bc0dd79b6c45dfc3e3c07b95043b24d90936d97c04",
+    "research/swing_trees_2026-12-15/fit.py": "aa5020c4bd49c70e5621cadc4862e2c2a0b5465dd0728645cbd5ea46599063fd",
+    "research/swing_trees_2026-12-15/judge.py": "183f54a55d621775f2be9e84ad00fe1b370cb123d9037efe0d70bf44dba0245f",
+    "research/swing_trees_2026-12-15/meta.json": "af67b5d65169483976497f170469526455bd82331efefb79f1f28c6a3581da74",
+    "research/swing_trees_2026-12-15/momentum_htf.json": "ca85821736d4c434510729ee3558115183f5f32fa745f7888a3996871d2abd36",
+    "research/swing_trees_2026-12-15/paper.py": "10acac11f2355b31b8d6f426abf581364e55859e12e622db99360f58dc715c07",
+    "research/swing_trees_2026-12-15/parent.py": "801f5e2d749d947e912ffeeb155411e43943cc01cc17f45e0513bd0427f0b2dd",
+    "research/swing_trees_2026-12-15/sensitivity.py": "2865fb845a42b42d1e4783e6fd58d930af2dfad4afe3be5d0bdf68bedadcf159",
+    "research/swing_trees_2026-12-15/stops.py": "534025ff9aab32068e3ed2a7dfc80415e5ce97c3e0cafca1a50a4ea2188a12de",
+    "research/swing_trees_2026-12-15/test_replay.py": "7a207ac1917ba33a439b211431a30adba288015a51ca27fb8269d70cdd7856e9",
+    "research/swing_trees_2026-12-15/treasury.py": "b325bc8492d8de723bfdb134b9f748ab8a1441952ebfe54ee2941c179d7a8c45",
+    "research/swing_trees_2026-12-15/verify.py": "66aeb53b10fff848f60cd8ed6539a2543437335e29c97f2ee0e4c7e40709a395",
+    "research/swing_verification_2026-12-16/audit.py": "4bda8df5634ab571f58530ede7d8e38bd26de09804d58e86d00cf39f0f7c73cf",
+    "research/swing_verification_2026-12-16/refit.py": "8223211d276470a2ff5f06aaf38b9716688e74d1cc3913e380cc265e8aa1254b",
+    "research/swing_verification_2026-12-16/replay.py": "860e808e114f6df275b017cf95600915c50559bc97dbf1ee68fca20caa162b56",
+    "strategies/model_training/retrain/common.py": "2562d2453510c635eb7c8af0eb377d739e1d46c3d81503dfc37f931847a30da3",
+    "strategies/model_training/retrain/xsec.py": "67d2a8675d971129ef4ef935af5f4b40006f45d243e2ad14bd752d465519de96"
+  },
+  "reports": {
+    "verify": {
+      "sha256": "ca1ef52489fef8c82dac2d48c7c9dc91046af71241938373cd9d58ee1acf1f30",
+      "matched": true
+    },
+    "judge": {
+      "sha256": "fd7533ecea9e46dab1966425c67655250b527f6549a1687957040ed03c8155b3",
+      "matched": true
+    },
+    "combination": {
+      "sha256": "f54e7738ac87aa767c9bcf2b1cb526c3135dc4032463c650fdbd64295649d0bb",
+      "matched": true
+    },
+    "sensitivity": {
+      "sha256": "4c8c5085cb78c2039083ea72624f587971246b3c716246d97b76379813abe9c7",
+      "matched": true
+    },
+    "episodes": {
+      "sha256": "55e8ec77a306aec6c2ee72942d6748b18780699f4882939c1a7e4e1b1f25d746",
+      "matched": true
+    },
+    "context": {
+      "sha256": "dcf4ed5760067961fd1cd3b3bb909d176bfedd50d8190b02cc09a26a266587de",
+      "matched": true
+    },
+    "baseline": {
+      "sha256": "27bf86faab3abcb97f9dbcdbd1399990fb7aa26d51e94336142b74e20820aade",
+      "matched": true
+    }
+  }
+}

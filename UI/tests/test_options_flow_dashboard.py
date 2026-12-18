@@ -159,7 +159,7 @@ def test_server_serves_page_and_overviews_read_only(tmp_path):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         page = urllib.request.urlopen(base + "/").read().decode()
-        assert "<title>Options Flow" in page and "cyno-nav" in page and "/api/live_overview" in page
+        assert "<title>Options Flow" in page and "cyno-nav" in page and "'api/live_overview" in page
         assert "__THEME__" not in page and "__NAV__" not in page
         daily = json.loads(urllib.request.urlopen(base + "/api/daily_overview").read())
         assert daily["names"][0]["volume_z"] is None  # NaN goes out as null

@@ -1,0 +1,2 @@
+meta_ranker 93c2bbf1ac81c441 c712241fda81738d matching rows 2569500 columns 35
+momentum_htf_1h 8ac0d0c5d078bb16 66da001d1ded9806 matching rows 24627000 columns 100

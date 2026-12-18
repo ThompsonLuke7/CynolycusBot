@@ -14,6 +14,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent/"swing_trees_2026-12-15"))
 import fit
 
+# Keep the study on its actual kit after the Dec 16 context-block update.
+ARCHIVE = fit.ROOT / "Data/retrain_kit/_archive/cynolycus_retrain_ctx2_20261215/bundles"
+if ARCHIVE.is_dir():
+    fit.KIT = ARCHIVE
+
 ORIGINAL = fit.OUT
 RUN = fit.ROOT/"Data/research/swing_verification_20261216"
 

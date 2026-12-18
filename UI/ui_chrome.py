@@ -177,10 +177,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .pos,.good{color:var(--green)} .neg,.bad{color:var(--red)}
 """
 
-THEME_LINK = '<link rel="stylesheet" href="/static/cynolycus_theme.css">'
+# Page URLs are relative (no leading slash) so a page works both at its own
+# port's root and under a gateway prefix such as /amethyst/ (UI/gateway.py).
+THEME_LINK = '<link rel="stylesheet" href="static/cynolycus_theme.css">'
 
 # JS-driven nav. The cookie preference is shared across ports; browser
 # localStorage is not, because each dashboard uses a different port origin.
+# Opened on a dashboard port the links point at the other ports; served through
+# the gateway (any other port, e.g. 8800 or the tunnel's 443) they are /<key>/.
 _PORTS_JS = ",".join(f'["{n}",{p}]' for n, p in NAV_PORTS)
 _GROUPS_JS = ",".join(
     '["' + section + '",[' + ",".join(
@@ -192,8 +196,11 @@ _GROUPS_JS = ",".join(
 NAV_HTML = """<aside class="cyno-nav" id="cyno-nav" aria-label="Cynolycus workspace navigation"></aside>
 <script>
 (function(){
-  var GROUPS=[__GROUPS__], here=location.port||"80", host=location.hostname;
-  var root='http://'+host+':8764/', html='<div class="cyno-nav-head">'
+  var GROUPS=[__GROUPS__], PORTS=[__PORTS__], here=location.port, host=location.hostname;
+  var direct=PORTS.some(function(p){return String(p[1])===here;}), seg=location.pathname.split('/')[1]||'';
+  function moduleHref(key,port,rest){return (direct?'http://'+host+':'+port+'/':'/'+key+'/')+(rest||'');}
+  window.cynoModuleHref=moduleHref;
+  var root=direct?'http://'+host+':8764/':'/', html='<div class="cyno-nav-head">'
       +'<a class="brand" href="'+root+'" aria-label="Cynolycus overview"><span class="nav-symbol">C</span><span class="brand-copy"><span class="brand-label">CYNOLYCUS</span><small>COMBINED SERVER</small></span></a>'
       +'<button class="cyno-nav-toggle" id="cyno-nav-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" title="Collapse navigation">‹</button></div>'
       +'<a class="nav-home" href="'+root+'"><span class="nav-symbol">⌂</span><span class="nav-text">Overview</span></a>'
@@ -201,7 +208,7 @@ NAV_HTML = """<aside class="cyno-nav" id="cyno-nav" aria-label="Cynolycus worksp
   GROUPS.forEach(function(group){
     html+='<div class="cyno-nav-label">'+group[0]+'</div><nav class="cyno-nav-group" aria-label="'+group[0]+' modules">';
     group[1].forEach(function(item){
-      var active=String(item[1])===String(here), href='http://'+host+':'+item[1]+'/';
+      var active=direct?String(item[1])===here:item[3]===seg, href=moduleHref(item[3],item[1]);
       html+='<a href="'+href+'"'+(active?' class="active" aria-current="page"':'')+' title="'+item[0]+'"><span class="nav-symbol">'+item[2]+'</span><span class="nav-text">'+item[0]+'</span></a>';
     });
     html+='</nav>';
@@ -244,10 +251,8 @@ NAV_HTML = """<aside class="cyno-nav" id="cyno-nav" aria-label="Cynolycus worksp
     else if(upl!=null){perf.textContent='Open P/L: $'+Number(upl).toLocaleString(undefined,{maximumFractionDigits:0});}
     else{perf.textContent='P/L: no module ledger';}
   }
-  function refreshPageState(){fetch('/api/state',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(setPageState).catch(function(){var p=document.getElementById('cyno-page-state'),t=document.getElementById('cyno-status-time'),b=document.getElementById('cyno-live-badge');if(p)p.textContent='Page status · unavailable';if(t)t.textContent='Status check failed';if(b){b.textContent='API OFFLINE';b.className='live-badge live';}});}
+  function refreshPageState(){fetch('api/state',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}).then(setPageState).catch(function(){var p=document.getElementById('cyno-page-state'),t=document.getElementById('cyno-status-time'),b=document.getElementById('cyno-live-badge');if(p)p.textContent='Page status · unavailable';if(t)t.textContent='Status check failed';if(b){b.textContent='API OFFLINE';b.className='live-badge live';}});}
   refreshPageState();setInterval(refreshPageState,15000);
-  /* Retain a stable port-map string for existing project smoke checks. */
-  var PORTS=[__PORTS__];
 })();
 </script>""".replace("__PORTS__", _PORTS_JS).replace("__GROUPS__", _GROUPS_JS)
 
@@ -255,8 +260,8 @@ NAV_HTML = """<aside class="cyno-nav" id="cyno-nav" aria-label="Cynolycus worksp
 # unchanged from the npm tarball (registry sha512 w16fu2/FteUk...; file sha256 338a625e...).
 # Served locally so no page depends on a CDN at runtime. License: UI/vendor/LICENSE-lightweight-charts.txt
 CHART_LIB_FILE = Path(__file__).resolve().parent / "vendor" / "lightweight-charts.standalone.production.js"
-CHART_LIB_URL = "/static/lightweight-charts.js"
-CHART_LIB_SCRIPT = f'<script src="{CHART_LIB_URL}"></script>'
+CHART_LIB_URL = "/static/lightweight-charts.js"  # the route each handler answers
+CHART_LIB_SCRIPT = f'<script src="{CHART_LIB_URL.lstrip("/")}"></script>'  # relative, like THEME_LINK
 
 
 @lru_cache(maxsize=1)

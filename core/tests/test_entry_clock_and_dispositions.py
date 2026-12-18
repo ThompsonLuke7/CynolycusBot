@@ -59,7 +59,7 @@ class _Client:
 
 def _open_market(monkeypatch):
     monkeypatch.setattr("core.calendar.is_market_open_now", lambda now=None: True)
-    monkeypatch.setattr("core.live_readiness.filter_entry_orders_for_readiness",
+    monkeypatch.setattr("core.live_4h_exec.filter_entry_orders_for_readiness",
                         lambda plan, **k: (plan, [], "ready"))
 
 
@@ -200,3 +200,20 @@ def test_the_audit_record_carries_the_disposition_per_symbol():
         dispositions={"ABC": "accepted_unfilled"})
     assert rec["planned"][0]["disposition"] == "accepted_unfilled"
     assert rec["dispositions"] == {"ABC": "accepted_unfilled"}
+
+
+def test_stop_trace_survives_settlement(monkeypatch, tmp_path):
+    from core.live_4h_exec import ExecPolicy, stop_context
+    _open_market(monkeypatch)
+    sym = "ABC260918C00010000"
+    reason = "underlying_stop_-1.5atr"
+    state = stop_context(dict(route="option", occ=sym, contracts=5, u_entry=100., u_atr=4.),
+                         reason, ExecPolicy(), 93., path="scheduled", source="cached_4h_close")
+    execute_plan(_Client(fill=1.5), plan=[(sym, "sell", 5, reason, "option")],
+                 limits={}, submit=True, equity_tif_fn=lambda: "day",
+                 new_managed={}, exit_context={sym: ("ABC", state)}, module="m",
+                 pos_lookup={sym: {"avg_entry": 2.}}, bar="2026-08-20 14:00:00+00:00",
+                 ledger_root=str(tmp_path))
+    row = json.loads((tmp_path / "m" / "closed_trades.jsonl").read_text())
+    assert row["stop_evidence"] == state["stop_evidence"]
+    assert row["stop_evidence"]["threshold"] == 94.0

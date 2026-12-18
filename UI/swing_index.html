@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <title>Multi-Ticker Swing Live</title>
-<script src="/static/lightweight-charts.js"></script>
-<link rel="stylesheet" href="/static/cynolycus_theme.css">
+<script src="static/lightweight-charts.js"></script>
+<link rel="stylesheet" href="static/cynolycus_theme.css">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -1121,7 +1121,7 @@
   let currentState = { status: { state: "idle" }, session_alive: false };
 
   async function fetchState() {
-    const res = await fetch("/api/state");
+    const res = await fetch("api/state");
     const data = await res.json();
     currentState = data;
     applySnapshot(data);
@@ -1252,7 +1252,7 @@
   let es = null;
   function connectSSE() {
     if (es) try { es.close(); } catch {}
-    es = new EventSource("/api/events");
+    es = new EventSource("api/events");
     $("conn-state").textContent = "connecting…";
     es.onopen = () => { $("conn-state").textContent = "connected"; };
     es.onerror = () => { $("conn-state").textContent = "reconnecting…"; };
@@ -1276,7 +1276,7 @@
     }
     $("btn-start").disabled = true;
     try {
-      const res = await fetch("/api/start", {
+      const res = await fetch("api/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ max_entries, live }),
@@ -1298,7 +1298,7 @@
     if (!confirm("Stop the live runner?")) return;
     $("btn-stop").disabled = true;
     try {
-      const res = await fetch("/api/stop", { method: "POST" });
+      const res = await fetch("api/stop", { method: "POST" });
       const data = await res.json();
       applySnapshot(data.state || {});
     } catch (err) {

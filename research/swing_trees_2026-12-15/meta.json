@@ -1,0 +1,115 @@
+{
+  "unit": "meta_ranker",
+  "version": "meta-ranker-retrain@6",
+  "earnings_mode": "asof",
+  "matrix_version": "momentum-htf-1h@2",
+  "regime_panel": "Data/research/market_regime_training/daily_regime_training.parquet",
+  "economic_calendar_from": "2015-01-01",
+  "source": "strategies/momentum_expansion/data/training_export_1h_clock",
+  "decision_clock": "16:00",
+  "first_session": "2019-07-01",
+  "bundle_glob": "meta_*.parquet",
+  "closes_file": "closes.parquet",
+  "data_end": "2026-05-15",
+  "base_unit": "momentum_htf_1h",
+  "labels": {
+    "meta_L2_20": {
+      "column": "y_L2_20",
+      "outcome": "fret_20",
+      "report_label": "L2_20",
+      "exit_col": "exit_ts_20",
+      "hold_sessions": 20
+    },
+    "meta_L1_20": {
+      "column": "y_L1_20",
+      "outcome": "fret_20",
+      "report_label": "fmfe_20",
+      "exit_col": "exit_ts_20",
+      "hold_sessions": 20
+    }
+  },
+  "model": {
+    "objective": "binary:logistic",
+    "tree_method": "hist",
+    "learning_rate": 0.04,
+    "max_depth": 4,
+    "subsample": 0.85,
+    "colsample_bytree": 0.85,
+    "min_child_weight": 50
+  },
+  "early_stopping": {
+    "inner_share": 0.15,
+    "rounds": 60,
+    "max_trees": 1000
+  },
+  "hygiene": {
+    "version": "feature-hygiene@1",
+    "near_constant": 0.99,
+    "dup_abs_spearman": 0.99,
+    "sample_rows": 200000,
+    "dup_sample_rows": 20000,
+    "always_drop": []
+  },
+  "seeds": {
+    "meta_L2_20": 44,
+    "meta_L1_20": 45
+  },
+  "folds": {
+    "starts": [
+      "2020-07-01",
+      "2021-07-01",
+      "2022-07-01",
+      "2023-07-01",
+      "2024-07-01",
+      "2025-07-01"
+    ],
+    "end": "2026-05-15",
+    "embargo_sessions": 21
+  },
+  "selection_end": "2025-07-01",
+  "policy": {
+    "k": 10,
+    "cost_bp": 20.0,
+    "cadences": {
+      "daily_close": null
+    }
+  },
+  "leak_screen": {
+    "clocks": [
+      "16:00"
+    ],
+    "threshold": 0.25,
+    "max_rows": 200000
+  },
+  "report": {
+    "top_frac": 0.01,
+    "n_examples": 2,
+    "example_bars": 60
+  },
+  "arms": {
+    "base": [],
+    "X": [
+      "ctx_stk_rel_vs_sma50",
+      "ctx_stk_rel_slope20",
+      "ctx_stk_rel_ret_60",
+      "ctx_stk_above_sma20",
+      "ctx_stk_capture_asym20",
+      "ctx_stk_lower_high",
+      "ctx_stk_n_flags",
+      "ctx_stk_vs_sec_slope20",
+      "ctx_stk_vs_sec_vs_sma50",
+      "ctx_sec_rel_vs_sma50",
+      "ctx_sec_rel_slope20",
+      "ctx_sec_breadth20",
+      "ctx_sec_capture_asym20",
+      "ctx_sec_lower_high_share",
+      "ctx_sec_n_flags",
+      "ctx_sector_code",
+      "ctx_sector_margin",
+      "ctx_mkt_breadth20",
+      "ctx_mkt_sectors_weak",
+      "ctx_mkt_sectors_breakdown",
+      "ctx_mkt_regime_votes"
+    ]
+  }
+}

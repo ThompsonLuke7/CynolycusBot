@@ -248,7 +248,7 @@ __NAV_HTML__
 </div>
 <script>
 function f(n,d=2){return n==null?'-':Number(n).toLocaleString(undefined,{maximumFractionDigits:d})}
-async function tick(){let s=await(await fetch('/api/state')).json();
+async function tick(){let s=await(await fetch('api/state')).json();
 let live=!!s.config.live;
 document.getElementById('cfg').textContent=s.config.mode+' · '+(live?'real money':'paper');
 document.getElementById('cfg').className='pill '+(live?'live':'paper');
@@ -264,7 +264,7 @@ document.getElementById('pos').innerHTML='<tr><th class=t>symbol</th><th>qty</th
 (a.positions||[]).map(p=>{let c=p.upl>=0?'pos':'neg';return '<tr><td class=t>'+p.symbol+'</td><td>'+f(p.qty,0)+'</td><td>'+f(p.avg_entry)+'</td><td>'+f(p.current)+'</td><td>$'+f(p.mv,0)+'</td><td class='+c+'>$'+f(p.upl,0)+'</td><td class='+c+'>'+p.upl_pct+'%</td></tr>'}).join('');
 document.getElementById('hist').innerHTML=(s.history||[]).map(h=>h.ts+' — '+(h.mode||'equity')+' — '+(h.orders||0)+' orders').join('<br>')||'none yet';}
 async function runLoop(){document.getElementById('msg').textContent='launching...';
-let r=await(await fetch('/api/run-loop',{method:'POST',body:JSON.stringify({})})).json();
+let r=await(await fetch('api/run-loop',{method:'POST',body:JSON.stringify({})})).json();
 document.getElementById('msg').textContent=r.started?('running ('+(r.live?'real money':'paper')+')'):('skipped: '+r.reason);}
 tick();setInterval(tick,5000);
 </script></body></html>""".replace("__THEME_LINK__", THEME_LINK).replace("__NAV_HTML__", NAV_HTML)

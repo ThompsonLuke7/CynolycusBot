@@ -208,7 +208,7 @@ __NAV_HTML__
 </div>
 <script>
 function f(n,d=4){return n==null?'-':Number(n).toLocaleString(undefined,{maximumFractionDigits:d})}
-async function tick(){let s=await(await fetch('/api/state')).json();
+async function tick(){let s=await(await fetch('api/state')).json();
 let sc=s.scan||{};
 document.getElementById('age').textContent=sc.error?sc.error:('bar '+(sc.bar||'-')+' · '+(sc.age_days)+'d old');
 document.getElementById('scan').innerHTML='<tr><th>#</th><th class=t>ticker</th><th>htf score</th></tr>'+

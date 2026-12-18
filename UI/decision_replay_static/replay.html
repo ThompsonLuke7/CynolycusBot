@@ -1,7 +1,7 @@
 <!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <title>Decision Replay — Cynolycus</title>__THEME__
-<script src="/static/lightweight-charts.js"></script>
+<script src="static/lightweight-charts.js"></script>
 <style>
 [hidden]{display:none!important}
 .wrap{padding:12px 16px;max-width:1760px;margin:0 auto}
@@ -203,7 +203,7 @@ function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}
 function loadPositions(){
   var p=new URLSearchParams();[['module','f_module'],['ticker','f_ticker'],['status','f_status'],['outcome','f_outcome']]
     .forEach(function(x){var v=$(x[1]).value.trim();if(v)p.set(x[0],v)});
-  return getJSON('/api/positions?'+p).then(function(r){
+  return getJSON('api/positions?'+p).then(function(r){
     if($('f_module').options.length<=1)(r.modules||[]).forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=mod(m);$('f_module').appendChild(o)});
     var ev=$('f_evidence').value;S.pos=(r.positions||[]).filter(function(x){return !ev||x.evidence===ev});
     $('pickInfo').textContent=S.pos.length+' positions';renderPositions()})}
@@ -222,7 +222,7 @@ function contractShort(c){if(!c||!c.occ)return '';var d=c.expiry.slice(5).replac
 function openReplay(q,tf,startFrame){
   stop();var p=new URLSearchParams(q);if(tf)p.set('tf',tf);
   $('stage').hidden=false;$('title').textContent='loading…';
-  return getJSON('/api/replay?'+p).then(function(R){
+  return getJSON('api/replay?'+p).then(function(R){
     if(R.error&&!(R.bars||[]).length){$('title').textContent='';$('notes').innerHTML='<div class=note>'+esc(R.error)+'</div>';return}
     S.R=R;S.q=q;S.posId=q.id||null;S.runs.clear();S.eng.clear();S.paneData=null;renderPositions();S.hash=p.toString();
     var sb=R.subject,ps=R.position,ct=R.contract;
@@ -280,7 +280,7 @@ $('paneSel').onchange=function(){S.pane=$('paneSel').value;lsSet('cyno-replay-pa
 function loadPane(){S.paneData=null;
   if(S.pane.indexOf('arc:')===0){var R=S.R,p=new URLSearchParams({module:R.subject.module,ticker:R.subject.ticker,
       start:R.bars[0].t,end:R.bars[R.bars.length-1].t,name:S.pane.slice(4)});
-    getJSON('/api/feature_series?'+p).then(function(x){S.paneData=x;drawAll()})}
+    getJSON('api/feature_series?'+p).then(function(x){S.paneData=x;drawAll()})}
   drawAll()}
 
 // ------------------------------------------------------------------ view (zoom / pan)
@@ -340,7 +340,7 @@ function engineOn(){return S.R&&S.R.subject.module==='intraday_structure'&&S.R.s
 function queueEngine(){if(!engineOn())return;var f=S.cur;if(S.eng.has(f))return;clearTimeout(S.engTimer);
   S.engTimer=setTimeout(function(){if(S.eng.has(f))return;var p=new URLSearchParams({ticker:S.R.subject.ticker,at:S.R.bars[f].t});
     if(S.posId)p.set('id',S.posId);S.eng.set(f,{pending:true});
-    getJSON('/api/engine?'+p).then(function(x){S.eng.set(f,x);if(S.cur===f){drawAll();renderFeatures()}})},S.timer?400:120)}
+    getJSON('api/engine?'+p).then(function(x){S.eng.set(f,x);if(S.cur===f){drawAll();renderFeatures()}})},S.timer?400:120)}
 function engineAt(f){var x=S.eng.get(f);return x&&!x.pending&&!x.error?x:null}
 
 // ------------------------------------------------------------------ chart (TradingView Lightweight Charts v5, vendored)
@@ -638,7 +638,7 @@ function renderFeatures(){
     if(S.runs.has(key)){drawFeatures(S.runs.get(key));return}
     $('featRows').innerHTML='<tr><td colspan=5 class=empty>loading features…</td></tr>';
     var p=new URLSearchParams({module:R.subject.module,run_id:d.run_id,ticker:R.subject.ticker});if(R.entry_run_id)p.set('ref',R.entry_run_id);
-    getJSON('/api/run?'+p).then(function(x){S.runs.set(key,x);if(S.sel===d)drawFeatures(x)});return}
+    getJSON('api/run?'+p).then(function(x){S.runs.set(key,x);if(S.sel===d)drawFeatures(x)});return}
   S.feat=null;$('fsort').hidden=true;
   if(engineOn()){renderEngine();return}
   renderTechnicals()}

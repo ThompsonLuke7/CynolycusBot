@@ -62,6 +62,7 @@ from core.live_4h_exec import (
     trim_quantity,
     underlying_basis,
     underlying_stop_level,
+    stop_context,
     working_order_symbols,
 )
 
@@ -373,7 +374,9 @@ def evaluate_risk_exits(
         if action == "exit":
             out.plan.append((sym, "sell", held, reason, route))
             out.order_audits[sym] = _sell_audit(tkr, sym, held, route)
-            out.exit_context[sym] = (tkr, dict(st))
+            out.exit_context[sym] = (tkr, stop_context(
+                st, reason, policy, u_now, path="between_bars", source="provided",
+                observation=(lambda: prices.observation(tkr)) if underlying_fn is None else None))
             logger.info("risk pass: %s %s (%s) -> EXIT %s (gain=%s)",
                         module, tkr, sym, reason, f"{gain:+.1%}" if gain is not None else "n/a")
             continue

@@ -110,6 +110,8 @@ DEFAULT_PORT_PERSONAL = 8778
 DEFAULT_PORT_REPLAY = 8779
 DEFAULT_PORT_LEVEL_REPLAY = 8780
 DEFAULT_PORT_OPTIONS_FLOW = 8781
+# Single-origin gateway (UI/gateway.py): the one port a tunnel points at.
+DEFAULT_PORT_GATEWAY = 8800
 
 # State book used by the swing real-account (LIVE) policy.
 _SWING_LIVE_BOOK = "Data/inference/multi_ticker_swing/real_account_book_live.json"
@@ -990,6 +992,22 @@ def _assert_ports_free(host: str, ports: dict[str, int]) -> None:
         raise SystemExit(EX_PORT_CONFLICT)
 
 
+def _gateway_public_hosts(env_file: str, cli_hosts: tuple[str, ...]) -> frozenset[str]:
+    """Public hostnames the gateway answers: CLI, then $CYNO_GATEWAY_HOSTS, else the .env file."""
+    from UI.gateway import HOSTS_ENV, parse_hosts
+
+    value = os.environ.get(HOSTS_ENV)
+    if value is None:
+        try:
+            from core.API.Alpaca_API.core.config import _read_env_file, _split_env_file_profile
+
+            env_path, _ = _split_env_file_profile(env_file)
+            value = _read_env_file(env_path or ".env").get(HOSTS_ENV)
+        except Exception as exc:  # noqa: BLE001 - a bad .env must not stop trading
+            logger.warning("Gateway: could not read %s from %s: %s", HOSTS_ENV, env_file, exc)
+    return parse_hosts(value) | parse_hosts(",".join(cli_hosts))
+
+
 def run_combined(
     *,
     host: str = DEFAULT_HOST,
@@ -1044,6 +1062,9 @@ def run_combined(
     level_replay_enabled: bool = True,
     port_options_flow: int = DEFAULT_PORT_OPTIONS_FLOW,
     options_flow_enabled: bool = True,
+    port_gateway: int = DEFAULT_PORT_GATEWAY,
+    gateway_enabled: bool = True,
+    gateway_public_hosts: tuple[str, ...] = (),
     intraday_structure_enabled: bool = True,
     intraday_structure_config: str = "strategies/intraday_structure/config/intraday_structure_v1.json",
     meta_ranker_times: str = "14:20,16:20",
@@ -1430,6 +1451,43 @@ def run_combined(
     hub_thread.start()
     logger.info("Hub overview:            http://%s:%d", host, port_hub)
 
+    # 4h. Gateway (port 8800) - one origin for every page above, the single
+    # target for a Cloudflare tunnel: /<nav key>/... -> that module's port, the
+    # rest -> hub. Always loopback; outside _assert_ports_free like Level Replay,
+    # since remote access must never stop the trading server from starting.
+    gateway_server = None
+    gateway_hosts: frozenset[str] = frozenset()
+    if gateway_enabled:
+        from UI.gateway import is_loopback, make_server as _make_gateway_server
+
+        gateway_routes = {
+            "spy": port_intraday, "swing": port_swing, "htf": port_htf, "momentum": port_momentum,
+            "dealer": port_dealer, "dealer_ranker": port_dealer_ranker, "meta": port_meta,
+            "amethyst": port_amethyst, "universe": port_universe,
+        }
+        for key, port, enabled in (
+            ("options_flow", port_options_flow, options_flow_server is not None),
+            ("intraday_structure", port_intraday_structure, intraday_structure_enabled),
+            ("library", port_library, library_enabled), ("trades", port_trades, trades_enabled),
+            ("personal", port_personal, personal_enabled), ("replay", port_replay, replay_enabled),
+            ("levels", port_level_replay, level_replay_server is not None),
+        ):
+            if enabled:
+                gateway_routes[key] = port
+        gateway_hosts = _gateway_public_hosts(env_file, gateway_public_hosts)
+        upstream = "127.0.0.1" if host in ("", "0.0.0.0", "::") or is_loopback(host) else host
+        try:
+            gateway_server = _make_gateway_server("127.0.0.1", port_gateway, routes=gateway_routes,
+                                                  hub_port=port_hub, public_hosts=gateway_hosts,
+                                                  upstream_host=upstream)
+        except (OSError, ValueError) as exc:
+            logger.warning("Gateway not started on port %d: %s", port_gateway, exc)
+        else:
+            threading.Thread(target=gateway_server.serve_forever, daemon=True,
+                             name="gateway-http").start()
+            logger.info("Gateway:                 http://127.0.0.1:%d (public hosts: %s)",
+                        port_gateway, ", ".join(sorted(gateway_hosts)) or "none, loopback only")
+
     print()
     print("=" * 60)
     print(f"  Hub (overview):          http://{host}:{port_hub}")
@@ -1456,6 +1514,9 @@ def run_combined(
         print(f"  Level replay (research): http://{host}:{port_level_replay}")
     if options_flow_server is not None:
         print(f"  Options Flow:            http://{host}:{port_options_flow}  (read-only)")
+    if gateway_server is not None:
+        print(f"  Gateway (one origin):    http://127.0.0.1:{port_gateway}  "
+              f"(public: {', '.join(sorted(gateway_hosts)) or 'none, set CYNO_GATEWAY_HOSTS'})")
     print(f"  Shared stream:           {len(all_symbols)} symbols")
     print("  Orders default to the PAPER account; LIVE toggle is OFF by default.")
     print("  Press Ctrl+C to stop.")
@@ -2242,6 +2303,17 @@ def main() -> None:
         default=True,
         help="Serve the Options Flow page (default; use --no-options-flow to disable).",
     )
+    parser.add_argument("--port-gateway", type=int, default=DEFAULT_PORT_GATEWAY,
+                        help="Loopback port of the single-origin gateway a tunnel points at (default 8800).")
+    parser.add_argument(
+        "--gateway",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Serve every dashboard under one origin at --port-gateway (default; use --no-gateway to disable).",
+    )
+    parser.add_argument("--gateway-public-host", action="append", default=[],
+                        help="Public hostname the gateway answers, e.g. the tunnel hostname (repeatable; "
+                             "adds to CYNO_GATEWAY_HOSTS from the environment or .env).")
     parser.add_argument("--port-trades", type=int, default=DEFAULT_PORT_TRADES,
                         help="Port for the read-only trade library dashboard.")
     parser.add_argument("--port-library", type=int, default=DEFAULT_PORT_LIBRARY,
@@ -2339,6 +2411,9 @@ def main() -> None:
         level_replay_enabled=bool(args.level_replay),
         port_options_flow=args.port_options_flow,
         options_flow_enabled=bool(args.options_flow),
+        port_gateway=args.port_gateway,
+        gateway_enabled=bool(args.gateway),
+        gateway_public_hosts=tuple(args.gateway_public_host),
         intraday_structure_enabled=bool(args.intraday_structure),
         intraday_structure_config=args.intraday_structure_config,
         meta_ranker_times=args.meta_ranker_times,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <title>Dealer Positioning</title>
-<link rel="stylesheet" href="/static/cynolycus_theme.css">
+<link rel="stylesheet" href="static/cynolycus_theme.css">
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; }
@@ -139,14 +139,14 @@ async function post(path, body) {
 }
 
 document.getElementById("start").onclick = () => {
-  post("/api/start", {
+  post("api/start", {
     symbols: document.getElementById("symbols").value,
     poll_seconds: Number(document.getElementById("poll").value || 60),
     submit_orders: document.getElementById("submit-orders").checked,
     alpaca_env_file: document.getElementById("alpaca-env-file").value
   }).then(render);
 };
-document.getElementById("stop").onclick = () => post("/api/stop", {}).then(render);
+document.getElementById("stop").onclick = () => post("api/stop", {}).then(render);
 document.getElementById("grid-load").onclick = () => loadGrid();
 
 function render(state) {
@@ -235,7 +235,7 @@ async function loadGrid() {
   document.getElementById("grid-load").disabled = true;
   try {
     const qs = new URLSearchParams({symbol, dtes, window_pct: String(windowPct)});
-    const res = await fetch(`/api/chain-grid?${qs.toString()}`, {cache:"no-store"});
+    const res = await fetch(`api/chain-grid?${qs.toString()}`, {cache:"no-store"});
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
     renderGrid(data);
@@ -328,9 +328,9 @@ function brief(e) {
   return JSON.stringify(p).slice(0, 180);
 }
 
-fetch("/api/state").then(r => r.json()).then(render);
-const source = new EventSource("/api/events");
-source.onmessage = (ev) => fetch("/api/state").then(r => r.json()).then(render);
+fetch("api/state").then(r => r.json()).then(render);
+const source = new EventSource("api/events");
+source.onmessage = (ev) => fetch("api/state").then(r => r.json()).then(render);
 </script>
 </body>
 </html>
