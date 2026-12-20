@@ -1,14 +1,20 @@
 """Point-in-time advisory events. Inputs and outputs are local research records."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import argparse
+from dataclasses import asdict, dataclass
 import hashlib
 import json
+from pathlib import Path
 
 import pandas as pd
 
 from core.calendar import is_trading_day, session_close_time
+from core.decision_state_archive import write_immutable
 from scripts.decision_state.swing_watch import ET
+from signals.group_state.watch_evidence import stories
+
+EVENT_ROOT = Path("Data/research/swing_watch_events")
 
 
 def timestamp(value):
@@ -52,6 +58,8 @@ class Event:
             raise ValueError("invalid expiry")
         if bool(self.security) == bool(self.group):
             raise ValueError("provide one security or one group")
+        if self.security and (self.members or self.membership_at is not None):
+            raise ValueError("security event cannot carry group membership")
         if self.group:
             object.__setattr__(self, "members", tuple(self.members))
             object.__setattr__(self, "membership_at", timestamp(self.membership_at))
@@ -100,3 +108,57 @@ def recheck(events, *, prior, security, module, model_hash, run_id, cutoff, bar_
         "first_visible": min(e.visible for e in updates),
         "cutoff": cutoff,
     }
+
+
+def load_events(directory):
+    """An immutable first receipt per source, event ID and revision."""
+    events = {}
+    for path in sorted(directory.glob("*.parquet")):
+        for value in pd.read_parquet(path).payload_json:
+            event = Event(**json.loads(value))
+            key = (event.key, event.revision)
+            existing = events.get(key)
+            if existing and existing.input_hash != event.input_hash:
+                raise ValueError(f"event changed without a revision {key}")
+            if existing is None or event.visible < existing.visible:
+                events[key] = event
+    return list(events.values())
+
+
+def observe_news(ledger, directory):
+    """Capture new stories after reading the published file. Legacy clocks stay unknown."""
+    frame = pd.read_parquet(ledger)
+    seen_at = pd.Timestamp.now(tz="UTC")
+    if "received_at" not in frame:
+        return 0
+    observed = {(e.key, e.revision) for e in load_events(directory)}
+    return publish_news(frame, directory, seen_at=seen_at, observed=observed)
+
+
+def publish_news(frame, directory, *, seen_at, observed=()):
+    """Journal freshly published rows using the time their source became visible."""
+    fresh = stories(frame)
+    eligible = fresh[fresh.received_at.notna() & fresh.published.gt(seen_at - pd.Timedelta(hours=24))]
+    events = []
+    for row in eligible.itertuples():
+        if ((str(row.source), str(row.record_id)), 0) in observed:
+            continue
+        event = Event(
+            event_id=str(row.record_id), revision=0, source=str(row.source), kind="story",
+            security=row.ticker, group=None, members=(), membership_at=None,
+            occurred=row.published, received=row.received_at, scored=row.ready, visible=seen_at,
+            expires=row.published + pd.Timedelta(hours=24), input_hash=str(row.content_hash),
+        )
+        events.append(json.dumps(asdict(event), default=str))
+    if events:
+        write_immutable(pd.DataFrame({"payload_json": events}),
+                        directory / f"{seen_at.value}_{fingerprint(events)}.parquet")
+    return len(events)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ledger", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    print("New observed stories", observe_news(args.ledger, args.out))

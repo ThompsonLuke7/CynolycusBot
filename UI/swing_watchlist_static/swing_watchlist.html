@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing Watchlist · Cynolycus</title>
+__THEME__
+__CHARTLIB__
+<style>
+[hidden]{display:none!important}
+main{max-width:1500px;margin:0 auto;padding:20px 24px 60px}
+header.page{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:14px}
+header.page h1{margin:0}
+header.page p{margin:4px 0 0;color:var(--muted);max-width:760px}
+header.page p.evidence{font-size:13.5px;border-left:3px solid var(--warn);padding-left:9px;margin-top:6px}
+header.page p.evidence b{color:var(--text)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.toolbar input[type=date]{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:5px 8px;font:inherit;color-scheme:dark}
+.status{color:var(--muted);font-size:13px;margin:0 0 14px}
+.status b{color:var(--text);font-weight:600}
+.status .warn{color:var(--warn)}
+.market{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px}
+.mk{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.mk .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.mk .v{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.mk .s{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mk .s span{margin-right:8px}
+.layout{display:grid;grid-template-columns:minmax(380px,520px) 1fr;gap:16px;align-items:start}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius)}
+.panel>h2{margin:0;padding:12px 14px 0;font-size:17px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;padding:10px 12px 8px;border-bottom:1px solid var(--border)}
+.tabs button{padding:5px 10px;font-size:13px;border-radius:999px}
+.tabs button[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#102a24}
+.tabs .n{opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
+.list{list-style:none;margin:0;padding:4px 0}
+.row{display:grid;grid-template-columns:26px 1fr auto;gap:2px 10px;align-items:center;padding:9px 12px;border-bottom:1px solid #1b262c;cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:hover{background:#142026}
+.row[aria-selected=true]{background:#17282c;box-shadow:inset 3px 0 0 var(--accent)}
+.row .rk{color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;grid-row:span 2}
+.row .tk{font-weight:700;letter-spacing:.3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.row .px{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.row .sub{grid-column:2/4;color:var(--muted);font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px 10px;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-size:11px;font-weight:650;letter-spacing:.3px;padding:1px 7px;border-radius:999px;border:1px solid var(--border);color:var(--muted);text-transform:uppercase;white-space:nowrap}
+.badge.pivot{color:#9fd3ff;border-color:#2b4a63}
+.badge.cont,.badge.pullback,.badge.breakout{color:var(--green);border-color:#2b5247}
+.badge.trigger{background:#2b4a3f;color:#c6f2e3;border-color:#2b4a3f}
+.badge.confirmed{background:#24394a;color:#cfe8ff;border-color:#24394a}
+.badge.forming{color:var(--warn);border-color:#5a4a2c}
+.badge.ready{background:#5a4a2c;color:#ffe7b8;border-color:#7a6436}
+.badge.setting_up{color:var(--warn);border-color:#5a4a2c}
+.badge.mod{color:#d7c6ff;border-color:#43385f}
+.badge.er{color:var(--red);border-color:#5d3434}
+.badge.mine{color:#ffe7b8;border-color:#7a6436}
+.badge.moving{background:#5d2f2a;color:#ffd6cc;border-color:#8a4136}
+.empty{padding:16px 14px;color:var(--muted)}
+.detail{padding:14px 16px 16px;min-height:300px}
+.detail h2{margin:0 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.detail .themes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:1px 9px}
+#chart{height:430px;position:relative;margin:6px 0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-bottom:10px}
+.legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0 12px}
+.plan>div{background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:8px 10px}
+.plan .k{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.plan .v{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.plan .s{font-size:12px;color:var(--muted)}
+.detail ul.why{margin:4px 0 10px;padding-left:18px}
+.detail ul.why li{margin:2px 0}
+.ctx{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:14px;margin:6px 0 10px}
+.ctx dt{color:var(--muted)}
+.ctx dd{margin:0}
+.warnings{margin:6px 0 10px;padding:8px 12px;border:1px solid #5a4a2c;border-radius:7px;color:var(--warn);font-size:13.5px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+section.watch{margin-top:18px}
+.watch-grid{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start}
+@media (max-width:1100px){.watch-grid{grid-template-columns:1fr}}
+form.add{padding:12px 14px 14px;display:grid;gap:8px}
+form.add label{font-size:12.5px;color:var(--muted);display:grid;gap:3px}
+form.add input,form.add select,form.add textarea{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:6px 9px;font:inherit;min-width:0;width:100%;box-sizing:border-box}
+form.add input[type=file]{padding:2px;width:auto;max-width:100%}
+form.add button[type=submit]{width:auto}
+form.add textarea{min-height:74px;resize:vertical}
+form.add .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px}
+.thumbs img{width:64px;height:48px;object-fit:cover;border-radius:5px;border:1px solid var(--border)}
+.drop{border:1px dashed var(--border);border-radius:7px;padding:8px 10px;color:var(--muted);font-size:12.5px}
+.err{color:var(--red);font-size:13px;min-height:1em}
+.notes{display:grid;gap:10px}
+.note{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.note.ready{border-color:#7a6436;box-shadow:0 0 0 1px #7a6436 inset;background:#1a1d16}
+.note.setting_up{border-color:#4a4330}
+.note.closed,.note.expired{opacity:.6}
+.note.moving{border-color:#8a4136;box-shadow:0 0 0 1px #8a4136 inset;background:#1f1716}
+.note .move{margin:6px 0 2px;font-size:14px}
+.note .move b{color:#ffd6cc}
+.note .quiet{font-size:12.5px;color:var(--muted)}
+.note ul.news{margin:4px 0 0;padding-left:18px;font-size:13px}
+.note ul.news li{margin:1px 0}
+.note ul.news .t{color:var(--muted);font-variant-numeric:tabular-nums}
+.note .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.note .top .tk{font-weight:700;font-size:16px;cursor:pointer}
+.note .top .meta{margin-left:auto;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.note .text{margin:6px 0;white-space:pre-wrap}
+.note .why{font-size:13.5px;color:var(--muted)}
+.note .why b{color:var(--text);font-weight:600}
+.note .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.note .acts button{font-size:12.5px;padding:3px 9px}
+.note .thumbs img{width:96px;height:68px;cursor:zoom-in}
+.ready-strip{display:grid;gap:10px;margin-bottom:16px}
+.ready-strip:empty{display:none}
+.ready-strip .head{font-weight:700;color:#ffe7b8}
+.ready-strip .head.mv{color:#ffd6cc}
+#alerts-btn[aria-pressed=true]{border-color:#8a4136;color:#ffd6cc}
+details.rules{margin-top:18px;color:var(--muted);font-size:14px}
+details.rules summary{cursor:pointer;color:var(--text)}
+details.rules li{margin:3px 0}
+.pos{color:var(--green)} .neg{color:var(--red)}
+section.board{margin-bottom:16px}
+section.board h2{margin:0 0 4px;font-size:17px}
+section.board p.hint{margin:0 0 8px;color:var(--muted);font-size:13px}
+.tbl-wrap{overflow-x:auto}
+table.tb{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+table.tb th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.35px;padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.tb td{padding:7px 8px;border-bottom:1px solid #1b262c;vertical-align:top}
+table.tb tr:last-child td{border-bottom:0}
+table.tb td .s{font-size:11.5px;color:var(--muted)}
+table.tb td.pick{color:var(--green);font-weight:650}
+table.tb td.hold{color:#ffe7b8}
+table.board-t tbody tr{cursor:pointer}
+table.board-t tbody tr:hover{background:#142026}
+table.board-t tbody tr[aria-selected=true]{background:#17282c;box-shadow:inset 3px 0 0 var(--accent)}
+.dossier{margin-top:14px;display:grid;gap:14px}
+.dz{border-top:1px solid var(--border);padding-top:10px}
+.dz h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dz h3 .muted{font-weight:400;font-size:12.5px}
+.dz p{margin:4px 0;font-size:13.5px}
+.dz p.cave{color:var(--muted);font-size:12.5px}
+.dz ul{margin:4px 0;padding-left:18px;font-size:13.5px}
+.dz ul li{margin:2px 0}
+table.ladder tr.near td{color:var(--text);font-weight:600}
+table.ladder tr.near td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+table.ladder tr.now td{color:var(--accent);font-weight:700;border-top:1px dashed var(--accent);border-bottom:1px dashed var(--accent)}
+table.ladder td.src{color:var(--muted);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:3px 11px;font-size:12.5px}
+.seg button[aria-pressed=true]{background:var(--accent);color:#102a24}
+.rng{display:inline-block;width:54px;height:6px;border-radius:3px;background:#24343a;position:relative;vertical-align:middle;margin-left:4px}
+.rng i{position:absolute;top:-2px;width:3px;height:10px;border-radius:1px;background:var(--accent)}
+</style>
+</head>
+<body>
+__NAV__
+<main>
+  <header class="page">
+    <div>
+      <h1>Swing Watchlist</h1>
+      <p>Swing-low pivots and trend continuations among the 100 most-traded stocks plus every name in your watch notes (holds of 1 day to 2 weeks). Your notes are checked every 30 seconds during the session: a name that starts climbing on heavy volume or a real catalyst (earnings, a deal, an analyst call) jumps to the top and alerts you. Pick any name to see, ticker first, what every bot module makes of it, what the bot holds, its options-dealer levels, day-trading and swing levels, and whether its peers are moving with it.</p>
+      <p class="evidence"><b>Evidence:</b> replayed on 2021-07 to 2026-09, the daily Top 10 did <b>no better</b> than stocks of the same volatility (0.0% per 10-session trade; the score order adds nothing). Use it to cut the market down and track setups; the edge has to come from your read of narrative and macro. Open lead: setups while SPY is below its EMA50 (+0.3% to +0.5% per trade, not yet proven). The moving alert is untested and logged so it can be scored.</p>
+    </div>
+    <div class="toolbar">
+      <label class="muted" for="asof">Session</label>
+      <input type="date" id="asof" aria-label="Session to show">
+      <button type="button" id="today">Latest</button>
+      <button type="button" id="alerts-btn" aria-pressed="false" title="Desktop notification and a short tone when a watched name starts moving (while this page is open)">Desktop alerts: off</button>
+      <label class="muted" id="hind-wrap" hidden><input type="checkbox" id="hindsight"> show what happened next</label>
+    </div>
+  </header>
+  <p class="status" id="status">Loading daily bars…</p>
+  <div class="market" id="market"></div>
+  <div class="ready-strip" id="ready-strip" aria-live="polite"></div>
+
+  <section class="board panel" id="board-sec" hidden style="padding:12px 14px">
+    <h2>Your tickers: what every module says <span class="muted" id="board-when" style="font-weight:400;font-size:13px"></span></h2>
+    <p class="hint">One row per name in your watch notes: each bot module's latest verdict, any position the bot holds, the reigning options levels and whether its peers are moving with it. Click a row for its levels (day trading or swing), chart and full detail.</p>
+    <div class="tbl-wrap" id="board"></div>
+  </section>
+
+  <div class="layout">
+    <div class="panel">
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="top" aria-selected="true">Top<span class="n" id="n-top"></span></button>
+        <button role="tab" data-tab="pivot" aria-selected="false">Pivots<span class="n" id="n-pivot"></span></button>
+        <button role="tab" data-tab="continuation" aria-selected="false">Continuation<span class="n" id="n-continuation"></span></button>
+        <button role="tab" data-tab="setting_up" aria-selected="false">Setting up<span class="n" id="n-setting_up"></span></button>
+      </div>
+      <ul class="list" id="list" role="listbox" aria-label="Candidates"></ul>
+      <form class="add" id="lookup-form" style="border-top:1px solid var(--border)">
+        <label>Check any ticker<span style="display:flex;gap:6px"><input id="lookup" placeholder="e.g. MU" autocomplete="off" style="flex:1"><button type="submit">Check</button></span></label>
+      </form>
+    </div>
+    <div class="panel detail" id="detail"><div class="empty">Pick a name to see its chart, plan and context.</div></div>
+  </div>
+
+  <section class="watch">
+    <h2>Your watch notes</h2>
+    <div class="watch-grid">
+      <div class="panel">
+        <form class="add" id="add-form" autocomplete="off">
+          <div class="two" style="grid-template-columns:minmax(0,.55fr) minmax(0,1.45fr)">
+            <label>Ticker<input id="w-ticker" required maxlength="10" placeholder="MU"></label>
+            <label>Wait for<select id="w-setup"></select></label>
+          </div>
+          <label>Why it's on your list<textarea id="w-note" maxlength="2000" placeholder="ER drop: look for bottoming / reversal over the next few sessions"></textarea></label>
+          <div class="two" id="w-level-row" hidden>
+            <label>Price level<input id="w-level" type="number" step="any" min="0"></label>
+            <label>Ready when price<select id="w-dir"><option value="">auto (from today's price)</option><option value="above">closes above it</option><option value="below">trades down to it</option></select></label>
+          </div>
+          <label>Watch for (sessions)<input id="w-sessions" type="number" min="1" max="60"></label>
+          <div class="drop" id="w-drop">Photo or screenshot (optional): <input type="file" id="w-file" accept="image/*" multiple> or paste an image here (Ctrl+V).<div class="thumbs" id="w-thumbs"></div></div>
+          <div class="err" id="w-err" role="alert"></div>
+          <button class="primary" type="submit">Add to watch notes</button>
+        </form>
+      </div>
+      <div class="notes" id="notes"><div class="empty">No notes yet.</div></div>
+    </div>
+  </section>
+
+  <details class="rules">
+    <summary>How the rules work</summary>
+    <ul>
+      <li><b>Pivot (swing-low reversal):</b> the low is at least 4 ATR below the prior 60-day high and 1.5 ATR below EMA20, at or within 0.25 ATR of the prior 10-day low; the day closes in the top 40% of its range, at least 0.5 ATR off the low, on at least 1.2x the prior 20-day average volume (paced by time of day while the bar is forming).</li>
+      <li><b>Continuation:</b> EMA20 &gt; EMA50 &gt; EMA200 with EMA50 rising and a 63-day return in the top 40% of the pool vs SPY. <i>Pullback:</i> a low inside the EMA20/EMA50 band (+0.5 ATR) within 3 sessions, at least 1.5 ATR off the 20-day high, then an up close in the upper half of the range back above the average. <i>Breakout:</i> a close above the prior 20-day high on 1.3x volume, close in the top 40% of the range, at most 2.5 ATR above EMA20.</li>
+      <li><b>Lifecycle:</b> Trigger (that day) → Confirmed (a close above the trigger-day high within 3 sessions) → Extended (more than 2.5 ATR past the trigger close: no longer an early entry). A close below the stop fails it.</li>
+      <li><b>Plan:</b> entry = the session's close; stop = 0.25 ATR under the pivot low or pullback low, or 0.75 ATR under the broken 20-day high. Targets = the nearest overhead EMA20/EMA50/EMA200, prior swing high, 60-day or 52-week high (levels within 0.5 ATR share a target), else 2R/3R.</li>
+      <li><b>Pool:</b> each session, the 100 most-traded stocks by average dollar volume over the 20 sessions before it (price at least $5; ETFs and other funds left out), plus every name in your active watch notes, whatever its size. Liquidity and relative-strength percentiles are measured against the 100, so adding a note never reorders them.</li>
+      <li><b>Ranking:</b> only names with a live setup (trigger today, or confirmed within 3 sessions) are listed. Score = 40% trigger quality (volume, close location, stretch or leadership), 35% liquidity rank within the 100, 15% reward to the first target in R (capped at 3R), 10% freshness. Hand-set weights, not fitted.</li>
+      <li><b>Moving alert (your notes):</b> during the session, every 30 seconds: up at least 0.5 ATR from the prior close (or 1 ATR off today's low and above the open), holding the top half of today's range, with volume at least 1.5x normal for that time of day <i>or</i> a catalyst since the prior close: an earnings report (calendar), or an analyst rating/target change, deal, FDA/trial update or offering headline. General company news, opinion pieces and price recaps are shown but don't count. One alert per note per session, logged with the price so alerts can be scored later. Not used for notes waiting for a dip to a level. Hand-set thresholds, not tested yet. With desktop alerts on, a note whose setup prints for the first time (for example a swing-low reversal trigger on the forming bar) also alerts once.</li>
+      <li><b>Ticker view (modules):</b> for each module (Meta, Momentum, HTF swing, 30m swing, Dealer Ranker; SPY day trader for SPY) its latest run at or before the moment shown that scored the name: rank, where its model score sits in that run, picked or the first gate that stopped it, and its picks over the last 10 sessions (2 for the 30m and SPY modules, which run every few minutes). Bot positions and orders come from the broker fill journal (Intraday structure appears there only). A replayed session shows only what was on record by 20:00 ET that day.</li>
+      <li><b>Options-dealer levels:</b> the nightly per-stock dealer snapshot (put and call walls, gamma flip, magnets, vega wall, ceiling and floor) for three expiry scopes: through the next weekly, the next monthly, and two months. During the session the reigning snapshot is the previous evening's; after the close a new one replaces it (both are shown). SPY, QQQ, IWM, SMH, GLD, SLV and SPX also get intraday levels. On SPY/QQQ these levels held no more often than shifted fake lines in our tests (2026-12-04, 2026-12-10); single stocks are untested.</li>
+      <li><b>Levels:</b> <i>Day trading</i> = prior-day high/low/close, premarket high/low (minute-bar opens and closes, so a stray thin print does not set it) and the 30-minute opening range from the minute stream (from 2026-12-14), session VWAP, and the weekly options levels in force at the open. <i>Swing</i> = EMA20/50/200, 20-day, 60-day and 52-week high/low of prior sessions, the latest swing high/low (a bar that is the extreme of the 2 bars either side), and the monthly options levels. Distances are in % and in daily ATR; rows within 0.5 ATR of price are highlighted, and "with" lists another source's level within 0.1 ATR of that row (measured from the row, never chained).</li>
+      <li><b>Peers and market:</b> names whose primary theme is one of this name's themes, among the ~600 most-traded stocks: how many sit in the top half of today's range and their median move off the low, plus SPY/QQQ/IWM. Shown to tell a broad rebound from one burst of buying; not a tested signal.</li>
+      <li><b>Data:</b> shared daily bar cache (nightly), today's forming bar from the Schwab minute stream (full-market volume). Before June 2026 the cache mixes two volume feeds across names, so liquidity there comes from the full-market (SIP) research daily cache, used per name only where both agree after the switch. Names with a split-like price jump in the last 250 sessions are skipped (unadjusted bars). Earnings from the Yahoo calendar; headlines from the intraday news poller; module picks from the decision archive, shown as context only.</li>
+      <li><b>Evidence:</b> <code>research/swing_watchlist_2026-12-18/README.md</code> (addendum). On this page's 100-stock pool, 10,596 Top-10 picks over 1,283 sessions: 0.00% per 10-session trade vs same-volatility names (95% range -0.25% to +0.24%), so no +0.5% edge. The score order does not help. The plan traded literally averaged +0.02R before costs (38% target, 37% stop). With SPY below its EMA50: +0.27% per trade here, +0.52% on a 1,000-name pool; can't tell yet (about 5 more years of weak-market days needed at this size). An earlier run that showed -0.20% ranked liquidity on mixed data feeds.</li>
+    </ul>
+  </details>
+</main>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const L = window.LightweightCharts;
+  const S = {tab: 'top', scan: null, watch: null, sel: null, pending: null, asof: '', chart: null, chartReq: 0, timer: null, setupTouched: false, images: [],
+             board: null, dossier: null, dossierReq: 0, levelView: localStorage.getItem('swl.levelView') || 'day', showLevels: localStorage.getItem('swl.showLevels') !== 'off', candles: null, levelLines: []};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const num = Number.isFinite;
+  const px = v => num(v) ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—';
+  const pct = (v, d = 1) => num(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(d) + '%' : '—';
+  const tone = v => !num(v) || v === 0 ? '' : v > 0 ? 'pos' : 'neg';
+  const KIND = {pivot: 'Pivot', pullback: 'Pullback', breakout: 'Breakout'};
+  const KIND_LONG = {pivot: 'Swing-low reversal', pullback: 'Uptrend pullback', breakout: 'Uptrend breakout'};
+  const STATE = {trigger: 'Trigger', confirmed: 'Confirmed', pending: 'Awaiting follow-through', setup: 'Setting up', extended: 'Extended'};
+  const fmtDate = iso => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}) : '';
+
+  async function getJSON(url) {
+    const r = await fetch(url, {cache: 'no-store'});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    return d;
+  }
+  async function post(url, body) {
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    return d;
+  }
+
+  // ---------------------------------------------------------------- scan
+  async function loadScan() {
+    const q = S.asof ? '?as_of=' + encodeURIComponent(S.asof) : '';
+    try {
+      const d = await getJSON('api/scan' + q);
+      if (d.warming) {
+        $('status').textContent = 'Loading daily bars for ~600 names (about 10 seconds after a restart)…';
+        schedule(4000);
+        return;
+      }
+      S.scan = d;
+      render();
+      if (S.sel && S.dossier && S.dossier.live && !S.asof) loadDossier(S.sel, true);
+    } catch (e) {
+      $('status').innerHTML = '<span class="warn">' + esc(e.message) + '</span>';
+    }
+    schedule(S.asof ? 0 : 60000);
+  }
+  function schedule(ms) {
+    clearTimeout(S.timer);
+    if (ms) S.timer = setTimeout(loadScan, ms);
+  }
+
+  function render() {
+    const d = S.scan;
+    const live = d.live;
+    $('hind-wrap').hidden = live;
+    if (!S.asof) $('asof').value = d.as_of;
+    let st = '<b>' + (live ? 'Latest session' : 'Replay') + ': ' + fmtDate(d.as_of) + '</b> · ';
+    if (d.basis === 'forming') st += '<span class="warn">today\'s bar is forming (stream as of ' + esc(d.forming.at) + ' ET); triggers can disappear before the close</span>';
+    else if (d.basis === 'stream') st += 'today\'s closed bar from the live stream (nightly cache not yet updated)';
+    else st += 'completed daily bars';
+    st += ' · ' + d.counts.liquid + ' most-traded stocks' + (d.counts.watched ? ' + ' + d.counts.watched + ' from your notes' : '') + ' · ' + d.counts.pivot_active + ' pivots, ' + d.counts.cont_active + ' continuations live';
+    const sk = Object.entries(d.watched_skipped || {});
+    if (sk.length) st += ' · <span class="warn">not ranked: ' + sk.map(([t, why]) => esc(t) + ' (' + esc(why) + ')').join(', ') + '</span>';
+    if (d.counts.corporate_action) st += ' · ' + d.counts.corporate_action + ' skipped (split-like jump)';
+    if (d.status && d.status.state === 'stale') st += ' · <span class="warn">refresh failed: ' + esc(d.status.error) + '</span>';
+    (d.notes || []).forEach(n => { if (!/forming|live stream/.test(n)) st += ' · <span class="warn">' + esc(n) + '</span>'; });
+    $('status').innerHTML = st;
+    renderMarket(d.market);
+    for (const k of ['top', 'pivot', 'continuation', 'setting_up']) $('n-' + k).textContent = d[k].length;
+    renderList();
+  }
+
+  function renderMarket(m) {
+    if (!m) { $('market').innerHTML = ''; return; }
+    const card = (sym, r) => {
+      if (!r) return '';
+      const dist = e => num(e) ? pct(r.close / e - 1) : '—';
+      return '<div class="mk"><div class="k">' + sym + '</div><div class="v">' + px(r.close) + ' <span class="' + tone(r.change_pct) + '" style="font-size:14px">' + pct(r.change_pct) + '</span></div>'
+        + '<div class="s"><span>vs EMA20 ' + dist(r.ema20) + '</span><span>EMA50 ' + dist(r.ema50) + '</span><span>EMA200 ' + dist(r.ema200) + '</span></div></div>';
+    };
+    const lbl = m.label || '—';
+    $('market').innerHTML = '<div class="mk"><div class="k">Market (SPY trend)</div><div class="v">' + esc(lbl) + '</div><div class="s">'
+      + (num(m.breadth50) ? '<span>' + Math.round(m.breadth50 * 100) + '% of the 100 most-traded above EMA50</span>' : '')
+      + (num(m.breadth200) ? '<span>' + Math.round(m.breadth200 * 100) + '% above EMA200</span>' : '') + '</div></div>'
+      + card('SPY', m.SPY) + card('QQQ', m.QQQ) + card('IWM', m.IWM);
+  }
+
+  function badges(c) {
+    let b = '';
+    if (c.kind || c.family) b += '<span class="badge ' + esc(c.kind || c.family) + '">' + esc(KIND[c.kind] || (c.family === 'cont' ? 'Trend' : 'Pivot')) + '</span>';
+    if (c.state) b += '<span class="badge ' + esc(c.state) + '">' + esc(STATE[c.state] || c.state) + '</span>';
+    if (c.watched) b += '<span class="badge mine" title="In your watch notes">Your note</span>';
+    if (S.scan && S.scan.basis === 'forming' && c.state === 'trigger') b += '<span class="badge forming">forming</span>';
+    (c.modules || []).forEach(m => { if (m.selected || m.picked_at) b += '<span class="badge mod" title="' + esc(m.label + ' picked ' + (m.picked_at || m.run_at)) + '">' + esc(m.label) + '</span>'; });
+    const nx = c.earnings && c.earnings.next;
+    if (nx && num(nx.sessions) && nx.sessions <= 10) b += '<span class="badge er" title="Earnings ' + esc(nx.date + ' ' + nx.timing) + '">ER ' + nx.sessions + 'd</span>';
+    return b;
+  }
+
+  function renderList() {
+    const d = S.scan;
+    const rows = d[S.tab] || [];
+    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)));
+    if (!rows.length) {
+      $('list').innerHTML = '<li class="empty">' + (S.tab === 'setting_up' ? 'Nothing setting up.' : 'No live setups in this list for this session.') + '</li>';
+      return;
+    }
+    $('list').innerHTML = rows.map((c, i) => {
+      const p = c.plan, t1 = p && p.targets && p.targets[0];
+      let sub = '';
+      if (num(c.rvol)) sub += '<span>vol ' + c.rvol.toFixed(1) + 'x</span>';
+      if (t1) sub += '<span>T1 ' + pct(t1.pct) + ' (' + t1.r.toFixed(1) + 'R)</span>';
+      if (p) sub += '<span>stop ' + pct(p.stop / p.entry - 1) + '</span>';
+      if (c.note) sub += '<span>' + esc(c.note) + '</span>';
+      sub += num(c.adv_rank) ? '<span>#' + c.adv_rank + ' most traded</span>' : '<span>outside the top ' + c.pool + ' (your note)</span>';
+      if (c.themes && c.themes.length) sub += '<span>' + esc(c.themes.slice(0, 2).join(' · ')) + '</span>';
+      return '<li class="row" role="option" tabindex="0" data-t="' + esc(c.ticker) + '" aria-selected="' + (S.sel === c.ticker) + '">'
+        + '<span class="rk">' + (i + 1) + '</span><span class="tk">' + esc(c.ticker) + badges(c) + '</span>'
+        + '<span class="px">' + px(c.close) + ' <span class="' + tone(c.change_pct) + '">' + pct(c.change_pct) + '</span></span>'
+        + '<span class="sub">' + sub + '</span></li>';
+    }).join('');
+    if (!S.sel && rows.length) { const want = S.pending; S.pending = null; select(want || rows[0].ticker); }
+  }
+
+  function findCard(t) {
+    const d = S.scan;
+    if (!d) return null;
+    for (const k of [S.tab, 'top', 'pivot', 'continuation', 'setting_up']) {
+      const c = (d[k] || []).find(x => x.ticker === t);
+      if (c) return c;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- detail
+  async function select(t, lookup) {
+    S.sel = t;
+    document.querySelectorAll('#list .row').forEach(r => r.setAttribute('aria-selected', String(r.dataset.t === t)));
+    let c = lookup || findCard(t);
+    if (!c) {
+      try {
+        const q = '?ticker=' + encodeURIComponent(t) + (S.asof ? '&as_of=' + S.asof : '');
+        c = lookupToCard(await getJSON('api/lookup' + q));
+      } catch (e) {
+        $('detail').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+        return;
+      }
+    }
+    renderDetail(c);
+    loadChart(t);
+    loadDossier(t);
+    document.querySelectorAll('#board tbody tr').forEach(r => r.setAttribute('aria-selected', String(r.dataset.t === t)));
+  }
+
+  function lookupToCard(ev) {
+    const active = s => s === 'trigger' || s === 'confirmed';
+    let fam = null, state = null, kind = null, plan = null, trig = null;
+    if (active(ev.pivot_state)) { fam = 'pivot'; kind = 'pivot'; state = ev.pivot_state; plan = ev.pivot_plan; trig = ev.pivot_trigger_date; }
+    else if (active(ev.cont_state)) { fam = 'cont'; kind = ev.cont_kind; state = ev.cont_state; plan = ev.cont_plan; trig = ev.cont_trigger_date; }
+    else if (ev.pivot_state) { fam = 'pivot'; state = ev.pivot_state; }
+    else if (ev.cont_state) { fam = 'cont'; state = ev.cont_state; kind = ev.cont_kind; }
+    const warnings = [];
+    if (ev.corporate_action) warnings.push('Split-like price jump on ' + ev.corporate_action + ': EMAs and ATR on the unadjusted cache are unreliable for this name.');
+    if (!ev.history_ok) warnings.push('Less than 220 sessions of history: EMA200-based rules are off.');
+    return {ticker: ev.ticker, family: fam, kind, state, plan, trigger_date: trig, close: ev.close, change_pct: ev.change_pct,
+            rvol: ev.rvol, themes: ev.themes || [], lookup: true, warnings, earnings: {}, modules: [],
+            reasons: fam ? [] : ['No pivot or continuation setup is live for this name at this session.']};
+  }
+
+  function renderDetail(c) {
+    const p = c.plan;
+    let h = '<h2>' + esc(c.ticker) + ' ' + badges(c) + '</h2>';
+    h += '<div class="muted">' + esc(c.kind ? KIND_LONG[c.kind] : c.family === 'pivot' ? 'Swing-low watch' : c.family === 'cont' ? 'Trend watch' : 'No setup')
+      + (c.trigger_date ? ' · trigger ' + fmtDate(c.trigger_date) : '') + ' · close ' + px(c.close) + ' <span class="' + tone(c.change_pct) + '">' + pct(c.change_pct) + '</span>' + (num(c.rvol) ? ' · volume ' + c.rvol.toFixed(2) + 'x normal' : '') + '</div>';
+    if (c.themes && c.themes.length) h += '<div class="themes">' + c.themes.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
+    h += '<div id="chart" aria-label="Daily chart"></div><div class="legend"><span><i style="background:#e7c38c"></i>EMA20</span><span><i style="background:#9fd3ff"></i>EMA50</span><span><i style="background:#d7c6ff"></i>EMA200</span><span><i style="background:#91ddc5"></i>entry</span><span><i style="background:#f49b9b"></i>stop</span><span><i style="background:#ffe7b8"></i>targets</span></div>';
+    if (p) {
+      h += '<div class="plan"><div><div class="k">Entry (close)</div><div class="v">' + px(p.entry) + '</div></div>'
+        + '<div><div class="k">Stop</div><div class="v">' + px(p.stop) + '</div><div class="s">' + pct(p.stop / p.entry - 1) + ' · ' + p.risk_atr.toFixed(1) + ' ATR</div></div>';
+      p.targets.forEach((t, i) => {
+        h += '<div><div class="k">Target ' + (i + 1) + '</div><div class="v">' + px(t.price) + '</div><div class="s">' + pct(t.pct) + ' · ' + t.r.toFixed(1) + 'R · '
+          + t.levels.map(l => esc(l.name) + (t.levels.length > 1 ? ' ' + px(l.price) : '')).join(', ') + '</div></div>';
+      });
+      h += '</div>';
+    }
+    if (c.reasons && c.reasons.length) h += '<ul class="why">' + c.reasons.map(r => '<li>' + esc(r) + '</li>').join('') + '</ul>';
+    const ctx = [];
+    if (num(c.adv_rank)) ctx.push(['Liquidity', '#' + c.adv_rank + ' of the ' + c.pool + ' most-traded stocks (20-day dollar volume)']);
+    else if (c.watched) ctx.push(['Liquidity', 'outside the ' + c.pool + ' most-traded stocks: ranked because it is in your notes']);
+    if (num(c.rs63)) ctx.push(['63-day vs SPY', pct(c.rs63) + ' (' + Math.round(c.rs_pct * 100) + 'th percentile)']);
+    if (c.above_ema200 != null) ctx.push(['Long-term trend', c.above_ema200 ? 'above EMA200' : 'below EMA200 (counter-trend bounce)']);
+    const e = c.earnings || {};
+    if (e.last) ctx.push(['Last earnings', fmtDate(e.last.date) + ' ' + esc(e.last.timing) + (num(e.last.day_pct) ? ' · reaction ' + pct(e.last.day_pct) + ' (gap ' + pct(e.last.gap_pct) + ')' : '') + (num(e.last.sessions_ago) ? ' · ' + e.last.sessions_ago + ' sessions ago' : '')]);
+    if (e.next) ctx.push(['Next earnings', fmtDate(e.next.date) + ' ' + esc(e.next.timing) + (num(e.next.sessions) ? ' · in ' + e.next.sessions + ' sessions' : '') + (e.next.seen_later ? ' (date from a later calendar snapshot)' : '')]);
+    if (ctx.length) h += '<dl class="ctx">' + ctx.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl>';
+    if (c.warnings && c.warnings.length) h += '<div class="warnings">' + c.warnings.map(esc).join('<br>') + '</div>';
+    const setup = c.family === 'pivot' ? 'reversal' : c.kind === 'breakout' ? 'breakout' : c.family === 'cont' ? 'pullback' : 'any';
+    h += '<div class="actions"><button type="button" class="primary" id="watch-this" data-setup="' + setup + '">+ Add to watch notes</button>'
+      + '<a href="' + cynoModuleHref('replay', 8779, '#module=multi_ticker_swing_htf&ticker=' + encodeURIComponent(c.ticker)) + '">Open in Decision Replay →</a></div>';
+    h += '<div class="dossier" id="dossier"><div class="empty">Loading what the bot has on ' + esc(c.ticker) + '…</div></div>';
+    $('detail').innerHTML = h;
+    $('watch-this').onclick = e => {
+      $('w-ticker').value = c.ticker;
+      $('w-setup').value = e.target.dataset.setup;
+      S.setupTouched = true;
+      syncLevel();
+      $('w-note').focus();
+      $('add-form').scrollIntoView({behavior: 'smooth', block: 'center'});
+    };
+  }
+
+  async function loadChart(t) {
+    const req = ++S.chartReq;
+    const q = '?ticker=' + encodeURIComponent(t) + (S.asof ? '&as_of=' + S.asof : '') + ($('hindsight').checked && S.asof ? '&hindsight=1' : '');
+    let d;
+    try { d = await getJSON('api/chart' + q); } catch (e) { if (req === S.chartReq && $('chart')) $('chart').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    if (req !== S.chartReq || !$('chart') || !L) return;
+    if (S.chart) { S.chart.remove(); S.chart = null; }
+    const el = $('chart');
+    const chart = L.createChart(el, {
+      autoSize: true,
+      layout: {background: {type: 'solid', color: 'transparent'}, textColor: '#94a4a9', fontSize: 11, attributionLogo: false, panes: {separatorColor: '#263238'}},
+      grid: {vertLines: {visible: false}, horzLines: {color: 'rgba(148,164,169,.07)'}},
+      rightPriceScale: {borderVisible: false}, timeScale: {borderVisible: false, rightOffset: 4},
+      crosshair: {mode: L.CrosshairMode.Normal}
+    });
+    S.chart = chart;
+    const candles = chart.addSeries(L.CandlestickSeries, {upColor: '#91ddc5', downColor: '#f49b9b', borderVisible: false, wickUpColor: '#91ddc5', wickDownColor: '#f49b9b', priceLineVisible: false});
+    candles.setData(d.candles);
+    S.candles = candles; S.levelLines = []; S.chartTicker = d.ticker;
+    const ema = (data, color) => { const s = chart.addSeries(L.LineSeries, {color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false}); s.setData(data); };
+    ema(d.ema20, '#e7c38c'); ema(d.ema50, '#9fd3ff'); ema(d.ema200, '#d7c6ff');
+    if (d.after && d.after.length) {
+      const later = chart.addSeries(L.CandlestickSeries, {upColor: 'rgba(145,221,197,.35)', downColor: 'rgba(244,155,155,.35)', borderVisible: false, wickUpColor: 'rgba(145,221,197,.35)', wickDownColor: 'rgba(244,155,155,.35)', priceLineVisible: false, lastValueVisible: false});
+      later.setData(d.after);
+    }
+    const vol = chart.addSeries(L.HistogramSeries, {color: 'rgba(148,164,169,.35)', priceFormat: {type: 'volume'}, priceLineVisible: false, lastValueVisible: false}, 1);
+    vol.setData(d.volume);
+    try { chart.panes()[1].setStretchFactor(0.22); } catch (_) { /* older layout */ }
+    const setup = d.setups.pivot || d.setups.cont;
+    const markers = [];
+    for (const [fam, s] of Object.entries(d.setups)) {
+      if (s.trigger_date) markers.push({time: s.trigger_date, position: 'belowBar', shape: 'arrowUp', color: fam === 'pivot' ? '#9fd3ff' : '#91ddc5', text: KIND[s.kind] || 'Trigger'});
+    }
+    if (markers.length) L.createSeriesMarkers(candles, markers.sort((a, b) => a.time < b.time ? -1 : 1));
+    const plan = setup && setup.plan;
+    if (plan) {
+      const line = (price, color, title, style) => candles.createPriceLine({price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title});
+      line(plan.entry, '#91ddc5', 'entry', L.LineStyle.Solid);
+      line(plan.stop, '#f49b9b', 'stop', L.LineStyle.Dashed);
+      plan.targets.forEach((t, i) => line(t.price, '#ffe7b8', 'T' + (i + 1) + ' ' + t.levels.map(l => l.name).join('/'), L.LineStyle.Dotted));
+    }
+    chart.timeScale().setVisibleLogicalRange({from: Math.max(0, d.candles.length - 120), to: d.candles.length + (d.after ? d.after.length : 0) + 4});
+    drawLevels();
+  }
+
+  // ---------------------------------------------------------------- dossier: every source on one name
+  const when = iso => iso ? new Date(iso).toLocaleString('en-US', {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/New_York'}) : '';
+  function optLabel(sym) {
+    const m = /^([A-Z.]+)(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(sym || '');
+    if (!m) return sym || '';
+    return m[1] + ' ' + (+m[6] / 1000).toLocaleString('en-US', {maximumFractionDigits: 2}) + m[5] + ' ' + (+m[3]) + '/' + (+m[4]) + '/' + m[2];
+  }
+  const topPct = p => num(p) ? 'top ' + Math.max(1, Math.round((1 - p) * 100)) + '%' : '';
+
+  async function loadDossier(t, quiet) {
+    const req = ++S.dossierReq;
+    const q = '?ticker=' + encodeURIComponent(t) + (S.asof ? '&as_of=' + S.asof : '');
+    try {
+      const d = await getJSON('api/dossier' + q);
+      if (req !== S.dossierReq || S.sel !== t || !$('dossier')) return;
+      S.dossier = d;
+      renderDossier(d);
+      drawLevels();
+    } catch (e) {
+      if (!quiet && req === S.dossierReq && $('dossier')) $('dossier').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  }
+
+  function modVerdict(m) {
+    if (!m.run_at) return '<span class="muted">no run on record</span>';
+    if (!m.scored) return '<span class="muted">' + esc(m.status || 'not scored') + '</span>';
+    if (m.selected) return '<b class="pos">Picked</b>' + (num(m.rank) ? ' #' + m.rank : '') + (m.side ? ' (' + esc(m.side) + ')' : '');
+    return (num(m.rank) ? '#' + m.rank + ', ' : '') + esc(m.gate_text || 'not picked');
+  }
+
+  function renderDossier(d) {
+    let h = '';
+    // modules
+    h += '<section class="dz"><h3>What the bot\'s modules say <span class="muted">each module\'s latest run that scored ' + esc(d.ticker) + ', as of ' + when(d.cutoff) + ' ET</span></h3>';
+    if (d.modules && d.modules.length) {
+      h += '<div class="tbl-wrap"><table class="tb"><thead><tr><th>Module</th><th>Run</th><th>Verdict</th><th>Model score</th><th>Recent picks</th></tr></thead><tbody>'
+        + d.modules.map(m => '<tr><td title="' + esc(m.about) + '">' + esc(m.label) + '</td><td>' + (m.run_at ? when(m.run_at) + (m.partial ? '<div class="s">partial scan (' + m.n + ' names)</div>' : '<div class="s">' + m.n + ' names, ' + m.n_picked + ' picked</div>') : '—') + '</td>'
+          + '<td class="' + (m.selected ? 'pick' : '') + '">' + modVerdict(m) + '</td><td>' + (num(m.score_pct) ? topPct(m.score_pct) + ' of the run' : '—') + '</td>'
+          + '<td>' + (m.picks_n ? m.picks_n + ' run' + (m.picks_n > 1 ? 's' : '') + ', last ' + when(m.last_pick_at) : '<span class="muted">none in ' + m.lookback_sessions + ' sessions</span>') + '</td></tr>').join('')
+        + '</tbody></table></div>';
+    } else h += '<p class="cave">Module records are off on this server.</p>';
+    const H = d.holdings || [], A = d.actions || [];
+    h += '<p><b>Bot positions:</b> ' + (H.length ? H.map(x => esc(x.label) + ' holds ' + esc(optLabel(x.symbol)) + ' ×' + x.qty + (num(x.avg_entry) ? ' @ ' + px(x.avg_entry) : '') + (x.since ? ' since ' + when(x.since) : '')).join('; ') : 'none in the fill journal') + '</p>';
+    if (A.length) h += '<ul>' + A.slice(0, 8).map(a => '<li><span class="muted">' + when(a.at) + '</span> ' + esc(a.label) + ' ' + esc(a.side) + ' ' + esc(optLabel(a.symbol)) + (num(a.qty) ? ' ×' + a.qty : '') + ': '
+      + (a.status === 'filled' || a.status === 'partial' ? 'filled' + (num(a.fill_price) ? ' @ ' + px(a.fill_price) : '') : esc(a.status)) + (a.reason ? ' <span class="muted">(' + esc(a.reason) + ')</span>' : '') + (a.reject ? ' <span class="muted">' + esc(a.reject) + '</span>' : '') + '</li>').join('') + '</ul>';
+    h += '<p class="cave">Context only: no module has a proven live edge (account review 2026-11). Orders and fills from the broker journal (last 30 days).</p></section>';
+
+    // options levels
+    const o = d.options || {};
+    h += '<section class="dz"><h3>Options-dealer levels</h3>';
+    const snapTable = (snap, title) => {
+      if (!snap || !snap.scopes || !snap.scopes.length) return '';
+      const sc = snap.scopes;
+      const rows = [['Put wall', 'put_wall'], ['Call wall', 'call_wall'], ['Gamma flip', 'gamma_flip'], ['Magnet', 'magnet'], ['Next magnet above', 'next_magnet_above'], ['Next magnet below', 'next_magnet_below'], ['Vega wall', 'vega_wall'], ['Ceiling', 'ceiling'], ['Floor', 'floor']];
+      return '<p>' + title + ' snapshot of ' + fmtDate(snap.snapshot_date) + ' (available ' + when(snap.available_at) + ' ET)</p><div class="tbl-wrap"><table class="tb"><thead><tr><th></th>'
+        + sc.map(x => '<th>' + esc(x.label) + (x.expired ? ' <span class="muted">(expired)</span>' : '') + '<div class="s" style="text-transform:none">' + esc((x.expirations || []).slice(0, 3).map(e => e.slice(5)).join(', ')) + ((x.expirations || []).length > 3 ? '…' : '') + '</div></th>').join('') + '</tr></thead><tbody>'
+        + rows.map(([lbl, k]) => '<tr><td>' + lbl + '</td>' + sc.map(x => '<td>' + px(x[k]) + (num(x[k]) && num(d.price) ? ' <span class="s">' + pct(x[k] / d.price - 1) + '</span>' : '') + '</td>').join('') + '</tr>').join('')
+        + '<tr><td>Dealer gamma</td>' + sc.map(x => '<td>' + (x.gamma ? (x.gamma === 'short' ? 'short (moves tend to run)' : 'long (moves tend to stall)') : '—') + '</td>').join('') + '</tr></tbody></table></div>';
+    };
+    if (o.session) h += snapTable(o.session, 'In force during this session:') + '<details><summary class="muted" style="cursor:pointer;font-size:13px">Newest snapshot, taken after this session\'s close (sets tomorrow\'s levels)</summary>' + snapTable(o.latest, 'Newest:') + '</details>';
+    else h += snapTable(o.latest, 'Reigning:') || '<p class="muted">No options snapshot for ' + esc(d.ticker) + ' (the nightly capture covers about 1,400 optionable names).</p>';
+    if (o.live) h += '<p><b>Live intraday</b> (' + when(o.live.at) + ' ET): put wall ' + px(o.live.put_wall) + ' · call wall ' + px(o.live.call_wall) + ' · gamma flip ' + px(o.live.gamma_flip) + ' · magnet ' + px(o.live.nearest_magnet) + ' · vega wall ' + px(o.live.vega_wall) + '</p>';
+    if (o.ranker && num(o.ranker.rank)) h += '<p>Dealer Ranker ' + fmtDate(o.ranker.date) + ': #' + o.ranker.rank + ' of ' + o.ranker.n + ', positioning ' + esc(o.ranker.direction) + ', recent change ' + esc(o.ranker.change_direction) + '</p>';
+    h += '<p class="cave">Walls = strikes with the most dealer gamma; the gamma flip is where dealer hedging switches from damping to amplifying moves (conventional reading). On SPY/QQQ our tests found these levels hold no more often than shifted fake lines (2026-12-04/12-10); untested on single stocks.</p></section>';
+
+    // levels ladder
+    h += '<section class="dz"><h3>Levels <span class="seg" id="lv-seg"><button type="button" data-v="day" aria-pressed="' + (S.levelView === 'day') + '">Day trading</button><button type="button" data-v="swing" aria-pressed="' + (S.levelView === 'swing') + '">Swing</button></span>'
+      + '<label class="muted" style="font-size:12.5px"><input type="checkbox" id="lv-chart"' + (S.showLevels ? ' checked' : '') + '> draw on chart</label></h3>';
+    h += '<div id="ladder">' + ladderHTML(d) + '</div></section>';
+
+    // peers and market
+    const pr = d.peers || {};
+    h += '<section class="dz"><h3>Peers and market <span class="muted">' + (pr.live ? 'now' : 'at the close') + '</span></h3>';
+    if (pr.n) {
+      h += '<p><b>' + pr.upper_half + ' of ' + pr.n + '</b> ' + esc((pr.themes || []).join(' / ')) + ' peers are in the top half of today\'s range · median ' + pct(pr.median_off_low) + ' off their lows · median ' + pct(pr.median_change) + ' on the day</p>';
+    } else h += '<p class="muted">No theme peers in the loaded universe.</p>';
+    const idx = Object.entries(pr.index || {});
+    if (idx.length) h += '<p>' + idx.map(([k, v]) => esc(k) + ' <span class="' + tone(v.change_pct) + '">' + pct(v.change_pct) + '</span> ' + rangeBar(v.clv) + ' <span class="muted">' + pct(v.off_low_pct) + ' off low</span>').join(' &nbsp;·&nbsp; ') + '</p>';
+    if (pr.peers && pr.peers.length) h += '<div class="tbl-wrap"><table class="tb"><thead><tr><th>Peer</th><th>Day</th><th>Off low</th><th>Where in today\'s range</th></tr></thead><tbody>'
+      + pr.peers.slice(0, 14).map(x => '<tr><td>' + esc(x.ticker) + '</td><td class="' + tone(x.change_pct) + '">' + pct(x.change_pct) + '</td><td>' + pct(x.off_low_pct) + '</td><td>' + rangeBar(x.clv) + ' ' + Math.round(x.clv * 100) + '%</td></tr>').join('') + '</tbody></table></div>';
+    h += '<p class="cave">Confirmation that a bounce is broad, not one name: display only, not a tested signal.</p></section>';
+
+    // news and earnings
+    const e = d.earnings || {};
+    h += '<section class="dz"><h3>News and earnings</h3>';
+    if (e.last) h += '<p>Last report ' + fmtDate(e.last.date) + ' ' + esc(e.last.timing) + (num(e.last.surprise_pct) ? ', EPS surprise ' + pct(e.last.surprise_pct / 100) : '') + '</p>';
+    if (e.next) h += '<p>Next report ' + fmtDate(e.next.date) + ' ' + esc(e.next.timing) + (num(e.next.sessions) ? ' (in ' + e.next.sessions + ' sessions)' : '') + '</p>';
+    const SUB = {analyst_rating_target: 'analyst', commercial_deal: 'deal', approval_trial_update: 'FDA/trial', offering_language: 'offering'};
+    h += (d.news && d.news.length) ? '<ul>' + d.news.map(n => '<li' + (n.catalyst ? '' : ' class="muted"') + '><span class="muted">' + esc(n.time.slice(5)) + '</span> ' + (n.catalyst ? '<b>' + esc(SUB[n.subtype] || 'catalyst') + ':</b> ' : '') + esc(n.headline) + '</li>').join('') + '</ul>' : '<p class="muted">No headlines since the prior close.</p>';
+    (d.notes || []).forEach(n => { h += '<p class="cave">' + esc(n) + '</p>'; });
+    h += '</section>';
+    $('dossier').innerHTML = h;
+    $('lv-seg').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; S.levelView = b.dataset.v; localStorage.setItem('swl.levelView', S.levelView); $('lv-seg').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === S.levelView))); $('ladder').innerHTML = ladderHTML(d); drawLevels(); };
+    $('lv-chart').onchange = ev => { S.showLevels = ev.target.checked; localStorage.setItem('swl.showLevels', S.showLevels ? 'on' : 'off'); drawLevels(); };
+  }
+
+  function rangeBar(clv) { return num(clv) ? '<span class="rng" title="' + Math.round(clv * 100) + '% of the way from the low to the high"><i style="left:' + Math.round(Math.min(1, Math.max(0, clv)) * 51) + 'px"></i></span>' : ''; }
+
+  function ladderHTML(d) {
+    const items = (d.ladder || {})[S.levelView] || [];
+    const atr = d.atr, price = d.price;
+    let rows = '', placed = false;
+    const nowRow = () => '<tr class="now"><td>Price now</td><td>' + px(price) + '</td><td></td><td class="src">ATR ' + px(atr) + ' (' + pct(atr / price) + ')</td></tr>';
+    items.forEach(x => {
+      if (!placed && num(price) && x.price < price) { rows += nowRow(); placed = true; }
+      const src = {daily: 'daily bars', intraday: 'minute bars', options: 'options'}[x.source] || x.source;
+      rows += '<tr class="' + (x.near ? 'near' : '') + '"><td>' + esc(x.name) + '</td><td>' + px(x.price) + '</td><td>' + pct(x.dist_pct) + (num(x.dist_atr) ? ' <span class="s">' + (x.dist_atr > 0 ? '+' : '−') + Math.abs(x.dist_atr).toFixed(2) + ' ATR</span>' : '') + '</td>'
+        + '<td class="src">' + esc(src) + (x.with && x.with.length ? ' · <span style="color:var(--text)">with ' + esc(x.with.join(', ')) + '</span>' : '') + '</td></tr>';
+    });
+    if (!placed && num(price)) rows += nowRow();
+    const m = d.minute;
+    let foot = '';
+    if (S.levelView === 'day' && m) foot = '<p class="cave">Minute bars to ' + when(m.last_minute) + ' ET' + (m.low_at ? ' · session low at ' + esc(m.low_at) + ', high at ' + esc(m.high_at) : '') + (m.or_complete === false ? ' · opening range still forming' : '') + '.</p>';
+    return '<div class="tbl-wrap"><table class="tb ladder"><thead><tr><th>Level</th><th>Price</th><th>Distance</th><th>Source / confluence</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + foot
+      + '<p class="cave">Highlighted: within ' + d.level_rules.near_atr + ' ATR of price. "With": another source\'s level within ' + d.level_rules.confluence_atr + ' ATR (measured from this level). ' + (S.levelView === 'day' ? 'Day view: prior day, premarket, 30-minute opening range, VWAP and the weekly options scope in force at the open.' : 'Swing view: EMAs, 20/60-day and 52-week extremes (prior sessions), the latest 2-bar swing points and the monthly options scopes.') + '</p>';
+  }
+
+  function drawLevels() {
+    const c = S.candles, d = S.dossier;
+    if (!c) return;
+    S.levelLines.forEach(l => { try { c.removePriceLine(l); } catch (_) { /* chart replaced */ } });
+    S.levelLines = [];
+    if (!S.showLevels || !d || d.ticker !== S.chartTicker || d.ticker !== S.sel) return;
+    const items = (d.ladder || {})[S.levelView] || [];
+    const color = {options: '#d7c6ff', intraday: '#9fd3ff', daily: '#94a4a9'};
+    items.filter(x => num(x.dist_atr) && Math.abs(x.dist_atr) <= 3 && !/^EMA/.test(x.name)).forEach(x => {
+      S.levelLines.push(c.createPriceLine({price: x.price, color: color[x.source] || '#94a4a9', lineWidth: 1, lineStyle: L.LineStyle.SparseDotted, axisLabelVisible: false, title: x.name}));
+    });
+  }
+
+  // ---------------------------------------------------------------- board: your tickers x modules
+  const BOARD_MODS = [['meta_ranker', 'Meta'], ['momentum_expansion', 'Momentum'], ['multi_ticker_swing_htf', 'HTF swing'], ['multi_ticker_swing_30m', '30m swing'], ['dealer_ranker', 'Dealer']];
+  async function loadBoard() {
+    try { S.board = await getJSON('api/board' + (S.asof ? '?as_of=' + encodeURIComponent(S.asof) : '')); renderBoard(); } catch (e) { if (!/loading/.test(e.message)) $('board').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+  }
+  function boardCell(m) {
+    if (!m || !m.run_at) return '<td class="muted">—</td>';
+    const title = esc(m.label + (m.run_at ? ' · ' + when(m.run_at) : '') + ': ' + (m.scored ? (m.selected ? 'picked' : (m.gate_text || 'not picked')) + (num(m.score_pct) ? ' · score ' + topPct(m.score_pct) : '') : (m.status || 'not scored')));
+    if (!m.scored) return '<td class="muted" title="' + title + '">—' + (m.picks_n ? '<div class="s">picked ' + when(m.last_pick_at) + '</div>' : '') + '</td>';
+    let txt = m.selected ? 'Picked' + (num(m.rank) ? ' #' + m.rank : '') : num(m.rank) ? '#' + m.rank : num(m.score_pct) ? topPct(m.score_pct) : 'scored';
+    if (m.selected && m.side && m.side !== 'long' && m.side !== 'call') txt += ' (' + esc(m.side) + ')';
+    return '<td class="' + (m.selected ? 'pick' : '') + '" title="' + title + '">' + txt + (m.picks_n && !m.selected ? '<div class="s">picked ' + when(m.last_pick_at) + '</div>' : '') + '</td>';
+  }
+  function renderBoard() {
+    const b = S.board, rows = (b && b.rows) || [];
+    $('board-sec').hidden = !rows.length;
+    if (!rows.length) return;
+    $('board-when').textContent = b.live ? '(live)' : 'as of ' + fmtDate(b.as_of) + (S.asof ? ', replay' : '');
+    const STATE_S = {trigger: 'trigger', confirmed: 'confirmed', setup: 'setting up', pending: 'awaiting follow-through', extended: 'extended'};
+    $('board').innerHTML = '<table class="tb board-t"><thead><tr><th>Ticker</th><th>Price</th><th>Setup</th>' + BOARD_MODS.map(([, l]) => '<th>' + l + '</th>').join('') + '<th>Bot position</th><th>Options (in force)</th><th>Peers</th></tr></thead><tbody>'
+      + rows.map(r => {
+        if (r.error) return '<tr data-t="' + esc(r.ticker) + '"><td><b>' + esc(r.ticker) + '</b></td><td colspan="' + (BOARD_MODS.length + 5) + '" class="muted">' + esc(r.error) + '</td></tr>';
+        const mods = Object.fromEntries((r.modules || []).map(m => [m.module, m]));
+        const setup = r.pivot_state && r.pivot_state !== 'none' && STATE_S[r.pivot_state] ? 'Pivot ' + STATE_S[r.pivot_state] : r.cont_state && STATE_S[r.cont_state] ? (KIND[r.cont_kind] || 'Trend') + ' ' + STATE_S[r.cont_state] : '—';
+        const o = r.options, ol = r.options_live;
+        const opt = ol ? 'P ' + px(ol.put_wall) + ' · C ' + px(ol.call_wall) + '<div class="s">live · flip ' + px(ol.gamma_flip) + '</div>'
+          : o ? 'P ' + px(o.put_wall) + ' · C ' + px(o.call_wall) + '<div class="s">' + esc(o.label.toLowerCase()) + ' · flip ' + px(o.gamma_flip) + (o.gamma ? ' · dealers ' + o.gamma + ' gamma' : '') + '</div>' : '<span class="muted">—</span>';
+        const pr = r.peers || {};
+        const peers = pr.n ? pr.upper_half + '/' + pr.n + ' in top half<div class="s">median ' + pct(pr.median_off_low) + ' off lows</div>' : '<span class="muted">—</span>';
+        const hold = (r.holdings || []).map(x => esc(x.label) + ': ' + esc(optLabel(x.symbol)) + ' ×' + x.qty).join('<br>');
+        return '<tr data-t="' + esc(r.ticker) + '" aria-selected="' + (S.sel === r.ticker) + '"><td><b>' + esc(r.ticker) + '</b></td><td>' + px(r.close) + ' <span class="' + tone(r.change_pct) + '">' + pct(r.change_pct) + '</span></td><td>' + esc(setup) + '</td>'
+          + BOARD_MODS.map(([k]) => boardCell(mods[k])).join('') + '<td class="' + (hold ? 'hold' : 'muted') + '">' + (hold || '—') + '</td><td>' + opt + '</td><td>' + peers + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  $('board').addEventListener('click', e => { const r = e.target.closest('tbody tr'); if (!r) return; select(r.dataset.t); $('detail').scrollIntoView({behavior: 'smooth', block: 'start'}); });
+
+  // ---------------------------------------------------------------- watch notes
+  async function loadWatch() {
+    try { S.watch = await getJSON('api/watch'); renderWatch(); notifyMoves(); } catch (e) { $('notes').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+  }
+
+  // ---------------------------------------------------------------- alerts (desktop notification + tone, page open)
+  const SEEN_KEY = 'swl.alerts.seen';
+  const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch (_) { return {}; } };
+  function alertsOn() { return localStorage.getItem('swl.alerts') === 'on'; }
+  function syncAlertsBtn() {
+    const on = alertsOn(), b = $('alerts-btn');
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = 'Desktop alerts: ' + (on ? ('Notification' in window && Notification.permission === 'granted' ? 'on' : 'on (tone only)') : 'off');
+  }
+  $('alerts-btn').addEventListener('click', async () => {
+    if (alertsOn()) { localStorage.setItem('swl.alerts', 'off'); syncAlertsBtn(); return; }
+    localStorage.setItem('swl.alerts', 'on');
+    if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) { /* tone only */ } }
+    chime();   // unlocks audio with this click, and confirms it works
+    syncAlertsBtn();
+  });
+  function chime() {
+    try {
+      S.audio = S.audio || new (window.AudioContext || window.webkitAudioContext)();
+      const t = S.audio.currentTime;
+      [880, 1175].forEach((f, i) => {
+        const o = S.audio.createOscillator(), g = S.audio.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(S.audio.destination);
+        g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.18, t + i * 0.18 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16);
+        o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.17);
+      });
+    } catch (_) { /* no audio */ }
+  }
+  function notifyMoves() {
+    const items = (S.watch.items || []).filter(it => it.moving && it.alert_last_session);
+    // a note whose setup printed for the first time this session (e.g. a swing-low reversal trigger) alerts once too
+    const ready = (S.watch.items || []).filter(it => !it.moving && it.eval && it.eval.status === 'ready' && it.ready_first_session && it.ready_first_session === S.watch.as_of);
+    document.title = (items.length + ready.length ? '(' + (items.length + ready.length) + ') ' : '') + 'Swing Watchlist · Cynolycus';
+    const s = seen();
+    const fresh = items.filter(it => !s[it.id + '|' + it.alert_last_session]);
+    const freshReady = ready.filter(it => !s[it.id + '|ready']);
+    freshReady.forEach(it => { s[it.id + '|ready'] = Date.now(); });
+    if (!fresh.length && !freshReady.length) return;
+    fresh.forEach(it => { s[it.id + '|' + it.alert_last_session] = Date.now(); });
+    const cut = Date.now() - 30 * 864e5;   // forget alerts older than 30 days
+    Object.keys(s).forEach(k => { if (s[k] < cut) delete s[k]; });
+    localStorage.setItem(SEEN_KEY, JSON.stringify(s));
+    if (!alertsOn()) return;
+    chime();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      fresh.forEach(it => {
+        const mv = it.move || {};
+        const n = new Notification(it.ticker + ' is moving' + (mv.fuel ? ' (' + mv.fuel + ')' : ''), {
+          body: (it.alert_detail || mv.why || '') + (it.note ? '\nYour note: ' + it.note.slice(0, 140) : ''), tag: 'swl-' + it.id});
+        n.onclick = () => { window.focus(); select(it.ticker); n.close(); };
+      });
+      freshReady.forEach(it => {
+        const ev = it.eval || {}, p = ev.plan;
+        const n = new Notification(it.ticker + ' setup ready: ' + (ev.why || ''), {
+          body: (p ? 'entry ' + px(p.entry) + ' · stop ' + px(p.stop) + (p.targets && p.targets[0] ? ' · T1 ' + px(p.targets[0].price) : '') + '\n' : '') + (it.note ? 'Your note: ' + it.note.slice(0, 140) : ''), tag: 'swl-ready-' + it.id});
+        n.onclick = () => { window.focus(); select(it.ticker); n.close(); };
+      });
+    }
+  }
+
+  const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York', hour12: false}) + ' ET' : '';
+
+  function moveBlock(it) {
+    const mv = it.move;
+    let h = '';
+    if (it.moving) {
+      const faded = mv && !mv.active;
+      h += '<div class="move"><b>' + (faded ? 'Moved earlier' : (mv && mv.live ? 'Moving now' : 'Moved')) + (mv && mv.fuel && !faded ? ' (' + esc(mv.fuel) + ')' : '') + ':</b> '
+        + esc(faded ? (it.alert_detail || '') : (mv ? mv.why : '')) + (it.alert_last_at ? ' · first alert ' + hhmm(it.alert_last_at) + (num(it.alert_price) ? ' at ' + px(it.alert_price) : '') : '')
+        + (faded && mv ? '<div class="quiet">now: ' + esc(mv.why) + '</div>' : '') + '</div>';
+    } else if (mv && it.status === 'active') {
+      h += '<div class="quiet">today: ' + esc(mv.why) + '</div>';
+    }
+    const pr = it.peers;
+    if (pr && pr.n && (it.moving || (it.eval && it.eval.status === 'ready'))) h += '<div class="quiet">peers: ' + pr.upper_half + ' of ' + pr.n + ' ' + esc((pr.themes || []).join(' / ')) + ' names in the top half of today\'s range (median ' + pct(pr.median_off_low) + ' off their lows)'
+      + Object.entries(pr.index || {}).filter(([k]) => k !== 'IWM').map(([k, v]) => ' · ' + esc(k) + ' ' + pct(v.change_pct) + ', ' + Math.round(v.clv * 100) + '% up its range').join('') + '</div>';
+    const er = it.earnings_today;
+    if (er) h += '<div class="quiet">earnings out ' + esc((er.known || '').slice(5)) + ' ET (' + esc(er.timing || '') + ')' + (num(er.surprise_pct) ? ', surprise ' + pct(er.surprise_pct / 100) : '') + '</div>';
+    const SUB = {analyst_rating_target: 'analyst', commercial_deal: 'deal', approval_trial_update: 'FDA/trial', offering_language: 'offering'};
+    if (it.news && it.news.length) h += '<ul class="news">' + it.news.slice(0, 3).map(n => '<li' + (n.catalyst ? '' : ' class="quiet" title="general news: shown, not counted as a catalyst"') + '><span class="t">' + esc(n.time.slice(5)) + '</span> '
+      + (n.catalyst ? '<b>' + esc(SUB[n.subtype] || 'catalyst') + ':</b> ' : '') + esc(n.headline) + ' <span class="t">· ' + esc(n.source) + '</span></li>').join('') + '</ul>';
+    else if (it.status === 'active' && it.news_covered === false) h += '<div class="quiet">no news feed for ' + esc(it.ticker) + ' (outside the news poller\'s universe): alerts use volume and earnings only</div>';
+    return h;
+  }
+
+  function noteCard(it, compact) {
+    const ev = it.eval || {}, now = it.now || {};
+    const st = ev.status;
+    const label = {ready: 'Ready', setting_up: 'Setting up', waiting: 'Waiting', expired: 'Expired', closed: it.status, no_data: 'No data'}[st] || st;
+    let h = '<div class="note ' + esc(st) + (it.moving ? ' moving' : '') + '" data-id="' + esc(it.id) + '"><div class="top"><span class="tk" data-t="' + esc(it.ticker) + '">' + esc(it.ticker) + '</span>'
+      + (it.moving ? '<span class="badge moving">Moving</span>' : '')
+      + '<span class="badge ' + esc(st) + '">' + esc(label) + '</span><span class="badge">' + esc((S.watch.setups || {})[it.setup] || it.setup) + (it.level ? ' ' + px(it.level) + ' ' + (it.level_dir || '') : '') + '</span>'
+      + '<span class="meta">added ' + fmtDate(it.created_session) + (num(it.created_price) ? ' at ' + px(it.created_price) : '')
+      + (num(now.close) ? ' · now ' + px(now.close) + (num(it.since_added_pct) ? ' <span class="' + tone(it.since_added_pct) + '">' + pct(it.since_added_pct) + '</span>' : '') : '')
+      + ' · until ' + fmtDate(it.expires_session) + '</span></div>';
+    if (it.note) h += '<div class="text">' + esc(it.note) + '</div>';
+    h += moveBlock(it);
+    h += '<div class="why"><b>' + esc(ev.why || '') + '</b>' + (it.ready_first_session ? ' · first ready ' + fmtDate(it.ready_first_session) : '') + (st === 'ready' && S.watch.provisional ? ' · <span class="warn" style="color:var(--warn)">on today\'s forming bar</span>' : '') + '</div>';
+    const p = ev.plan;
+    if (p) h += '<div class="why">entry ' + px(p.entry) + ' · stop ' + px(p.stop) + ' (' + pct(p.stop / p.entry - 1) + ')' + p.targets.map((t, i) => ' · T' + (i + 1) + ' ' + px(t.price) + ' (' + pct(t.pct) + ', ' + t.r.toFixed(1) + 'R)').join('') + '</div>';
+    if (!compact && it.images && it.images.length) h += '<div class="thumbs" style="margin-top:6px">' + it.images.map(n => '<a href="api/image?name=' + encodeURIComponent(n) + '" target="_blank" rel="noopener"><img src="api/image?name=' + encodeURIComponent(n) + '" alt="attached chart for ' + esc(it.ticker) + '" loading="lazy"></a>').join('') + '</div>';
+    if (!compact) {
+      h += '<div class="acts">';
+      if (it.status === 'active') h += '<button data-act="done">Done (took it)</button><button data-act="dismissed">Dismiss</button><button data-act="extend">+10 sessions</button>';
+      else h += '<button data-act="active">Reactivate</button>';
+      h += '<button data-act="delete" class="danger">Delete</button></div>';
+    }
+    return h + '</div>';
+  }
+
+  function renderWatch() {
+    const w = S.watch;
+    const sel = $('w-setup');
+    if (!sel.options.length) {
+      sel.innerHTML = Object.entries(w.setups).map(([k, v]) => '<option value="' + k + '">' + esc(v) + '</option>').join('');
+      sel.value = 'reversal';
+      $('w-sessions').placeholder = w.default_sessions;
+    }
+    const items = w.items || [];
+    $('notes').innerHTML = items.length ? items.map(it => noteCard(it, false)).join('') : '<div class="empty">No notes yet. Add a ticker and what you are waiting for; it moves to the top when the setup prints.</div>';
+    const moving = items.filter(it => it.moving);
+    const ready = items.filter(it => !it.moving && it.eval && it.eval.status === 'ready');
+    $('ready-strip').innerHTML = (moving.length ? '<div class="head mv">Moving now from your watch notes (' + moving.length + ')</div>' + moving.map(it => noteCard(it, true)).join('') : '')
+      + (ready.length ? '<div class="head">Setup ready from your watch notes (' + ready.length + ')</div>' + ready.map(it => noteCard(it, true)).join('') : '');
+  }
+
+  document.addEventListener('click', async e => {
+    const tk = e.target.closest('.note .tk');
+    if (tk) { select(tk.dataset.t); $('detail').scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
+    const btn = e.target.closest('.note .acts button');
+    if (!btn) return;
+    const id = btn.closest('.note').dataset.id, act = btn.dataset.act;
+    try {
+      if (act === 'delete') { if (!confirm('Delete this note and its images?')) return; S.watch = await post('api/watch/delete', {id}); }
+      else if (act === 'extend') S.watch = await post('api/watch/update', {id, extend: 10});
+      else S.watch = await post('api/watch/update', {id, status: act});
+      renderWatch();
+      loadBoard();
+    } catch (err) { alert(err.message); }
+  });
+
+  function suggest(note) {
+    const kw = (S.watch && S.watch.keywords) || {};
+    const text = note.toLowerCase();
+    let best = null, hits = 0;
+    for (const [setup, words] of Object.entries(kw)) {
+      const n = words.filter(w => text.includes(w)).length;
+      if (n > hits) { best = setup; hits = n; }
+    }
+    return best;
+  }
+  function syncLevel() { $('w-level-row').hidden = $('w-setup').value !== 'level'; }
+  $('w-setup').addEventListener('change', () => { S.setupTouched = true; syncLevel(); });
+  $('w-note').addEventListener('input', () => {
+    if (S.setupTouched) return;
+    const s = suggest($('w-note').value);
+    if (s) { $('w-setup').value = s; syncLevel(); }
+  });
+
+  // Images: downscale big photos in the browser so a phone picture stays well under the 4 MB limit.
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\//.test(file.type)) return reject(new Error('not an image'));
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        resolve({type: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.85)});
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not read image')); };
+      img.src = url;
+    });
+  }
+  async function addFiles(files) {
+    for (const f of files) {
+      if (S.images.length >= 4) { $('w-err').textContent = 'At most 4 images per note.'; break; }
+      try { S.images.push(await readImage(f)); } catch (e) { $('w-err').textContent = e.message; }
+    }
+    $('w-thumbs').innerHTML = S.images.map(im => '<img src="' + im.data + '" alt="attached image">').join('');
+  }
+  $('w-file').addEventListener('change', e => addFiles(e.target.files));
+  $('add-form').addEventListener('paste', e => {
+    const files = [...(e.clipboardData || {}).items || []].filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+  $('add-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('w-err').textContent = '';
+    const body = {ticker: $('w-ticker').value.trim(), note: $('w-note').value, setup: $('w-setup').value,
+                  sessions: $('w-sessions').value ? Number($('w-sessions').value) : null, images: S.images};
+    if (body.setup === 'level') { body.level = $('w-level').value ? Number($('w-level').value) : null; body.level_dir = $('w-dir').value || null; }
+    try {
+      S.watch = await post('api/watch', body);
+      renderWatch();
+      loadBoard();
+      $('add-form').reset(); S.images = []; $('w-thumbs').innerHTML = ''; S.setupTouched = false;
+      $('w-setup').value = 'reversal'; syncLevel();
+    } catch (err) { $('w-err').textContent = err.message; }
+  });
+
+  // ---------------------------------------------------------------- controls
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; renderList(); });
+  $('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) select(r.dataset.t); });
+  $('list').addEventListener('keydown', e => { const r = e.target.closest('.row'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(r.dataset.t); } });
+  $('lookup-form').addEventListener('submit', e => { e.preventDefault(); const t = $('lookup').value.trim().toUpperCase(); if (t) select(t, null); });
+  $('asof').addEventListener('change', () => { S.asof = $('asof').value; S.sel = null; location.hash = S.asof ? 'asof=' + S.asof : ''; loadScan(); loadBoard(); });
+  $('today').addEventListener('click', () => { S.asof = ''; S.sel = null; $('hindsight').checked = false; history.replaceState(null, '', location.pathname); loadScan(); loadBoard(); });
+  $('hindsight').addEventListener('change', () => { if (S.sel) loadChart(S.sel); });
+  const m = location.hash.match(/asof=(\d{4}-\d{2}-\d{2})/);
+  if (m) { S.asof = m[1]; $('asof').value = m[1]; }
+  const tm = location.hash.match(/ticker=([A-Za-z.\-]+)/);
+  if (tm) S.pending = tm[1].toUpperCase();
+  syncAlertsBtn();
+  loadWatch();
+  setInterval(loadWatch, 30000);   // notes and alerts poll on their own clock, also while replaying an old session
+  loadBoard();
+  setInterval(loadBoard, 60000);
+  loadScan();
+})();
+</script>
+</body>
+</html>

@@ -40,6 +40,7 @@ import pandas as pd
 
 from core.live_state import module_state_lock, load_state, save_state
 from core.broker_fill_reconciliation import decision_scope, rejection_summary
+from core.paper_capacity_probe import record_risk
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.decision_state_archive import (
     archive_decision_state,
@@ -371,6 +372,7 @@ def main():
         }
         state = _load_state()
         managed = state.get("managed", {})
+        record_risk(managed=managed, target_notional=args.target_notional)
         print(f"equity=${equity:,.0f}  target_notional/name=${args.target_notional:,.0f}  TP +{int(args.take_profit*100)}% "
               f"(sell {int(args.scale_frac*100)}%)  horizon {args.horizon_bars}b  grace {args.grace_bars}b")
         print(f"managed held: {sorted(managed)}")

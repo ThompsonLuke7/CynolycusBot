@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Does P/E matter?</title>
+<meta name="claude:search" content="An interactive research report arguing that the P/E ratio has not helped pick US stocks since 2007. A start-year slider replays what a cheap-versus-expensive P/E bet would have earned from any start year since 1963, and a true-or-false quiz tests common P/E beliefs against data from 37,398 earnings reports. Also known as a value-investing myth buster or P/E backtest.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#eceef2);--mute:light-dark(#4a5160,#a9b0bc);--line:light-dark(#dfe2e8,#2a303a);--red:light-dark(#c1121f,#ff6b74);--blue:light-dark(#0b4f8a,#7fb6ea);--band:light-dark(#f3f5f8,#161a21);--redbg:light-dark(#c1121f,#7a0d15)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Literata,Georgia,serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+a{color:var(--blue)}
+h1{font-size:clamp(34px,4.6vw,52px);line-height:1.05;font-weight:800;margin:0 0 18px;letter-spacing:-.01em}
+h2{font-size:clamp(26px,3vw,38px);line-height:1.1;font-weight:800;margin:0 0 14px}
+h3{font-size:19px;margin:26px 0 8px}
+p{max-width:68ch}
+.date{font-size:14px;color:var(--mute);margin:0 0 14px}
+.lede{font-size:19px;margin:0 0 26px}
+header{padding:36px 0 30px;border-bottom:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:start}
+@media(max-width:920px){.hero{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:clamp(84px,13vw,168px);line-height:.9;font-weight:800;color:var(--red);margin:0;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.bigcap{font-size:16px;margin:10px 0 0;max-width:34ch}
+.small{font-size:15px;color:var(--mute);margin:10px 0 0}
+.chartbox{border:1px solid var(--line);border-radius:10px;padding:14px 14px 10px}
+#chart{width:100%;height:clamp(280px,42vh,420px);display:block}
+#chart text{font:12px Literata,Georgia,serif;fill:var(--mute)}
+#chart .lab{font-size:13px;font-weight:600}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px;font-size:15px}
+.ctl label{font-weight:600}
+input[type=range]{flex:1 1 220px;accent-color:var(--red);height:44px}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cap{font-size:13px;color:var(--mute);margin:8px 0 0}
+nav{border-bottom:1px solid var(--line);background:var(--bg);z-index:3}
+@media(min-width:901px){nav{position:sticky;top:0}}
+nav .wrap{display:flex;gap:22px;white-space:nowrap;padding-block:12px;font-size:15px}
+nav a{color:var(--ink);text-decoration:none}nav a:hover{color:var(--blue);text-decoration:underline}
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+.band{background:var(--redbg);color:#fff;border:0}
+.band p,.band h2{color:#fff}.band .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center}
+@media(max-width:820px){.band .wrap{grid-template-columns:minmax(0,1fr)}}
+.band .num{font-size:clamp(64px,9vw,120px);font-weight:800;line-height:.95;margin:0}
+.quiz{list-style:none;padding:0;margin:24px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.q{border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.q .s{font-size:19px;font-weight:600;line-height:1.3;margin:0}
+.q .b{display:flex;gap:8px}
+.q .r{font-size:15px;margin:0;border-top:1px solid var(--line);padding-top:10px}
+.q .r b{display:block;font-size:16px}
+.q.ok .r b{color:var(--blue)}.q.no .r b{color:var(--red)}
+#score{font-size:18px;font-weight:600;margin:6px 0 0}
+.bars{display:grid;gap:8px;margin:20px 0;max-width:820px}
+.row{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.track{position:relative;height:28px;border-left:0}
+.track::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1px solid var(--mute)}
+.bar{position:absolute;top:3px;height:22px;border-radius:3px}
+.bar.p{left:50%;background:var(--blue)}.bar.n{right:50%;background:var(--red)}
+.bar span{position:absolute;top:1px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink)}
+.bar.p span{left:calc(100% + 6px)}.bar.n span{right:calc(100% + 6px)}
+.grp{font-weight:600;margin:14px 0 2px;font-size:15px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:22px}
+@media(max-width:760px){.three{grid-template-columns:minmax(0,1fr)}}
+.stat b{display:block;font-size:clamp(40px,5vw,60px);line-height:1;font-weight:800}
+.stat span{font-size:15px;color:var(--mute)}
+.yrs{display:grid;gap:10px;margin:22px 0;max-width:820px}
+.yrs .row{grid-template-columns:minmax(0,15em) minmax(0,1fr)}
+.fill{height:26px;border-radius:3px;display:flex;align-items:center;padding-left:8px;color:#fff;font-size:14px;font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.claims{background:var(--band);border-radius:10px;padding:4px 22px 16px}
+.claims ul{padding-left:20px;margin:0}.claims li{margin:7px 0}
+.yes h3{color:var(--blue)}.no h3{color:var(--red)}
+figure{margin:24px 0}
+figure img{width:100%;height:auto;display:block;background:#fff;border-radius:8px;padding:6px}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:14px 0}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{border-bottom:2px solid var(--ink)}
+.v{font-weight:600}.v.w{color:var(--blue)}.v.x{color:var(--red)}.v.c{color:var(--mute)}
+footer{font-size:14px;color:var(--mute);padding:40px 0 70px}
+footer li{margin:6px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.row,.yrs .row{grid-template-columns:minmax(0,1fr);gap:2px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap hero">
+<div>
+<p class="date">Research report · December 2026</p>
+<h1>Everyone quotes P/E. Since 2007, it hasn't picked winners.</h1>
+<p class="lede">We went through 75 years of market data and 37,398 earnings reports. Forward P/E, PEG and earnings season were each supposed to rescue it. None did.</p>
+<p class="big" id="big">47¢</p>
+<p class="bigcap">What $1 became betting on the <b>cheapest big US companies by P/E</b> against the most expensive, from <b id="yr2">2007</b> to April 2026.</p>
+<p class="small" id="small">Same bet with every stock counted equally: $1.21.</p>
+</div>
+<div>
+<div class="chartbox">
+<svg id="chart" role="img" aria-label="Growth of $1 in the cheap-minus-expensive P/E bet from 2007 to April 2026"></svg>
+<div class="ctl">
+<label for="yr">Pick the year you started: <output id="yrv">2007</output></label>
+<input type="range" id="yr" min="1963" max="2024" step="1" value="2007">
+<div class="presets" role="group" aria-label="Start year presets">
+<button type="button" data-y="1963">1963</button><button type="button" data-y="1990">1990</button><button type="button" data-y="2007">2007</button><button type="button" data-y="2016">2016</button>
+</div>
+</div>
+</div>
+<p class="cap">Cheapest tenth of US stocks by trailing P/E minus the most expensive tenth, re-sorted every June, before costs. Red: big companies (weighted by size). Blue: every stock counted equally (small companies dominate). Data run to April 2026; start years begin in 1963 because earlier data can overstate value. Source: Kenneth R. French Data Library (CRSP/Compustat).</p>
+</div>
+</div></header>
+
+<nav aria-label="Sections"><div class="wrap scroll">
+<a href="#quiz">Quiz</a><a href="#beat">What moves stocks</a><a href="#oracle">The only P/E that works</a><a href="#years">The 53-year problem</a><a href="#fair">Before you share</a><a href="#skeptics">For the skeptics</a><a href="#sources">Sources</a>
+</div></nav>
+
+<main>
+<section id="quiz"><div class="wrap">
+<h2>Eight things people say about P/E. True or false?</h2>
+<p>Each answer comes from the data in this study. Guess first, then see what actually happened.</p>
+<p id="score" aria-live="polite">Answer one to start your score.</p>
+<ol class="quiz">
+<li class="q" data-a="f"><p class="s">Stocks with a low P/E have beaten stocks with a high P/E since 2007.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>Among big companies the bet lost money: $1 became 47¢. Counting every stock equally, it made about 1% a year, too little to tell from zero. From 1990 to 2026, the big-company version turned $1 into $1.09.</p></li>
+<li class="q" data-a="t"><p class="s">Low P/E stocks used to beat high P/E stocks.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>From 1963 to 2006, the cheapest tenth beat the most expensive tenth by 8.9% a year with every stock counted equally. A dollar grew to $37. Among big companies the edge was about 6% a year, but it swung so much it was never a sure thing.</p></li>
+<li class="q" data-a="f"><p class="s">A low P/E means a stock is undervalued.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>Usually it means earnings are about to fall. Companies trading under 10 times earnings saw their earnings drop the next year 80% of the time. The market had already priced that in.</p></li>
+<li class="q" data-a="f"><p class="s">Forward P/E works better than trailing P/E because it looks ahead.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>They pick almost the same stocks: their rankings correlate 0.97 (1.00 would be identical). Neither predicted the reaction to the next earnings report, and the difference between them was too small to measure.</p></li>
+<li class="q" data-a="f"><p class="s">A low PEG ratio finds growth at a bargain price.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>Stocks with a low PEG built on last year's growth did slightly <i>worse</i> than high-PEG stocks over the next quarter (2017–2024). A PEG built on analysts' forecasts looked a little better around the report, not by enough to be sure, and that faded in 2025–26.</p></li>
+<li class="q" data-a="f"><p class="s">P/E matters most when earnings come out.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>On report days, cheap stocks did 0.5% worse than expensive ones. If P/E's old edge showed up at earnings, it would have been about +1.5% per report, big enough for our test to catch.</p></li>
+<li class="q" data-a="f"><p class="s">Expensive stocks get crushed harder when they miss earnings.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>Cheap stocks fell harder: −3.4% on a miss, against −2.4% for the most expensive third.</p></li>
+<li class="q" data-a="t"><p class="s">Expensive companies really do grow faster.</p><div class="b"><button type="button" data-v="t">True</button><button type="button" data-v="f">False</button></div><p class="r" hidden><b></b>Analysts expected +9% earnings growth from the most expensive third, and they delivered +16%. The cheapest third: +1% expected, +6% delivered. A high P/E is often a correct forecast, not a bubble.</p></li>
+</ol>
+</div></section>
+
+<section id="beat"><div class="wrap">
+<h2>The market doesn't care about the P/E. It cares whether you beat.</h2>
+<p>Stock moves around 31,000 earnings reports (2017–2024), relative to the market, split by forward P/E. Every group moves the same way. What matters is the result, and nobody knows it until the report comes out.</p>
+<div class="three">
+<div class="stat"><b style="color:var(--blue)">+1%</b><span>average move on a beat. About three in four companies beat.</span></div>
+<div class="stat"><b style="color:var(--red)">−3%</b><span>average move on a miss, cheap or expensive.</span></div>
+<div class="stat"><b>−1%</b><span>for <i>exactly</i> meeting expectations. Hitting your number counts as a miss.</span></div>
+</div>
+<div class="bars" aria-label="Average move by forward P/E third and result">
+<p class="grp">Cheapest third by forward P/E</p>
+<div class="row"><span>Beat</span><div class="track"><div class="bar p" style="width:11.7%"><span>+1.2%</span></div></div></div>
+<div class="row"><span>Met exactly</span><div class="track"><div class="bar n" style="width:10.6%"><span>−1.1%</span></div></div></div>
+<div class="row"><span>Missed</span><div class="track"><div class="bar n" style="width:33.8%"><span>−3.4%</span></div></div></div>
+<p class="grp">Middle third</p>
+<div class="row"><span>Beat</span><div class="track"><div class="bar p" style="width:9.2%"><span>+0.9%</span></div></div></div>
+<div class="row"><span>Met exactly</span><div class="track"><div class="bar n" style="width:15.0%"><span>−1.5%</span></div></div></div>
+<div class="row"><span>Missed</span><div class="track"><div class="bar n" style="width:35.0%"><span>−3.5%</span></div></div></div>
+<p class="grp">Most expensive third</p>
+<div class="row"><span>Beat</span><div class="track"><div class="bar p" style="width:10.2%"><span>+1.0%</span></div></div></div>
+<div class="row"><span>Met exactly</span><div class="track"><div class="bar n" style="width:9.5%"><span>−0.9%</span></div></div></div>
+<div class="row"><span>Missed</span><div class="track"><div class="bar n" style="width:24.1%"><span>−2.4%</span></div></div></div>
+</div>
+<p>And a good track record doesn't rescue forward P/E. Among companies that had met or beaten estimates four quarters in a row, it still had no edge.</p>
+</div></section>
+
+<section id="oracle" class="band"><div class="wrap">
+<div>
+<h2>The only P/E that works is one nobody can calculate.</h2>
+<p>Build a P/E from next year's <i>actual</i> earnings, which no one knows in advance, and it predicts the next quarter's winners. Build it from analysts' forecasts or last year's earnings and it predicts nothing. The edge is in the surprise, and you can't read a surprise off a ratio.</p>
+</div>
+<div>
+<p class="num">+0.10</p>
+<p>How well a P/E built on <b>next year's actual earnings</b> lines up with the next quarter's returns (rank correlation, t 3.7). For comparison: forward P/E from the analyst consensus scores <b>−0.02</b>, and trailing P/E <b>−0.01</b>. Zero means no relation.</p>
+</div>
+</div></section>
+
+<section id="years"><div class="wrap">
+<h2>The 53-year problem</h2>
+<p>Among big companies, the cheap-minus-expensive bet swings about 15% a year. Even if the old 6%-a-year edge were still there, it would take decades to see it through the noise.</p>
+<div class="yrs">
+<div class="row"><span>Years of data needed to prove the old big-company edge</span><div class="fill" style="width:88%;background:var(--red)">53 years</div></div>
+<div class="row"><span>Years since 2007</span><div class="fill" style="width:32%;background:var(--blue)">19</div></div>
+<div class="row"><span>Years needed with every stock counted equally</span><div class="fill" style="width:18%;background:var(--mute)">11</div></div>
+</div>
+<p>With every stock counted equally, 11 years would have been enough. We have 19, and the old edge didn't show up. Among big companies, nobody can prove P/E works, or that it stopped. Which is a strange thing to base a stock pick on.</p>
+</div></section>
+
+<section id="fair"><div class="wrap">
+<h2>Before you share this</h2>
+<p>Strong claims travel fast. Here is what the data backs, and what it doesn't.</p>
+<div class="two">
+<div class="claims yes"><h3>The data backs</h3><ul>
+<li>Sorting liquid US stocks by P/E, trailing or one quarter forward, didn't predict their returns over the next day, week, month or quarter in 2017–2024, including around earnings reports.</li>
+<li>Since 2007, the cheapest tenth of US stocks by P/E hasn't beaten the most expensive tenth.</li>
+<li>From 1963 to 2006, low P/E did beat high P/E, clearly among smaller stocks.</li>
+<li>Neither PEG nor a company's record of hitting estimates fixed it.</li>
+</ul></div>
+<div class="claims no"><h3>The data doesn't back</h3><ul>
+<li>"P/E never worked." It did, before 2007.</li>
+<li>"P/E is proven dead." For big companies that can't be proven either way. Cheap stocks also won in 2021–22 and in 2025 to early 2026.</li>
+<li>"Forward P/E fails." Only a one-quarter-ahead forward P/E could be tested with free data.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section id="skeptics"><div class="wrap">
+<h2>For the skeptics</h2>
+<p>Every hypothesis, window and pass/fail rule was written down before the first run, and every analysis was rerun with identical results. Decisions use only information available the day before each earnings report. Companies that later went bankrupt or were delisted are included.</p>
+<figure><img src="figures/fig2_long_history_periods.png" alt="Dot and interval chart by period. 1963-1976: big +5.8%, equal +8.1%. 1977-2006: big +6.1%, equal +9.3%. 2007-April 2026: big -2.7%, equal +1.5%. 1963-2006 combined: big +6.0%, equal +8.9%."><figcaption>Cheapest minus most expensive tenth by P/E, average per year with 95% interval, by period.</figcaption></figure>
+<figure><img src="figures/fig3_forward_vs_trailing.png" alt="Two dot-and-interval panels. Around the report and over the whole quarter, trailing P/E, forward P/E, forward PEG and trailing PEG sit near zero in 2017-2024. Only the impossible perfect-foresight P/E is clearly positive. The 2025-2026 points lean positive."><figcaption>Each measure's rank correlation with returns, among companies reporting the same week. The gray band is smaller than a useful edge. 2025–26 (orange) favored cheap stocks.</figcaption></figure>
+<figure><img src="figures/fig5_report_days.png" alt="Dot chart. On report days cheap minus expensive is -0.53% for all stocks and -0.44% for profitable ones, with intervals crossing zero; on other days both are 0.00%."><figcaption>Cheapest fifth minus most expensive fifth, next-day return relative to the market, on report days and other days.</figcaption></figure>
+<h3>How we tested</h3>
+<ul>
+<li><b>75 years:</b> Kenneth R. French Data Library portfolios sorted on earnings yield (the inverse of P/E), July 1951 – April 2026. Main tests start in 1963, because earlier data can overstate value.</li>
+<li><b>37,398 earnings reports</b> from the 1,000 most liquid US stocks, 2017 – April 2026. Report times come from SEC 8-K filings; the analyst consensus and reported EPS come from the Yahoo Finance calendar. Each P/E was measured at the close before the report.</li>
+<li><b>Plain verdicts:</b> "works" means a t-statistic of 3 or more. "Doesn't work" means no effect, on a test big enough to see a realistic one. "Can't tell" means the test wasn't big enough.</li>
+</ul>
+<h3>Limits</h3>
+<ul>
+<li>Forward P/E here is one quarter ahead. The usual 12-month consensus history is paid data (I/B/E/S, FactSet).</li>
+<li>The free consensus data covers 94% of reports from companies still trading but 72% from companies that later delisted. Among the missing ones cheap stocks did worse, so this flatters low P/E, if anything.</li>
+<li>The long history is all US stocks sorted once a year, before trading costs.</li>
+<li>This is about picking stocks against each other. Whether the market's overall P/E predicts the next decade is a different question.</li>
+</ul>
+<h3>Verdicts</h3>
+<table class="stack">
+<thead><tr><th>Question</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Did low P/E beat high P/E in 1963–2006?</td><td><span class="v w">Works</span> for all stocks equally (+8.9%/yr). Hint for big companies (+6.0%/yr)</td></tr>
+<tr><td>Has it since 2007?</td><td><span class="v x">Doesn't work</span> for all stocks equally (+1.5%/yr). <span class="v c">Can't tell</span> for big companies (−2.7%/yr; needs ~53 years)</td></tr>
+<tr><td>Forward P/E around the earnings report</td><td><span class="v x">Doesn't work</span></td></tr>
+<tr><td>Forward P/E over the next quarter</td><td><span class="v c">Can't tell</span></td></tr>
+<tr><td>Is forward better than trailing?</td><td><span class="v x">No</span></td></tr>
+<tr><td>PEG</td><td>Forward: <span class="v c">Can't tell</span>. Trailing: <span class="v x">Doesn't work</span></td></tr>
+<tr><td>Forward P/E for companies that hit their numbers</td><td><span class="v x">Doesn't work</span></td></tr>
+<tr><td>Does P/E pay on report days?</td><td><span class="v x">Doesn't work</span></td></tr>
+<tr><td>Is a beat or miss priced right away?</td><td><span class="v w">Yes</span>, whatever the P/E</td></tr>
+<tr><td>A P/E on next year's actual earnings</td><td><span class="v w">Works</span>, but nobody has it</td></tr>
+</tbody></table>
+</div></section>
+</main>
+
+<footer id="sources"><div class="wrap">
+<h2>Sources</h2>
+<ul>
+<li>S. Basu, "Investment Performance of Common Stocks in Relation to Their Price-Earnings Ratios," <i>Journal of Finance</i> 32(3), 1977. <a href="https://econbiz.de/Record/investment-performance-of-common-stocks-in-relation-to-their-price-earning-ratios-a-test-of-the-efficient-market-hypothesis-basu/10001881485">EconBiz</a></li>
+<li>E. F. Fama &amp; K. R. French, "The Cross-Section of Expected Stock Returns," <i>Journal of Finance</i> 47(2), 1992. <a href="https://ideas.repec.org/a/bla/jfinan/v47y1992i2p427-65.html">RePEc</a></li>
+<li>J. Lakonishok, A. Shleifer &amp; R. W. Vishny, "Contrarian Investment, Extrapolation, and Risk," <i>Journal of Finance</i> 49(5), 1994. <a href="https://ideas.repec.org/a/bla/jfinan/v49y1994i5p1541-78.html">RePEc</a></li>
+<li>R. La Porta, J. Lakonishok, A. Shleifer &amp; R. Vishny, "Good News for Value Stocks," <i>Journal of Finance</i> 52(2), 1997. <a href="https://econpapers.repec.org/RePEc:bla:jfinan:v:52:y:1997:i:2:p:859-74">EconPapers</a></li>
+<li>D. J. Skinner &amp; R. G. Sloan, "Earnings Surprises, Growth Expectations, and Stock Returns," <i>Review of Accounting Studies</i> 7, 2002. <a href="https://ideas.repec.org/a/spr/reaccs/v7y2002i2d10.1023_a1020294523516.html">RePEc</a></li>
+<li>R. D. McLean &amp; J. Pontiff, "Does Academic Research Destroy Stock Return Predictability?" <i>Journal of Finance</i> 71(1), 2016. <a href="https://econpapers.repec.org/RePEc:bla:jfinan:v:71:y:2016:i:1:p:5-32">EconPapers</a></li>
+<li>E. F. Fama &amp; K. R. French, "The Value Premium," <i>Review of Asset Pricing Studies</i> 11(1), 2021; summary in <a href="https://www.chicagobooth.edu/review/value-stock-premium-shrinking">Chicago Booth Review</a></li>
+<li>R. Israel, K. Laursen &amp; S. Richardson, "Is (Systematic) Value Investing Dead?" <i>Journal of Portfolio Management</i> 47(2), 2021. <a href="https://lbsresearch.london.edu/id/eprint/1791">LBS</a></li>
+<li>R. Arnott, C. R. Harvey, V. Kalesnik &amp; J. Linnainmaa, "Reports of Value's Death May Be Greatly Exaggerated," <i>Financial Analysts Journal</i> 77(1), 2021. <a href="https://people.duke.edu/~charvey/Research/Published_Papers/P149_Reports_of_values.pdf">PDF</a></li>
+<li>S. P. Kothari, J. Shanken &amp; R. G. Sloan, "Another Look at the Cross-Section of Expected Stock Returns," <i>Journal of Finance</i> 50(1), 1995. <a href="https://ideas.repec.org/a/bla/jfinan/v50y1995i1p185-224.html">RePEc</a></li>
+<li>V. L. Bernard &amp; J. K. Thomas, "Post-Earnings-Announcement Drift," <i>Journal of Accounting Research</i> 27, 1989. <a href="https://econpapers.repec.org/RePEc:bla:joares:v:27:y:1989:i::p:1-36">EconPapers</a></li>
+<li>C. Martineau, "Rest in Peace Post-Earnings Announcement Drift," <i>Critical Finance Review</i> 11, 2022. <a href="https://ideas.repec.org/a/now/jnlcfr/104.00000122.html">RePEc</a></li>
+<li>J. Y. Campbell &amp; R. J. Shiller, "Valuation Ratios and the Long-Run Stock Market Outlook," 1998/2001. <a href="https://www.nber.org/papers/w8221">NBER</a></li>
+<li>PEG ratio origin (Farina 1969; Lynch 1989), secondary source: <a href="https://www.wikipedia.org/wiki/PEG_ratio">Wikipedia</a></li>
+<li>Data:
+  <ul>
+  <li><a href="https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html">Kenneth R. French Data Library</a></li>
+  <li><a href="https://www.sec.gov/search-filings/edgar-application-programming-interfaces">SEC EDGAR APIs</a></li>
+  <li>Yahoo Finance earnings calendar (unofficial)</li>
+  <li><a href="https://docs.alpaca.markets/us/reference/stockbars">Alpaca historical bars</a></li>
+  </ul></li>
+</ul>
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const svg = $('chart'), NS = 'http://www.w3.org/2000/svg';
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const st = {yr: 2007, ans: {}};
+let D = null, first = true;
+const money = v => v < 1 ? Math.round(v * 100) + '¢' : v < 10 ? '$' + v.toFixed(2) : v < 100 ? '$' + v.toFixed(1) : '$' + Math.round(v);
+const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+
+function series(k) {
+  const i0 = (st.yr - 1951) * 12 - 6;
+  const out = [1]; let v = 1;
+  for (let i = i0; i < D[k].length; i++) { v *= 1 + D[k][i]; out.push(v); }
+  return out;
+}
+
+function draw() {
+  if (!D) return;
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const a = series('vw'), b = series('ew');
+  const n = a.length - 1;
+  const lo = Math.min(1, ...a, ...b) * 0.85, hi = Math.max(1, ...a, ...b) * 1.15;
+  const P = {l: 46, r: W < 560 ? 84 : 162, t: 12, b: 26};
+  const x = i => P.l + (W - P.l - P.r) * i / n;
+  const y = v => P.t + (H - P.t - P.b) * (1 - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)));
+  svg.replaceChildren();
+  const grid = getComputedStyle(document.documentElement).getPropertyValue('--line');
+  for (const t of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]) {
+    if (t < lo || t > hi) continue;
+    svg.append(el('line', {x1: P.l, x2: W - P.r, y1: y(t), y2: y(t), stroke: t === 1 ? 'currentColor' : grid, 'stroke-width': 1, 'stroke-dasharray': t === 1 ? '4 4' : '', opacity: t === 1 ? .45 : 1}));
+    svg.append(el('text', {x: P.l - 6, y: y(t) + 4, 'text-anchor': 'end'}, t < 1 ? Math.round(t * 100) + '¢' : '$' + t.toLocaleString('en-US')));
+  }
+  const span = 2026 - st.yr, step = span > 40 ? 10 : span > 15 ? 5 : span > 6 ? 2 : 1;
+  for (let yr = Math.ceil(st.yr / step) * step; yr <= 2026; yr += step) {
+    const xi = x(Math.min(n, (yr - st.yr) * 12));
+    svg.append(el('text', {x: xi, y: H - 6, 'text-anchor': 'middle'}, String(yr)));
+  }
+  if (st.yr < 2007) {
+    const x7 = x((2007 - st.yr) * 12);
+    svg.append(el('line', {x1: x7, x2: x7, y1: P.t, y2: H - P.b, stroke: 'currentColor', 'stroke-dasharray': '3 4', opacity: .5}));
+    svg.append(el('text', {x: x7 + 5, y: P.t + 12}, '2007'));
+  }
+  const red = getComputedStyle(document.documentElement).getPropertyValue('--red');
+  const blue = getComputedStyle(document.documentElement).getPropertyValue('--blue');
+  const paths = [];
+  for (const [s, c] of [[b, blue], [a, red]]) {
+    const d = 'M' + s.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join('L');
+    const p = el('path', {d, fill: 'none', stroke: c, 'stroke-width': 2.5, 'stroke-linejoin': 'round'});
+    svg.append(p); paths.push(p);
+  }
+  let ya = y(a[n]), yb = y(b[n]);
+  if (Math.abs(ya - yb) < 32) { const m = (ya + yb) / 2, s = ya < yb ? -1 : 1; ya = m + s * 16; yb = m - s * 16; }
+  const short = W < 560;
+  svg.append(el('text', {x: W - P.r + 6, y: ya, class: 'lab', fill: red, style: 'fill:' + red}, (short ? 'Big ' : 'Big companies ') + money(a[n])));
+  svg.append(el('text', {x: W - P.r + 6, y: yb + 4, class: 'lab', style: 'fill:' + blue}, (short ? 'All ' : 'All stocks ') + money(b[n])));
+  if (first && !reduce) {
+    for (const p of paths) {
+      const L = p.getTotalLength();
+      p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+      p.getBoundingClientRect();
+      p.style.transition = 'stroke-dashoffset 1.6s ease-out'; p.style.strokeDashoffset = 0;
+    }
+  }
+  first = false;
+  $('big').textContent = money(a[n]);
+  $('yr2').textContent = st.yr;
+  $('small').textContent = 'Same bet with every stock counted equally: ' + money(b[n]) + '.';
+  $('yrv').textContent = st.yr;
+  $('yr').value = st.yr;
+  svg.setAttribute('aria-label', 'From ' + st.yr + ' to April 2026, $1 in the cheap-minus-expensive P/E bet became ' + money(a[n]) + ' for big companies and ' + money(b[n]) + ' with every stock counted equally.');
+  for (const btn of document.querySelectorAll('.presets button')) btn.setAttribute('aria-pressed', String(+btn.dataset.y === st.yr));
+}
+
+function setYear(v) { st.yr = Math.max(1963, Math.min(2024, v | 0)); draw(); }
+
+function renderQuiz() {
+  const qs = [...document.querySelectorAll('.q')];
+  let done = 0, right = 0;
+  qs.forEach((q, i) => {
+    const pick = st.ans[i], r = q.querySelector('.r');
+    q.classList.remove('ok', 'no');
+    for (const b of q.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === pick));
+    if (!pick) { r.hidden = true; return; }
+    done++;
+    const ok = pick === q.dataset.a; if (ok) right++;
+    q.classList.add(ok ? 'ok' : 'no');
+    r.querySelector('b').textContent = (ok ? 'Right. ' : 'Not quite. ') + 'It\u2019s ' + (q.dataset.a === 't' ? 'true.' : 'false.');
+    r.hidden = false;
+  });
+  $('score').textContent = done === 0 ? 'Answer one to start your score.' : done < qs.length ? 'You\u2019ve got ' + right + ' of ' + done + ' so far.' : 'Final score: ' + right + ' of ' + qs.length + '.';
+}
+
+$('yr').addEventListener('input', e => setYear(+e.target.value));
+for (const b of document.querySelectorAll('.presets button')) b.addEventListener('click', () => setYear(+b.dataset.y));
+document.querySelectorAll('.q').forEach((q, i) => {
+  for (const b of q.querySelectorAll('button')) b.addEventListener('click', () => { st.ans[i] = b.dataset.v; renderQuiz(); });
+});
+let lastW = 0, lastH = 0;
+const ro = new ResizeObserver(() => { if (svg.clientWidth === lastW && svg.clientHeight === lastH) return; lastW = svg.clientWidth; lastH = svg.clientHeight; draw(); });
+ro.observe(svg);
+
+window.claude?.hot?.snapshot?.(() => st);
+const start = d => {
+  if (d && d.yr >= 1963 && d.yr <= 2024) st.yr = d.yr;
+  if (d && d.ans) st.ans = d.ans;
+  renderQuiz();
+  fetch('spreads.json').then(r => r.json()).then(j => { D = j; draw(); }).catch(() => {
+    svg.replaceChildren(el('text', {x: 20, y: 40}, 'The chart data could not load. The figures below still apply.'));
+  });
+};
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>

@@ -110,6 +110,7 @@ DEFAULT_PORT_PERSONAL = 8778
 DEFAULT_PORT_REPLAY = 8779
 DEFAULT_PORT_LEVEL_REPLAY = 8780
 DEFAULT_PORT_OPTIONS_FLOW = 8781
+DEFAULT_PORT_SWING_WATCHLIST = 8782
 # Single-origin gateway (UI/gateway.py): the one port a tunnel points at.
 DEFAULT_PORT_GATEWAY = 8800
 
@@ -1062,6 +1063,8 @@ def run_combined(
     level_replay_enabled: bool = True,
     port_options_flow: int = DEFAULT_PORT_OPTIONS_FLOW,
     options_flow_enabled: bool = True,
+    port_swing_watchlist: int = DEFAULT_PORT_SWING_WATCHLIST,
+    swing_watchlist_enabled: bool = True,
     port_gateway: int = DEFAULT_PORT_GATEWAY,
     gateway_enabled: bool = True,
     gateway_public_hosts: tuple[str, ...] = (),
@@ -1428,6 +1431,22 @@ def run_combined(
                              name="options-flow-http").start()
             logger.info("Options Flow:            http://%s:%d", host, port_options_flow)
 
+    # Swing Watchlist (port 8782) - the user's swing screen and watch notes over the shared daily cache and
+    # the Schwab minute stream. Read-only toward brokers; loads its ~1,500-name panel in a background thread.
+    # Outside _assert_ports_free like Options Flow.
+    swing_watchlist_server = None
+    if swing_watchlist_enabled:
+        try:
+            from UI.swing_watchlist_dashboard import make_server as _make_swing_watchlist_server
+
+            swing_watchlist_server = _make_swing_watchlist_server(host, port_swing_watchlist)
+        except OSError as exc:
+            logger.warning("Swing Watchlist not started on port %d: %s", port_swing_watchlist, exc)
+        else:
+            threading.Thread(target=swing_watchlist_server.serve_forever, daemon=True,
+                             name="swing-watchlist-http").start()
+            logger.info("Swing Watchlist:         http://%s:%d", host, port_swing_watchlist)
+
     # ------------------------------------------------------------------
     # 4g. Hub / overview dashboard (port 8764) — links + status + start-all
     # ------------------------------------------------------------------
@@ -1467,6 +1486,7 @@ def run_combined(
         }
         for key, port, enabled in (
             ("options_flow", port_options_flow, options_flow_server is not None),
+            ("watchlist", port_swing_watchlist, swing_watchlist_server is not None),
             ("intraday_structure", port_intraday_structure, intraday_structure_enabled),
             ("library", port_library, library_enabled), ("trades", port_trades, trades_enabled),
             ("personal", port_personal, personal_enabled), ("replay", port_replay, replay_enabled),
@@ -1514,6 +1534,8 @@ def run_combined(
         print(f"  Level replay (research): http://{host}:{port_level_replay}")
     if options_flow_server is not None:
         print(f"  Options Flow:            http://{host}:{port_options_flow}  (read-only)")
+    if swing_watchlist_server is not None:
+        print(f"  Swing Watchlist:         http://{host}:{port_swing_watchlist}  (read-only, your notes)")
     if gateway_server is not None:
         print(f"  Gateway (one origin):    http://127.0.0.1:{port_gateway}  "
               f"(public: {', '.join(sorted(gateway_hosts)) or 'none, set CYNO_GATEWAY_HOSTS'})")
@@ -2085,6 +2107,9 @@ def run_combined(
         level_replay_server.shutdown()
     if options_flow_server is not None:
         options_flow_server.shutdown()
+    if swing_watchlist_server is not None:
+        swing_watchlist_server.app.stop()
+        swing_watchlist_server.shutdown()
     if meta_server is not None:
         meta_server.shutdown()
 
@@ -2303,6 +2328,14 @@ def main() -> None:
         default=True,
         help="Serve the Options Flow page (default; use --no-options-flow to disable).",
     )
+    parser.add_argument("--port-swing-watchlist", type=int, default=DEFAULT_PORT_SWING_WATCHLIST,
+                        help="Port for the Swing Watchlist page (default 8782).")
+    parser.add_argument(
+        "--swing-watchlist",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Serve the Swing Watchlist page (default; use --no-swing-watchlist to disable).",
+    )
     parser.add_argument("--port-gateway", type=int, default=DEFAULT_PORT_GATEWAY,
                         help="Loopback port of the single-origin gateway a tunnel points at (default 8800).")
     parser.add_argument(
@@ -2411,6 +2444,8 @@ def main() -> None:
         level_replay_enabled=bool(args.level_replay),
         port_options_flow=args.port_options_flow,
         options_flow_enabled=bool(args.options_flow),
+        port_swing_watchlist=args.port_swing_watchlist,
+        swing_watchlist_enabled=bool(args.swing_watchlist),
         port_gateway=args.port_gateway,
         gateway_enabled=bool(args.gateway),
         gateway_public_hosts=tuple(args.gateway_public_host),

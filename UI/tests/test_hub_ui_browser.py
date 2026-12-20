@@ -52,6 +52,12 @@ def workspace(browser, atlas, monkeypatch):
     snapshot = {"dashboards": dashboards, "totals": {"equity": 125000, "open_positions": 16,
                 "unrealized_pl": -245.5, "account_positions": 18}}
     monkeypatch.setattr(app, "snapshot", lambda: snapshot)
+    # The account chart must never reach the broker from a browser test.
+    monkeypatch.setattr(app, "equity_history", lambda range_key: {
+        "ok": True, "range": range_key, "label": range_key, "basis": "daily", "timeframe": "1D",
+        "account": "paper", "session": None, "points": [], "dropped": {"null": 0, "pre_funding": 0},
+        "basis_gap": None, "fetched_at": "2026-12-17T21:00:00+00:00", "baseline": None, "last": None,
+        "change": None, "high": None, "low": None, "drawdown": None})
     monkeypatch.setattr(app, "start_one", lambda key, live: commands.append(("start", key, live)) or {"ok": True})
     monkeypatch.setattr(app, "stop_one", lambda key: commands.append(("stop", key)) or {"ok": True})
     monkeypatch.setattr(hub, "_ATLAS_PUBLIC", atlas)

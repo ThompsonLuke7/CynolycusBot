@@ -1,0 +1,8 @@
+french: saved Portfolios_Formed_on_E-P_CSV_20261218.zip (164,301 bytes)
+french: saved F-F_Research_Data_Factors_CSV_20261218.zip (13,094 bytes)
+sec: 868 older submission pages to fetch
+  200/868
+  400/868
+  600/868
+  800/868
+sec: fetched 868, failed 0

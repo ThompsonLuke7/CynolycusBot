@@ -67,7 +67,7 @@ def transition(prior, row, facts, now):
     return state, ("review" if triggers else "retained" if prior else "added"), triggers
 
 
-def frames(end):
+def frames(end, *, start="2026-11-17"):
     news_path = Path("signals/news/data/processed/live_catalyst_records.parquet")
     news = stories(pd.read_parquet(news_path)) if news_path.exists() else None
     root = Path("Data/research/group_state_shadow")
@@ -78,7 +78,7 @@ def frames(end):
     for module in MODULES:
         active, seen = {}, set()
         last = None
-        for path in list_partitions(module=module, start="2026-11-17", end=end):
+        for path in list_partitions(module=module, start=start, end=end):
             x = pd.read_parquet(path, columns=COLS)
             if json.loads(x.run_meta_json.iloc[0])["pass_kind"] != "scheduled":
                 continue

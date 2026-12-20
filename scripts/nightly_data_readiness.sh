@@ -346,6 +346,13 @@ fi
   if [ "$GROUP_STATE_STATUS" -ne 0 ]; then
     echo "[$(ts)] WARNING: group-state shadow log failed (exit=$GROUP_STATE_STATUS); research only, readiness unaffected"
   fi
+  run_timed "post: swing opportunity shadow watch" \
+    "${READINESS_SWING_WATCH_TIMEOUT_SECONDS:-300}" \
+    "$PYTHON" -u -m scripts.decision_state.forward_watch
+  SWING_WATCH_STATUS=$?
+  if [ "$SWING_WATCH_STATUS" -ne 0 ]; then
+    echo "[$(ts)] WARNING: swing shadow watch failed (exit=$SWING_WATCH_STATUS); readiness unaffected"
+  fi
   # Level-fade shadow trader (strategies/level_fade_shadow/README.md, rule levelfade@1): replays the
   # completed session's QQQ dealer + session levels and prices each signal in TQQQ/SQQQ and QQQ
   # options from OPRA prints. Research only: no orders, no account access. Forward sessions are

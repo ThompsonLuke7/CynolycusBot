@@ -1,0 +1,45 @@
+prices: 2195 securities, 2596 sessions 2016-01-04..2026-04-30; split days detected 400 on 303 securities
+  NVDA: 2021-07-20 x4.00, 2024-06-10 x10.00
+  AAPL: 2020-08-31 x4.00
+  TSLA: 2020-08-31 x5.00, 2022-08-25 x3.00
+  AMZN: 2022-06-06 x20.00
+  GOOGL: 2022-07-18 x20.00
+  WMT: 2024-02-26 x3.00
+  AVGO: 2024-07-15 x10.00
+  CMG: 2024-06-26 x50.00
+8-K 2.02 releases: 60,157 on 1,805 securities (38s)
+Yahoo reports mapped: 60,200 on 1,729 securities
+events: 70,750  by source {'8k+yahoo': 49607, 'yahoo_only': 10593, '8k_only': 10550}; 8-K vs Yahoo time (both, hours): median -0.09, |gap| <= 1h 59%, Yahoo later by > 12h 0.6%, earlier by > 12h 2.3%
+  pre_session -> reaction session: {1: 33799, 2: 36950} sessions
+events with the security in the universe at pre_session: 37,398
+street/GAAP E/P ratio: median 1.08 over 1095 securities; flagged (< 0.6, street set to NaN) 32: BRKR 0.00, NTNX 0.00, FOUR 0.03, RGEN 0.05, KLAC 0.11, BIO 0.16, PPLI 0.17, TRN 0.22, IBKR 0.22, CVNA 0.23, CNX 0.33, TGNA 0.39, NXH 0.40, SWN 0.47, DLR 0.49, MLI 0.50, HIW 0.50, MNST 0.50, FR 0.50, VNO 0.51, DAN 0.52, SHLS 0.54, VVV 0.54, H 0.54, MKL 0.54, ODP 0.55, CINF 0.56, SOFI 0.57, IPG 0.57, LNG 0.59, NE 0.59, THC 0.60
+  kept, ratio > 2 (non-GAAP adjustments / GAAP near zero): 101, e.g. BSX 2.0, VRT 2.0, KBR 2.1, PLTR 2.1, AES 2.1, NOW 2.1, TRIP 2.1, CRDO 2.1, GRPN 2.1, BXMT 2.1, HON 2.1, CVLT 2.1
+daily growth: 63.2% of 2,340,360 panel rows have g_gaap (TTM net income > 0 now and a year earlier) -> daily_growth_v1.parquet
+
+event table: 37,398 rows, 1,909 securities, pre_session 2017-01-03..2026-04-29
+         n     k8    est    fwd   gaap    ann      q
+y                                                   
+2017  3810  0.878  0.808  0.772  0.785  1.000  1.000
+2018  3874  0.881  0.837  0.798  0.782  1.000  1.000
+2019  3897  0.872  0.863  0.819  0.789  1.000  1.000
+2020  4072  0.865  0.851  0.809  0.778  1.000  1.000
+2021  4004  0.859  0.896  0.822  0.750  1.000  1.000
+2022  4005  0.863  0.911  0.855  0.825  1.000  1.000
+2023  4047  0.868  0.920  0.880  0.852  1.000  1.000
+2024  4075  0.872  0.941  0.898  0.852  1.000  1.000
+2025  4080  0.869  0.942  0.900  0.851  1.000  1.000
+2026  1534  0.890  0.911  0.872  0.870  0.907  0.178
+consensus available, alive vs dead securities: {False: 0.715, True: 0.94}
+announcement window x_ann: mean -0.0001, sd 0.0828; |x_ann| > 50%: 29
+reported vs consensus: beat 72.7%, meet 5.1%, miss 22.2% of 33,181 releases with both
+corr(rank) street vs GAAP trailing E/P: 0.756; street trailing vs forward: 0.972; forward vs forward x4: 0.865
+sanity (P/E at pre_session: GAAP, street trailing, forward):
+  AAPL  pre 2020-10-28 rel 2020-10-29 16:30:00  GAAP   33.2  street   33.7  fwd   34.3  est 0.7 act 0.73  x_ann -0.038  8k+yahoo
+  NVDA  pre 2024-05-21 rel 2024-05-22 16:20:00  GAAP   79.9  street   73.4  fwd   54.5  est 0.56 act 0.61  x_ann +0.128  8k+yahoo
+  MSFT  pre 2023-10-23 rel 2023-10-24 16:03:29  GAAP   34.1  street   33.6  fwd   32.6  est 2.65 act 2.99  x_ann +0.005  8k+yahoo
+  JPM   pre 2024-10-10 rel 2024-10-11 06:46:16  GAAP   11.5  street   11.9  fwd   12.1  est 3.99 act 4.37  x_ann +0.022  8k+yahoo
+  NVDA  pre 2020-11-17 rel 2020-11-18 16:20:00  GAAP   99.2  street   70.6  fwd   63.9  est 0.06 act 0.07  x_ann -0.024  8k+yahoo
+  TSLA  pre 2022-07-19 rel 2022-07-20 17:50:00  GAAP  101.5  street   81.3  fwd   78.2  est 0.6 act 0.76  x_ann +0.104  yahoo_only
+  COST  pre 2024-09-25 rel 2024-09-26 16:15:00  GAAP    nan  street   57.0  fwd   56.2  est 5.08 act 5.15  x_ann -0.039  8k+yahoo
+  GOOGL pre 2023-10-23 rel 2023-10-24 16:01:23  GAAP    nan  street   28.9  fwd   26.7  est 1.45 act 1.55  x_ann -0.095  8k+yahoo
+wrote /home/luket/repos/CynolycusBot/Data/research/pe_study/events_v1.parquet (59s)

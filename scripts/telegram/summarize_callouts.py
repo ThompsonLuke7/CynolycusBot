@@ -39,9 +39,14 @@ def rule_row(g: pd.DataFrame, col: str) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("run", type=Path)
+    ap.add_argument("--since", help="only ideas whose alert day (ET) is on/after this date (forward test)")
     a = ap.parse_args()
     s = pd.read_json(a.run / "ideas_scored.jsonl", lines=True, convert_dates=False)
-    out: dict = {"ideas": len(s)}
+    suffix = ""
+    if a.since:
+        s = s[pd.to_datetime(s.day) >= pd.Timestamp(a.since)].reset_index(drop=True)
+        suffix = f"_since_{a.since}"
+    out: dict = {"ideas": len(s), "since": a.since}
     out["entry_check"] = s.entry_check.value_counts().to_dict()
     out["entry_actionable"] = s.entry_actionable.value_counts().to_dict()
     out["fill_status"] = s.fill_status.value_counts().to_dict()
@@ -90,7 +95,7 @@ def main() -> None:
         lambda x: float((x == "actionable").mean())).rename({True: "bot", False: "alert"}).to_dict()
     # silent ideas: no close and no claim
     out["R2 by has_result"] = {str(k): rule_row(g, "r2_mid") for k, g in s.groupby("has_result")}
-    (a.run / "summary.json").write_text(json.dumps(out, indent=2, default=float))
+    (a.run / f"summary{suffix}.json").write_text(json.dumps(out, indent=2, default=float))
 
     def fmt(x, pct=True):
         return "" if x is None or (isinstance(x, float) and np.isnan(x)) else (f"{x:+.1%}" if pct else f"{x:.2f}")
@@ -107,7 +112,7 @@ def main() -> None:
                      f"{cell(r1, 'mean')} / {cell(r1, 'mean_cons')} | {cell(r1, 'win')} | {r3.get('n', 0)} | "
                      f"{cell(r3, 'mean')} | {r2.get('n', 0)} | {cell(r2, 'mean')} | {r4.get('n', 0)} | "
                      f"{cell(r4, 'mean')} / {cell(r4, 'mean_cons')} | {cell(r4, 'median')} | {cell(r4, 'win')} | {tt(r4)} |")
-    (a.run / "summary_table.md").write_text("\n".join(lines) + "\n")
+    (a.run / f"summary_table{suffix}.md").write_text("\n".join(lines) + "\n")
     print(json.dumps({k: v for k, v in out.items() if k != "segments"}, indent=1, default=float))
     print("\n".join(lines))
 

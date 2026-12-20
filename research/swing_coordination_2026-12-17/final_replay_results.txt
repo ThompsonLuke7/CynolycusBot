@@ -1,0 +1,25 @@
+Snapshots 99
+Ledger 277510 fresh 235022 gate columns 14
+Selected/watched/evidence
+selected  watched_before  new_evidence_ids
+False     False           False               200930
+          True            False                30040
+                          True                  3471
+True      False           False                  229
+          True            False                  313
+                          True                    39
+dtype: int64
+Lineage rows {'plans_n': 562, 'attempts_n': 168, 'exits_n': 0}
+Unfunded watches 129
+Known active unfunded watches at later passes 503
+Cases
+                               selected  attempts  exits
+ticker module                                           
+MU     momentum_expansion             3         1      0
+       multi_ticker_swing_htf         1         0      0
+B. Proxy notices 3509 ticker/bar pairs 2626 minutes to decision {0.1: 262.84, 0.5: 927.7, 0.9: 3817.06} minutes to inference {0.1: 254.77, 0.5: 923.79, 0.9: 3811.68} verified proposals 0
+C. Matched diagnostic rows per arm 3354 already selected 34 34
+C. Eligible rank/score ties crossing selection cutoff 0
+A. Linked buy sequence 168 {'rejected': 124, 'filled': 43, 'unfilled': 1}
+Capacity coverage 168 0 0 0
+Snapshot age min/median/max, minutes {'min': 151.49, 'median': 782.21, 'max': 1121.17}

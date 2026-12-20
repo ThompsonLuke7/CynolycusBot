@@ -1,0 +1,84 @@
+universe rows 95,365, 96 month-ends 2017-01-31..2024-12-31; E/P known 76.2%; dropped as data errors 0.66%
+Convention: E/P = 1 / (P/E). A POSITIVE correlation means cheap (low-P/E) stocks have MORE of the item.
+
+==============================================================================================================
+A. Per-date Spearman correlation of E/P with other characteristics (mean over month-ends, 95% CI, share of months with the same sign)
+==============================================================================================================
+  item                                                                all names    within sector   E/P > 0 only
+  E/P on 5-year average earnings                     +0.69 [+0.67, +0.71] 100%   +0.67           +0.70
+  book / price (B/M)                                 +0.30 [+0.27, +0.33] 100%   +0.23           +0.45
+  sales / price                                      +0.38 [+0.35, +0.41] 100%   +0.34           +0.53
+  operating cash flow / price                        +0.52 [+0.47, +0.56] 100%   +0.50           +0.61
+  free cash flow / price (FCF yield)                 +0.49 [+0.46, +0.53] 100%   +0.50           +0.50
+  EBIT / enterprise value                            +0.87 [+0.84, +0.89] 100%   +0.85           +0.84
+  dividend yield                                     +0.32 [+0.29, +0.34] 100%   +0.28           +0.29
+  shareholder yield (div + buybacks - issuance)      +0.43 [+0.39, +0.47] 100%   +0.38           +0.42
+  return on equity (ROE)                             +0.57 [+0.54, +0.60] 100%   +0.58           +0.32
+  return on assets                                   +0.47 [+0.43, +0.51] 100%   +0.53           +0.16
+  return on invested capital                         +0.46 [+0.41, +0.51] 100%   +0.45           +0.23
+  gross profit / assets                              +0.07 [+0.03, +0.10]  84%   +0.07           -0.05
+  gross margin                                       -0.24 [-0.27, -0.21] 100%   -0.16           -0.33
+  operating margin                                   +0.39 [+0.34, +0.44] 100%   +0.38           +0.04
+  FCF margin                                         +0.09 [+0.04, +0.14]  76%   +0.14           -0.13
+  accruals (earnings not backed by cash)             +0.44 [+0.42, +0.46] 100%   +0.40           +0.32
+  Piotroski F-score                                  +0.33 [+0.28, +0.37] 100%   +0.32           +0.10
+  revenue growth, past year                          -0.10 [-0.15, -0.04]  86%   -0.10           -0.17
+  earnings growth, past year (E > 0 both years)      +0.20 [+0.14, +0.26]  96%   +0.22           +0.20
+  3-year gross-profit growth / assets                -0.10 [-0.13, -0.07]  97%   -0.09           -0.20
+  asset growth                                       -0.00 [-0.03, +0.02]  67%   -0.01           -0.11
+  debt / assets                                      -0.13 [-0.16, -0.10]  97%   -0.06           -0.14
+  Altman Z (balance-sheet strength)                  -0.04 [-0.08, +0.00]  60%   -0.00           -0.26
+  beta                                               -0.14 [-0.21, -0.07]  85%   -0.12           +0.03
+  1-year volatility                                  -0.21 [-0.26, -0.17]  98%   -0.18           +0.05
+  size (log market cap)                              +0.06 [+0.04, +0.09]  91%   +0.07           -0.13
+  net share issuance                                 -0.36 [-0.39, -0.32] 100%   -0.33           -0.33
+  12-1 month price momentum                          -0.08 [-0.15, -0.00]  75%   -0.09           -0.19
+  last month's return                                -0.05 [-0.08, -0.01]  66%   -0.05           -0.09
+  distance from 52-week high                         +0.02 [-0.06, +0.09]  64%   +0.00           -0.18
+  NEXT year's earnings growth (look-ahead)           -0.44 [-0.49, -0.40] 100%   -0.47           -0.44
+  NEXT year's revenue growth (look-ahead)            -0.29 [-0.34, -0.24] 100%   -0.26           -0.32
+
+==============================================================================================================
+B. How much of the cross-section of P/E (rank of E/P) do other things explain? Median per-date R^2
+==============================================================================================================
+  rows with every input: 25,103 (35% of rows with E/P)
+  sector only (11 sectors)                                R^2 median 0.13  (IQR 0.10-0.16)
+  growth only                                             R^2 median 0.02  (IQR 0.01-0.04)
+  profitability only                                      R^2 median 0.40  (IQR 0.35-0.46)
+  risk only (beta, vol, leverage)                         R^2 median 0.03  (IQR 0.01-0.06)
+  size only                                               R^2 median 0.01  (IQR 0.01-0.02)
+  growth + profitability + risk + size                    R^2 median 0.51  (IQR 0.48-0.53)
+  all of the above + sector                               R^2 median 0.54  (IQR 0.51-0.57)
+  profitable only: everything + sector                    R^2 median 0.48
+  profitable only: everything + sector + NEXT year's growth (look-ahead) R^2 median 0.55
+
+==============================================================================================================
+C. What a P/E forecasts: next year's earnings by trailing P/E bucket (LOOK-AHEAD, descriptive)
+==============================================================================================================
+  P/E 0-10    rows  7,435  past-year earnings growth   +36%  next-year earnings growth   -29%  earnings fell next year  80%  next-year revenue growth   -1%
+  P/E 10-15   rows  8,663  past-year earnings growth   +14%  next-year earnings growth    -5%  earnings fell next year  60%  next-year revenue growth   +2%
+  P/E 15-20   rows  9,364  past-year earnings growth   +13%  next-year earnings growth    +3%  earnings fell next year  49%  next-year revenue growth   +4%
+  P/E 20-30   rows 15,024  past-year earnings growth   +10%  next-year earnings growth   +10%  earnings fell next year  37%  next-year revenue growth   +6%
+  P/E 30-50   rows 11,543  past-year earnings growth    +8%  next-year earnings growth   +20%  earnings fell next year  29%  next-year revenue growth   +8%
+  P/E 50-100  rows  6,307  past-year earnings growth    +7%  next-year earnings growth   +45%  earnings fell next year  23%  next-year revenue growth  +12%
+  P/E >=100   rows  3,779  past-year earnings growth   -42%  next-year earnings growth  +214%  earnings fell next year  24%  next-year revenue growth  +18%
+  IC(E/P, next-year earnings growth), profitable names       -0.4433 [-0.4900, -0.3985]  t -18.4  MDE 0.0675  pos 0%  n 96
+  IC(E/P, past-year earnings growth), profitable names       +0.1999 [+0.1379, +0.2627]  t  +6.2  MDE 0.0904  pos 96%  n 96
+
+==============================================================================================================
+D. Longer horizons on month-end decisions: E/P rank IC with forward excess return (window ending by 2024-12-31)
+==============================================================================================================
+   1m E/P, all names                                         +0.0113 [-0.0182, +0.0383]  t  +0.8  MDE 0.0407  pos 51%  n 95  -> CAN'T TELL YET (needs ~1.8x the data)
+   1m E/P > 0 only                                           -0.0074 [-0.0368, +0.0180]  t  -0.5  MDE 0.0386  pos 49%  n 95  -> CAN'T TELL YET (needs ~1.7x the data)
+   1m E/P within sector                                      +0.0075 [-0.0173, +0.0309]  t  +0.6  MDE 0.0346  pos 45%  n 95  -> CAN'T TELL YET (needs ~1.3x the data)
+   3m E/P, all names                                         +0.0040 [-0.0410, +0.0474]  t  +0.2  MDE 0.0642  pos 48%  n 93  -> CAN'T TELL YET (needs ~1.5x the data)
+   3m E/P > 0 only                                           -0.0186 [-0.0679, +0.0290]  t  -0.8  MDE 0.0674  pos 43%  n 93  -> CAN'T TELL YET (needs ~1.7x the data)
+   3m E/P within sector                                      +0.0011 [-0.0401, +0.0418]  t  +0.1  MDE 0.0596  pos 47%  n 93  -> CAN'T TELL YET (needs ~1.3x the data)
+   6m E/P, all names                                         +0.0055 [-0.0564, +0.0631]  t  +0.2  MDE 0.0841  pos 51%  n 90  -> CAN'T TELL YET (needs ~1.3x the data)
+   6m E/P > 0 only                                           -0.0178 [-0.0870, +0.0486]  t  -0.5  MDE 0.0978  pos 44%  n 90  -> CAN'T TELL YET (needs ~1.8x the data)
+   6m E/P within sector                                      +0.0056 [-0.0483, +0.0606]  t  +0.2  MDE 0.0771  pos 56%  n 90  -> CAN'T TELL YET (needs ~1.1x the data)
+  12m E/P, all names                                         +0.0053 [-0.1054, +0.1031]  t  +0.1  MDE 0.1509  pos 48%  n 84  -> CAN'T TELL YET (needs ~2.1x the data)
+  12m E/P > 0 only                                           -0.0174 [-0.1447, +0.1043]  t  -0.3  MDE 0.1822  pos 45%  n 84  -> CAN'T TELL YET (needs ~3.1x the data)
+  12m E/P within sector                                      +0.0132 [-0.0846, +0.1112]  t  +0.3  MDE 0.1440  pos 48%  n 84  -> CAN'T TELL YET (needs ~1.9x the data)
+
+  (realistic edges used for the verdicts: 1m 0.030, 3m 0.052, 6m 0.073, 12m 0.104)

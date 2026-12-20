@@ -250,7 +250,10 @@ class AlpacaOptionsClient:
         Optional params are passed through as query params.
         """
         url = f"{self._trading_base}/v2/positions"
-        return self._request("GET", url, params=params)
+        response = self._request("GET", url, params=params)
+        from core.paper_capacity_probe import observe
+        observe(self, "positions", response)
+        return response
 
     def get_position(self, symbol: str) -> Any:
         """GET /v2/positions/{symbol}; ``None`` when nothing is held."""
@@ -321,7 +324,11 @@ class AlpacaOptionsClient:
           status="open", limit=100, direction="desc"
         """
         url = f"{self._trading_base}/v2/orders"
-        return self._request("GET", url, params=params)
+        response = self._request("GET", url, params=params)
+        if params.get("status") == "open":
+            from core.paper_capacity_probe import observe
+            observe(self, "open_orders", response)
+        return response
 
     def get_order(self, order_id: str) -> Any:
         """
@@ -348,7 +355,10 @@ class AlpacaOptionsClient:
         GET /v2/account
         """
         url = f"{self._trading_base}/v2/account"
-        return self._request("GET", url)
+        response = self._request("GET", url)
+        from core.paper_capacity_probe import observe
+        observe(self, "account", response)
+        return response
 
     def get_option_quotes(self, **params: Any) -> Any:
         """
@@ -455,6 +465,8 @@ class AlpacaOptionsClient:
             payload["client_order_id"] = str(client_order_id)
         if extended_hours:
             payload["extended_hours"] = True
+        from core.paper_capacity_probe import order_request
+        order_request(self, payload)
         try:
             resp = self._request("POST", url, json_body=payload)
         except Exception as exc:
@@ -494,6 +506,7 @@ class AlpacaOptionsClient:
                 order_id=order_id, module=self.owner, symbol=symbol, side=side, qty=float(qty),
                 route="option" if _OCC_SYMBOL.match(str(symbol)) else "equity", reason="client_submit",
                 account_label=account_label_for_client(self), client_order_id=client_order_id,
+                submitted_at=resp.get("submitted_at") if isinstance(resp, Mapping) else None,
                 ledger="none")
         except Exception as exc:  # noqa: BLE001
             logger.warning("order %s %s %s accepted but not registered to %s: %s",

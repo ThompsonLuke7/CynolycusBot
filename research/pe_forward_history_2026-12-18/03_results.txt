@@ -1,0 +1,175 @@
+events 37,398; GAAP E/P set missing on 0.73% (share-scale flag or outside [-3, 1])
+size check (DISCOVERY, x_ann): 31,782 events in 417 weeks, 282 weeks with >= 20 reports (95% of events); forward E/P known on 83%, positive on 76%
+  rank corr within week (mean): street vs GAAP trailing 0.744; forward vs street trailing 0.968; forward vs oracle 0.828; trailing street vs oracle 0.786
+
+== F1 Forward P/E (consensus) ==
+  F1 forward E/P (P/E-defined) [PRIMARY] -> x_ann +0.0038 [-0.0166, +0.0233]  t  +0.4  MDE 0.0277  pos 46%  weeks 218  ev 24232  | LATE +0.0235 (t +1.9, 4516 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F1 forward E/P (P/E-defined) [PRIMARY] -> x_post -0.0187 [-0.0788, +0.0356]  t  -0.6  MDE 0.0819  pos 43%  weeks 211  ev 23383  | LATE +0.0531 (t +0.8, 3610 ev)
+                                                 -> CAN'T TELL YET (needs ~2.6x the data)
+  F1 forward E/P (P/E-defined) [PRIMARY] -> x_q  -0.0196 [-0.0783, +0.0339]  t  -0.7  MDE 0.0794  pos 44%  weeks 211  ev 23382  | LATE +0.0560 (t +1.2, 3605 ev)
+                                                 -> CAN'T TELL YET (needs ~2.3x the data)
+  F1 forward E/P (all names) -> x_ann            +0.0031 [-0.0160, +0.0202]  t  +0.3  MDE 0.0261  pos 47%  weeks 236  ev 26452  | LATE +0.0236 (t +1.8, 4874 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F1 4 x next-quarter consensus (defined) -> x_ann +0.0074 [-0.0120, +0.0278]  t  +0.7  MDE 0.0283  pos 49%  weeks 223  ev 24499  | LATE +0.0191 (t +1.5, 4569 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F1 forward E/P (all names) -> x_post           -0.0164 [-0.0814, +0.0464]  t  -0.5  MDE 0.0923  pos 43%  weeks 229  ev 25539  | LATE +0.0631 (t +1.3, 3877 ev)
+                                                 -> CAN'T TELL YET (needs ~3.3x the data)
+  F1 4 x next-quarter consensus (defined) -> x_post -0.0131 [-0.0737, +0.0455]  t  -0.4  MDE 0.0836  pos 47%  weeks 216  ev 23640  | LATE +0.0454 (t +0.7, 3645 ev)
+                                                 -> CAN'T TELL YET (needs ~2.7x the data)
+  F1 forward E/P (all names) -> x_q              -0.0165 [-0.0787, +0.0417]  t  -0.5  MDE 0.0880  pos 46%  weeks 229  ev 25538  | LATE +0.0653 (t +1.7, 3872 ev)
+                                                 -> CAN'T TELL YET (needs ~2.9x the data)
+  F1 4 x next-quarter consensus (defined) -> x_q -0.0161 [-0.0755, +0.0399]  t  -0.5  MDE 0.0824  pos 48%  weeks 216  ev 23639  | LATE +0.0416 (t +0.8, 3640 ev)
+                                                 -> CAN'T TELL YET (needs ~2.5x the data)
+
+== F2 Trailing on the same events, and forward minus trailing ==
+  F2 trailing GAAP E/P (P/E-defined) -> x_ann    -0.0005 [-0.0254, +0.0218]  t  -0.0  MDE 0.0338  pos 51%  weeks 207  ev 21549  | LATE +0.0016 (t +0.1, 3937 ev)
+                                                 -> CAN'T TELL YET (needs ~1.3x the data)
+  F2 trailing street E/P (P/E-defined) -> x_ann  -0.0002 [-0.0213, +0.0190]  t  -0.0  MDE 0.0285  pos 47%  weeks 218  ev 24199  | LATE +0.0207 (t +1.6, 4504 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F2 trailing GAAP E/P (all names) -> x_ann      -0.0034 [-0.0243, +0.0167]  t  -0.3  MDE 0.0296  pos 51%  weeks 229  ev 25280  | LATE +0.0188 (t +1.3, 4639 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F2 trailing GAAP E/P (P/E-defined) -> x_post   -0.0088 [-0.0763, +0.0550]  t  -0.3  MDE 0.0932  pos 50%  weeks 201  ev 20827  | LATE +0.1205 (t +2.0, 3147 ev)
+                                                 -> CAN'T TELL YET (needs ~3.4x the data)
+  F2 trailing street E/P (P/E-defined) -> x_post -0.0214 [-0.0841, +0.0359]  t  -0.7  MDE 0.0852  pos 42%  weeks 211  ev 23349  | LATE +0.0471 (t +0.8, 3597 ev)
+                                                 -> CAN'T TELL YET (needs ~2.8x the data)
+  F2 trailing GAAP E/P (all names) -> x_post     +0.0092 [-0.0538, +0.0647]  t  +0.3  MDE 0.0853  pos 51%  weeks 222  ev 24434  | LATE +0.1042 (t +1.7, 3696 ev)
+                                                 -> CAN'T TELL YET (needs ~2.8x the data)
+  F2 trailing GAAP E/P (P/E-defined) -> x_q      -0.0084 [-0.0736, +0.0527]  t  -0.3  MDE 0.0900  pos 49%  weeks 201  ev 20827  | LATE +0.0938 (t +2.4, 3141 ev)
+                                                 -> CAN'T TELL YET (needs ~3.0x the data)
+  F2 trailing street E/P (P/E-defined) -> x_q    -0.0244 [-0.0819, +0.0290]  t  -0.9  MDE 0.0800  pos 44%  weeks 211  ev 23348  | LATE +0.0495 (t +1.1, 3592 ev)
+                                                 -> CAN'T TELL YET (needs ~2.4x the data)
+  F2 trailing GAAP E/P (all names) -> x_q        +0.0054 [-0.0526, +0.0571]  t  +0.2  MDE 0.0793  pos 53%  weeks 222  ev 24434  | LATE +0.0928 (t +1.9, 3690 ev)
+                                                 -> CAN'T TELL YET (needs ~2.3x the data)
+  F2 forward - trailing street (same events) [x_ann] +0.0013 [-0.0036, +0.0062]  t  +0.5  MDE 0.0070  pos 52%  weeks 218  ev 24023  -> no reliable difference
+  F2 forward - trailing GAAP (same events) [x_ann] +0.0034 [-0.0076, +0.0146]  t  +0.6  MDE 0.0158  pos 46%  weeks 176  ev 18580  -> no reliable difference
+  F2 forward - trailing street (same events) [x_post] +0.0021 [-0.0083, +0.0102]  t  +0.4  MDE 0.0136  pos 52%  weeks 211  ev 23177  -> no reliable difference
+  F2 forward - trailing GAAP (same events) [x_post] -0.0029 [-0.0175, +0.0113]  t  -0.4  MDE 0.0203  pos 47%  weeks 170  ev 17917  -> no reliable difference
+  F2 forward - trailing street (same events) [x_q] +0.0027 [-0.0076, +0.0112]  t  +0.6  MDE 0.0132  pos 53%  weeks 211  ev 23176  -> no reliable difference
+  F2 forward - trailing GAAP (same events) [x_q] -0.0017 [-0.0177, +0.0132]  t  -0.2  MDE 0.0216  pos 49%  weeks 170  ev 17917  -> no reliable difference
+
+== F3 PEG ==
+  F3 1/forward PEG (growth>0, fwd E>0) -> x_ann  +0.0221 [-0.0010, +0.0448]  t  +1.9  MDE 0.0334  pos 51%  weeks 156  ev 13640  | LATE -0.0027 (t -0.2, 2715 ev)
+                                                 -> CAN'T TELL YET (needs ~1.2x the data)
+  F3 1/trailing GAAP PEG (growth>0, E>0) -> x_ann -0.0009 [-0.0242, +0.0238]  t  -0.1  MDE 0.0344  pos 50%  weeks 140  ev 12182  | LATE +0.0536 (t +2.9, 2273 ev)
+                                                 -> CAN'T TELL YET (needs ~1.3x the data)
+  F3 consensus growth alone (exploratory) -> x_ann +0.0035 [-0.0192, +0.0249]  t  +0.3  MDE 0.0313  pos 50%  weeks 212  ev 23060  | LATE +0.0158 (t +0.9, 4360 ev)
+                                                 -> CAN'T TELL YET (needs ~1.1x the data)
+  F3 1/forward PEG (growth>0, fwd E>0) -> x_post -0.0342 [-0.0847, +0.0163]  t  -1.3  MDE 0.0721  pos 47%  weeks 151  ev 13175  | LATE +0.1414 (t +2.1, 2108 ev)
+                                                 -> CAN'T TELL YET (needs ~2.0x the data)
+  F3 1/trailing GAAP PEG (growth>0, E>0) -> x_post -0.0205 [-0.0512, +0.0112]  t  -1.3  MDE 0.0449  pos 45%  weeks 135  ev 11769  | LATE +0.1007 (t +2.0, 1821 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F3 consensus growth alone (exploratory) -> x_post +0.0040 [-0.0358, +0.0402]  t  +0.2  MDE 0.0550  pos 55%  weeks 205  ev 22243  | LATE +0.0217 (t +0.6, 3474 ev)
+                                                 -> CAN'T TELL YET (needs ~1.2x the data)
+  F3 1/forward PEG (growth>0, fwd E>0) -> x_q    -0.0208 [-0.0718, +0.0280]  t  -0.8  MDE 0.0709  pos 48%  weeks 151  ev 13174  | LATE +0.1214 (t +2.0, 2105 ev)
+                                                 -> CAN'T TELL YET (needs ~1.9x the data)
+  F3 1/trailing GAAP PEG (growth>0, E>0) -> x_q  -0.0284 [-0.0615, +0.0035]  t  -1.7  MDE 0.0466  pos 41%  weeks 135  ev 11769  | LATE +0.1133 (t +2.7, 1819 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F3 consensus growth alone (exploratory) -> x_q +0.0008 [-0.0413, +0.0420]  t  +0.0  MDE 0.0603  pos 53%  weeks 205  ev 22242  | LATE +0.0328 (t +0.8, 3469 ev)
+                                                 -> CAN'T TELL YET (needs ~1.3x the data)
+  F3 1/fwd PEG - fwd E/P (PEG rows) [x_ann]      +0.0262 [+0.0045, +0.0491]  t  +2.3  MDE 0.0313  pos 56%  weeks 156  ev 13633  -> hint
+  F3 1/fwd PEG - fwd E/P (PEG rows) [x_post]     +0.0321 [-0.0168, +0.0843]  t  +1.2  MDE 0.0721  pos 56%  weeks 151  ev 13168  -> no reliable difference
+  F3 1/fwd PEG - fwd E/P (PEG rows) [x_q]        +0.0418 [-0.0041, +0.0945]  t  +1.7  MDE 0.0700  pos 57%  weeks 151  ev 13167  -> no reliable difference
+
+  -- F3 on the daily panel: 1/trailing GAAP PEG vs E/P on the same rows (DISCOVERY) --
+  rows with E>0 and growth>0: 869,547 (377 names a day)
+  F3d 1/trailing PEG -> 1d                       -0.0035 [-0.0081, +0.0008]  t  -1.5  MDE 0.0064  pos 48%  weeks 2011  -> DOESN'T WORK (test could see a realistic edge)
+  F3d E/P same rows -> 1d                        -0.0088 [-0.0185, -0.0007]  t  -2.0  MDE 0.0126  pos 46%  weeks 2011  -> CAN'T TELL YET (needs ~3.7x the data)
+  F3d PEG minus E/P -> 1d                        +0.0054 [-0.0006, +0.0115]  t  +1.7  MDE 0.0087  pos 53%  weeks 2011
+  F3d 1/trailing PEG -> 5d                       -0.0081 [-0.0173, +0.0006]  t  -1.8  MDE 0.0126  pos 47%  weeks 2007  -> DOESN'T WORK (test could see a realistic edge)
+  F3d E/P same rows -> 5d                        -0.0156 [-0.0327, -0.0012]  t  -1.9  MDE 0.0229  pos 45%  weeks 2007  -> CAN'T TELL YET (needs ~2.5x the data)
+  F3d PEG minus E/P -> 5d                        +0.0075 [-0.0049, +0.0203]  t  +1.2  MDE 0.0181  pos 54%  weeks 2007
+  F3d 1/trailing PEG -> 21d                      -0.0163 [-0.0344, -0.0008]  t  -1.9  MDE 0.0243  pos 44%  weeks 1991  -> DOESN'T WORK (test could see a realistic edge)
+  F3d E/P same rows -> 21d                       -0.0206 [-0.0517, +0.0067]  t  -1.4  MDE 0.0423  pos 42%  weeks 1991  -> CAN'T TELL YET (needs ~2.0x the data)
+  F3d PEG minus E/P -> 21d                       +0.0043 [-0.0174, +0.0287]  t  +0.4  MDE 0.0336  pos 53%  weeks 1991
+  F3d 1/trailing PEG -> 63d                      -0.0367 [-0.0674, -0.0086]  t  -2.4  MDE 0.0422  pos 34%  weeks 1949  -> HINT, not proven (cheap worse)
+  F3d E/P same rows -> 63d                       -0.0278 [-0.0797, +0.0230]  t  -1.1  MDE 0.0741  pos 42%  weeks 1949  -> CAN'T TELL YET (needs ~2.0x the data)
+  F3d PEG minus E/P -> 63d                       -0.0089 [-0.0441, +0.0290]  t  -0.5  MDE 0.0533  pos 46%  weeks 1949
+
+== F4 Does it hit its numbers? (track record known before the release) ==
+  met/beat all 4 prior quarters: 41% of events; missed >= 1: 44%
+  F4 forward E/P | met/beat all 4 prior -> x_ann +0.0163 [-0.0048, +0.0365]  t  +1.6  MDE 0.0294  pos 52%  weeks 161  ev 12317  | LATE +0.0206 (t +0.7, 2270 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F4 forward E/P | missed >= 1 of 4 prior -> x_ann +0.0048 [-0.0228, +0.0313]  t  +0.3  MDE 0.0399  pos 46%  weeks 140  ev 11915  | LATE -0.0086 (t -0.6, 2246 ev)
+                                                 -> CAN'T TELL YET (needs ~1.8x the data)
+  F4 difference reliable - unreliable [x_ann]    +0.0111 [-0.0216, +0.0430]  t  +0.7  MDE 0.0466  pos 54%  weeks 134
+  F4 forward E/P | met/beat all 4 prior -> x_post -0.0510 [-0.1219, +0.0233]  t  -1.4  MDE 0.1056  pos 38%  weeks 155  ev 11884  | LATE +0.0669 (t +1.6, 1796 ev)
+                                                 -> CAN'T TELL YET (needs ~4.3x the data)
+  F4 forward E/P | missed >= 1 of 4 prior -> x_post -0.0030 [-0.0758, +0.0663]  t  -0.1  MDE 0.1025  pos 43%  weeks 136  ev 11499  | LATE +0.1165 (t +2.7, 1814 ev)
+                                                 -> CAN'T TELL YET (needs ~4.1x the data)
+  F4 difference reliable - unreliable [x_post]   -0.0354 [-0.0832, +0.0137]  t  -1.4  MDE 0.0690  pos 39%  weeks 130
+  F4 forward E/P | met/beat all 4 prior -> x_q   -0.0357 [-0.1030, +0.0317]  t  -1.0  MDE 0.0988  pos 45%  weeks 155  ev 11883  | LATE +0.0546 (t +1.6, 1791 ev)
+                                                 -> CAN'T TELL YET (needs ~3.6x the data)
+  F4 forward E/P | missed >= 1 of 4 prior -> x_q -0.0029 [-0.0701, +0.0642]  t  -0.1  MDE 0.0981  pos 44%  weeks 136  ev 11499  | LATE +0.1020 (t +2.6, 1814 ev)
+                                                 -> CAN'T TELL YET (needs ~3.6x the data)
+  F4 difference reliable - unreliable [x_q]      -0.0238 [-0.0630, +0.0180]  t  -1.2  MDE 0.0580  pos 42%  weeks 130
+
+== F5 Priced accordingly? Announcement reaction by forward-P/E tercile x beat/meet/miss (DISCOVERY) ==
+  cheap (low P/E)        beat +1.17% (t +5.7, 72%)  meet -1.06% (t -2.8, 5%)  miss -3.38% (t -9.6, 23%)  | median growth expected +1%, realised +6%
+  middle                 beat +0.92% (t +5.0, 75%)  meet -1.50% (t -3.8, 6%)  miss -3.50% (t -12.4, 20%)  | median growth expected +5%, realised +9%
+  expensive (high P/E)   beat +1.02% (t +5.5, 74%)  meet -0.95% (t -1.9, 6%)  miss -2.41% (t -5.6, 20%)  | median growth expected +9%, realised +16%
+  F5 miss: expensive minus cheap reaction        +0.0078 [-0.0005, +0.0171]  t  +1.7  MDE 0.0127  pos 54%  weeks 179
+  F5 beat: expensive minus cheap reaction        -0.0016 [-0.0063, +0.0037]  t  -0.6  MDE 0.0071  pos 51%  weeks 218
+  F5 cheap (low P/E): beat minus miss            +0.0457 [+0.0374, +0.0538]  t +10.6  MDE 0.0121  pos 86%  weeks 201
+  F5 expensive (high P/E): beat minus miss       +0.0342 [+0.0247, +0.0434]  t  +7.0  MDE 0.0137  pos 80%  weeks 191
+  next 60 sessions after the reaction (x_post), mean by cell:
+    cheap      beat +0.23% (t +0.3)  miss -0.68% (t -1.0)
+    middle     beat +0.55% (t +1.1)  miss -0.06% (t -0.1)
+    expensive  beat +0.66% (t +1.3)  miss -1.33% (t -2.3)
+
+== F6 The ceiling: perfect knowledge of the next four quarters (LOOK-AHEAD, not tradable) ==
+  F6 oracle E/P (realised next 4 quarters) -> x_q +0.0971 [+0.0441, +0.1487]  t  +3.7  MDE 0.0741  pos 65%  weeks 227  ev 25397  | LATE +0.1160 (t +3.4, 2222 ev)
+                                                 -> WORKS (cheap better)
+  F6 oracle E/P (realised next 4 quarters) -> x_post +0.0693 [+0.0131, +0.1230]  t  +2.4  MDE 0.0795  pos 59%  weeks 227  ev 25398  | LATE +0.1142 (t +2.1, 2222 ev)
+                                                 -> HINT, not proven (cheap better)
+  F6 oracle E/P (realised next 4 quarters) -> x_ann +0.0754 [+0.0546, +0.0952]  t  +7.5  MDE 0.0283  pos 66%  weeks 234  ev 26291  | LATE +0.0640 (t +2.6, 2222 ev)
+                                                 -> WORKS (cheap better)
+  F6 same rows: forward E/P -> x_q               -0.0232 [-0.0798, +0.0299]  t  -0.8  MDE 0.0787  pos 44%  weeks 209  ev 23249  | LATE +0.0247 (t +0.4, 2088 ev)
+                                                 -> CAN'T TELL YET (needs ~2.3x the data)
+
+== F7 After the release (decision at the close after the reaction) ==
+  F7 surprise / price (positive control) -> x_post +0.0206 [-0.0041, +0.0439]  t  +1.7  MDE 0.0350  pos 54%  weeks 236  ev 26438  | LATE +0.0227 (t +0.6, 3983 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F7 street E/P incl. the new quarter -> x_post  -0.0147 [-0.0809, +0.0480]  t  -0.4  MDE 0.0921  pos 44%  weeks 229  ev 25538  | LATE +0.0618 (t +1.3, 3877 ev)
+                                                 -> CAN'T TELL YET (needs ~3.3x the data)
+  F7 the reaction itself (exploratory) -> x_post +0.0095 [-0.0147, +0.0343]  t  +0.8  MDE 0.0352  pos 53%  weeks 274  ev 30776  | LATE +0.0295 (t +2.8, 4359 ev)
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  F7 E/P after surprise + reaction (resid.) -> x_post -0.0082 [-0.0765, +0.0561]  t  -0.2  MDE 0.0958  pos 45%  weeks 184  ev 22858  | LATE +0.0675 (t +1.3, 3533 ev)
+                                                 -> CAN'T TELL YET (needs ~3.6x the data)
+
+== Exploratory ==
+  year by year, IC vs the announcement window x_ann (1-month blocks) and vs x_q:
+    ep_fwd_pos  2017a -0.070  2017q -0.056  2018a +0.015  2018q -0.111  2019a +0.024  2019q -0.042  2020a -0.016  2020q -0.082  2021a +0.058  2021q +0.133  2022a +0.025  2022q +0.078  2023a -0.005  2023q -0.060  2024a +0.003  2024q -0.001  2025a +0.012  2025q +0.059  2026a +0.056
+    ep_st_pos   2017a -0.068  2017q -0.055  2018a +0.017  2018q -0.102  2019a +0.026  2019q -0.042  2020a -0.013  2020q -0.056  2021a +0.045  2021q +0.116  2022a +0.017  2022q +0.059  2023a -0.022  2023q -0.080  2024a -0.000  2024q -0.017  2025a +0.014  2025q +0.055  2026a +0.039
+    ep_pos      2017a -0.050  2017q -0.037  2018a +0.001  2018q -0.073  2019a -0.014  2019q -0.115  2020a -0.065  2020q -0.114  2021a +0.061  2021q +0.165  2022a +0.029  2022q +0.056  2023a +0.017  2023q -0.012  2024a +0.011  2024q +0.051  2025a +0.001  2025q +0.077  2026a +0.002  2026q +nan
+  survivorship: trailing GAAP E/P (P/E-defined) on ALL releases vs only those with a consensus:
+  expl GAAP E/P, all releases -> x_ann           -0.0005 [-0.0254, +0.0218]  t  -0.0  MDE 0.0338  pos 51%  weeks 207  ev 21549
+                                                 -> CAN'T TELL YET (needs ~1.3x the data)
+  expl GAAP E/P, releases with consensus -> x_ann +0.0032 [-0.0234, +0.0275]  t  +0.2  MDE 0.0363  pos 54%  weeks 179  ev 19190
+                                                 -> CAN'T TELL YET (needs ~1.5x the data)
+  expl GAAP E/P, releases WITHOUT consensus -> x_ann -0.0747 [-0.1511, -0.0116]  t  -2.1  MDE 0.0978  pos 39%  weeks 18  ev 2359
+                                                 -> HINT, not proven (cheap worse)
+  expl GAAP E/P, all releases -> x_q             -0.0084 [-0.0736, +0.0527]  t  -0.3  MDE 0.0900  pos 49%  weeks 201  ev 20827
+                                                 -> CAN'T TELL YET (needs ~3.0x the data)
+  expl GAAP E/P, releases with consensus -> x_q  -0.0209 [-0.0845, +0.0394]  t  -0.7  MDE 0.0875  pos 46%  weeks 173  ev 18507
+                                                 -> CAN'T TELL YET (needs ~2.8x the data)
+  expl GAAP E/P, releases WITHOUT consensus -> x_q -0.1347 [-0.2220, -0.0700]  t  -3.2  MDE 0.1163  pos 33%  weeks 18  ev 2320
+                                                 -> WORKS, REVERSED (cheap worse)
+  short-term reversal check: forward E/P residualised on 1-month return and 12-1 momentum:
+  expl forward E/P net of momentum -> x_ann      -0.0054 [-0.0238, +0.0133]  t  -0.6  MDE 0.0266  pos 43%  weeks 181  ev 21473
+                                                 -> DOESN'T WORK (test could see a realistic edge)
+  expl forward E/P net of momentum -> x_post     -0.0246 [-0.0713, +0.0224]  t  -1.0  MDE 0.0674  pos 42%  weeks 174  ev 20677
+                                                 -> CAN'T TELL YET (needs ~1.8x the data)
+  expl forward E/P net of momentum -> x_q        -0.0310 [-0.0773, +0.0136]  t  -1.3  MDE 0.0659  pos 43%  weeks 174  ev 20677
+                                                 -> CAN'T TELL YET (needs ~1.6x the data)
+
+== T1 Does P/E pay on report days rather than ordinary days? (daily panel, DISCOVERY) ==
+  rows 1,520,335; report-day rows 1.66% (next-day return contains a release)
+  all names    report days  cheapest-minus-dearest next-day -0.528% (t -1.6, MDE 0.919%)  pooled weekly IC -0.0077 (t -0.8, MDE 0.0285)
+  all names    other days   cheapest-minus-dearest next-day -0.000% (t -0.0, MDE 0.054%)  pooled weekly IC +0.0050 (t +1.4, MDE 0.0097)
+  all names    report minus other days: -0.513% per day (t -1.6, MDE 0.912%)
+  P/E-defined  report days  cheapest-minus-dearest next-day -0.439% (t -1.2, MDE 0.991%)  pooled weekly IC -0.0060 (t -0.5, MDE 0.0305)
+  P/E-defined  other days   cheapest-minus-dearest next-day +0.001% (t +0.1, MDE 0.055%)  pooled weekly IC -0.0038 (t -1.0, MDE 0.0103)
+  P/E-defined  report minus other days: -0.431% per day (t -1.2, MDE 0.982%)
+
+wrote /home/luket/repos/CynolycusBot/research/pe_forward_history_2026-12-18/outputs/forward_tests.csv

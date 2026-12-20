@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from core.live_state import append_once, save_state
+from core.paper_capacity_probe import BUFFER as CAPACITY_BUFFER, SLEEVES as CAPACITY_SLEEVES
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +48,13 @@ def decision_scope(decision_id: str | None, *, module: str | None = None) -> Ite
     than a missing one.
     """
     token = _DECISION.set((str(decision_id) if decision_id else None, module or None))
+    capture = {"decision_id": str(decision_id), "reads": [], "requests": []} \
+        if decision_id and module in CAPACITY_SLEEVES else None
+    capacity_token = CAPACITY_BUFFER.set(capture)
     try:
         yield
     finally:
+        CAPACITY_BUFFER.reset(capacity_token)
         _DECISION.reset(token)
 
 
@@ -87,7 +92,8 @@ def register_order_ownership(*, order_id: str | None, module: str, symbol: str,
                              root: str | Path | None = None,
                              client_order_id: str | None = None,
                              ledger: str | None = None,
-                             decision_id: str | None = None) -> bool:
+                             decision_id: str | None = None,
+                             submitted_at: str | None = None) -> bool:
     """Durably register an accepted order before its module state can be lost.
 
     The order id is the global identity.  Conflicting duplicate registrations
@@ -112,6 +118,8 @@ def register_order_ownership(*, order_id: str | None, module: str, symbol: str,
     }
     if client_order_id:
         record["client_order_id"] = str(client_order_id)
+    if submitted_at:
+        record["submitted_at"] = str(submitted_at)
     if ledger:
         record["ledger"] = str(ledger)
     did = decision_id if decision_id is not None else current_decision()[0]
@@ -349,7 +357,8 @@ def order_fills(*, account_label: str = "paper", root: str | Path | None = None)
             "order_id": oid, "decision_id": reg.get("decision_id"),
             "module": reg.get("module"), "symbol": reg.get("symbol"),
             "side": reg.get("side"), "route": reg.get("route"), "reason": reg.get("reason"),
-            "registered_at": reg.get("recorded_at"), "ordered_qty": ordered,
+            "registered_at": reg.get("recorded_at"), "submitted_at": reg.get("submitted_at"),
+            "ordered_qty": ordered,
             "filled_qty": qty, "avg_fill_price": (notional / qty) if qty else None,
             "first_fill_at": times[0] if times else None, "last_fill_at": times[-1] if times else None,
             "n_fills": len(fills),

@@ -22,7 +22,8 @@ import json
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from core.live_4h_exec import execute_plan, order_plan_audit_record
+from core.broker_fill_reconciliation import decision_scope
+from core.live_4h_exec import execute_plan, order_plan_audit_record, settle_entry_fill
 
 _ET = ZoneInfo("America/New_York")
 _OPEN = datetime(2026, 8, 20, 11, 0, tzinfo=_ET).astimezone(timezone.utc)
@@ -128,7 +129,8 @@ def test_a_trim_keeps_its_entry_lineage(monkeypatch, tmp_path):
     client = _Client(fill=3.10)
     managed = {"ABC": {"route": "option", "occ": "ABC260918C00010000", "contracts": 10,
                        "entry_bar": "2026-08-18 14:00:00+00:00", "runs_held": 3,
-                       "entry_order_id": "oid-entry-9", "entry_fill_price": 2.00}}
+                       "opening_order_id": "oid-entry-9", "entry_decision_id": "pick-9",
+                       "entry_fill_price": 2.00}}
     execute_plan(client, plan=[("ABC260918C00010000", "sell", 5, "take_profit_+30%", "option")],
                  limits={"ABC260918C00010000": 3.10}, submit=True, equity_tif_fn=lambda: "day",
                  new_managed=managed, exit_context={},   # <- the trim is absent, by design
@@ -139,6 +141,35 @@ def test_a_trim_keeps_its_entry_lineage(monkeypatch, tmp_path):
     assert row["entry_bar"] == "2026-08-18 14:00:00+00:00"   # was null before
     assert row["runs_held"] == 3
     assert row["entry_order_id"] == "oid-entry-9"
+    assert row["entry_decision_id"] == "pick-9"
+
+
+def test_entry_settlement_then_trim_and_final_exit_preserve_one_opening_identity(monkeypatch, tmp_path):
+    _open_market(monkeypatch)
+    class Broker(_Client):
+        def _resp(self, symbol, side):
+            return {"id": f"{side}-{len(self.sent)}", "submitted_at": self.submitted_at}
+
+        def get_order(self, oid):
+            return {**super().get_order(oid), "filled_qty": "10" if oid == "buy-1" else "5"}
+
+    client = Broker()
+    managed = {"ABC": {"route": "equity", "symbol": "ABC", "shares": 10}}
+    options = dict(submit=True, equity_tif_fn=lambda: "day", new_managed=managed, module="m",
+                   bar="2026-08-20 14:00:00+00:00", ledger_root=str(tmp_path), limits={})
+    with decision_scope("opening-pick", module="m"):
+        execute_plan(client, plan=[("ABC", "buy", 10, "entry", "equity")], **options)
+    settle_entry_fill(client, managed["ABC"])
+    assert managed["ABC"].get("entry_order_id") is None
+    execute_plan(client, plan=[("ABC", "sell", 5, "take_profit_+30%", "equity")],
+                 exit_context={}, pos_lookup={"ABC": {"avg_entry": 2.00}}, **options)
+    before = managed.pop("ABC")
+    execute_plan(client, plan=[("ABC", "sell", 5, "horizon", "equity")],
+                 exit_context={"ABC": ("ABC", before)},
+                 pos_lookup={"ABC": {"avg_entry": 2.00}}, **options)
+    rows = [json.loads(line) for line in (tmp_path / "m" / "closed_trades.jsonl").read_text().splitlines()]
+    assert [r["order_id"] for r in rows] == ["sell-2", "sell-3"]
+    assert all(r["entry_order_id"] == "buy-1" and r["entry_decision_id"] == "opening-pick" for r in rows)
 
 
 # --- 3. dispositions ------------------------------------------------------------

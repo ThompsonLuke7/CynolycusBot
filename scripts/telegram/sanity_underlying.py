@@ -32,9 +32,12 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--seed", type=int, default=20261202)
+    ap.add_argument("--since", help="only contracts first alerted on/after this date (YYYY-MM-DD)")
     a = ap.parse_args()
     res = pd.read_json(a.raw / "option_bars/_resolution.jsonl", lines=True, convert_dates=False, dtype=False)
     res = res[res.symbol.notna()].drop_duplicates("symbol")
+    if a.since:
+        res = res[res.posted >= a.since]
     res = res.sample(min(a.n, len(res)), random_state=a.seed)
     client = AlpacaOptionsClient()
     rows = []

@@ -70,3 +70,17 @@ def load_universe(
             spy_min=spy_min,
         )
     return result
+
+
+def swing_model_tickers(path: Path | str = _DEFAULT_PATH, v3_csv: Path | str | None = None) -> list[str]:
+    """Every name the 30m swing model trains on: the v3 training list + trading_universe.json (all tiers), 1,152 on
+    2026-12-18 (the same set as scripts/research_data/rebuild_swing_30m.live_universe_csv). Read by the Schwab
+    minute-bar collector so each one has SIP-equivalent live bars (scripts/stream_recorder/schwab_book_recorder.py)."""
+    import csv
+
+    from strategies.multi_ticker_swing.config.pipeline_config import UNIVERSE_CSV
+
+    with open(v3_csv or UNIVERSE_CSV, newline="") as f:
+        v3 = [row["ticker"] for row in csv.DictReader(f)]
+    names = [str(t).strip().upper() for t in [*v3, *json.loads(Path(path).read_text())]]
+    return list(dict.fromkeys(t for t in names if t))

@@ -8,6 +8,9 @@ single global switch). The header shows aggregated account stats.
   GET  /                 → HTML overview (auto-refreshing cards + Start All)
   GET  /api/state        → fan-out: each dashboard's status + account, fetched
                            server-side (avoids cross-port CORS in the browser)
+  GET  /api/equity_history?range=1D|1W|1M|3M|YTD|ALL
+                         → account value series for the overview chart
+                           (UI/account_history.py, read-only broker GET)
   POST /api/start        → start one dashboard ({"key": "swing", "live": false})
   POST /api/stop         → stop one dashboard ({"key": "swing"})
   POST /api/start-all    → start every startable dashboard
@@ -26,13 +29,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 import mimetypes
-from urllib.parse import unquote, urlsplit
+import threading
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
-from UI.ui_chrome import serve_theme_css
+from UI.account_history import AccountHistory
+from UI.ui_chrome import CHART_LIB_URL, serve_chart_lib, serve_theme_css
 from UI.performance import module_performance
 
 logger = logging.getLogger(__name__)
@@ -286,8 +291,13 @@ class HubDashboardApp:
                  port_trades: int | None = 8776,
                  port_universe: int | None = 8777,
                  port_personal: int | None = None,
-                 port_replay: int | None = None) -> None:
+                 port_replay: int | None = None,
+                 account_history: AccountHistory | None = None) -> None:
         self.host = host
+        # Built on first use, so constructing the hub (and its tests) never reads
+        # broker credentials or touches the network.
+        self._account_history = account_history
+        self._account_history_lock = threading.Lock()
         self.dashboards: list[_Dash] = [
             _Dash("spy", "SPY Intraday", port_spy, startable=True, stoppable=True, tradeable=True,
                   start_path="/api/start",
@@ -437,6 +447,13 @@ class HubDashboardApp:
                            "account_unrealized_pl": (round(broker_upl, 2)
                                                      if broker_upl is not None else None)}}
 
+    def equity_history(self, range_key: str) -> dict:
+        with self._account_history_lock:
+            if self._account_history is None:
+                self._account_history = AccountHistory.from_env()
+            history = self._account_history
+        return history.history(range_key)
+
     # ---- control ----
     def start_one(self, key: str, live: bool) -> dict:
         d = self._by_key(key)
@@ -488,6 +505,7 @@ _PAGE = (_UI_ROOT / "hub_static" / "index.html").read_text(encoding="utf-8")
 _HUB_ASSETS = {
     "/static/hub.css": (_UI_ROOT / "hub_static/hub.css", "text/css; charset=utf-8"),
     "/static/hub.js": (_UI_ROOT / "hub_static/hub.js", "text/javascript; charset=utf-8"),
+    "/static/equity_chart.js": (_UI_ROOT / "hub_static/equity_chart.js", "text/javascript; charset=utf-8"),
     **{
         f"/static/fonts/{name}.woff2": (
             _UI_ROOT / f"architecture_atlas/static/fonts/{name}.woff2", "font/woff2"
@@ -568,6 +586,19 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "not_found"}, status=HTTPStatus.NOT_FOUND)
         elif path == "/static/cynolycus_theme.css":
             serve_theme_css(self)
+        elif path == CHART_LIB_URL:
+            serve_chart_lib(self)
+        elif path == "/api/equity_history":
+            range_key = (parse_qs(urlsplit(self.path).query).get("range") or ["1D"])[0]
+            try:
+                self._send_json(self._app().equity_history(range_key))
+            except KeyError as exc:
+                self._send_json({"ok": False, "error": str(exc.args[0] if exc.args else exc)},
+                                status=HTTPStatus.BAD_REQUEST)
+            except Exception as exc:  # noqa: BLE001 - broker/network failure, shown on the page
+                logger.warning("hub equity history (%s) failed: %s", range_key, exc)
+                self._send_json({"ok": False, "error": f"account history unavailable: {exc}"},
+                                status=HTTPStatus.BAD_GATEWAY)
         elif self.path.startswith("/api/state"):
             self._send_json(self._app().snapshot())
         else:

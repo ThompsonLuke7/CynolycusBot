@@ -1,0 +1,23 @@
+trees M [30, 76, 52, 4, 87, 312, 353]
+trees P [82, 53, 103, 71, 101, 156, 135]
+trees Q [55, 20, 21, 2, 72, 81]
+fold 2020-07-01 2021-07-01 train rows 343399 last train label 2020-06-29 scored 375000
+fold 2021-07-01 2022-07-01 train rows 718305 last train label 2021-06-29 scored 376500
+fold 2022-07-01 2023-07-01 train rows 1094388 last train label 2022-06-29 scored 375000
+fold 2023-07-01 2024-07-01 train rows 1469283 last train label 2023-06-29 scored 372000
+fold 2024-07-01 2025-07-01 train rows 1841173 last train label 2024-06-27 scored 370500
+fold 2025-07-01 2026-05-15 train rows 2211579 last train label 2025-06-27 scored 325500
+period 2020-07-01 2025-05-30 1226
+all blend net%, hit20%, early loss% [ 0.5095 16.3866 53.7847] paired delta, low, high, MDE pp [0. 0. 0. 0.]
+all quality net%, hit20%, early loss% [-0.5081 13.4095 49.2578] paired delta, low, high, MDE pp [-1.0176 -2.5541  0.4654  2.163 ]
+all qualifier net%, hit20%, early loss% [-2.5288 29.1355 66.6803] paired delta, low, high, MDE pp [-3.0383 -5.9926  0.4593  4.5624]
+liq blend net%, hit20%, early loss% [ 0.7808 11.3703 47.2512] paired delta, low, high, MDE pp [0. 0. 0. 0.]
+liq quality net%, hit20%, early loss% [ 1.0682 10.7014 48.1811] paired delta, low, high, MDE pp [ 0.2874 -0.5335  1.1484  1.2056]
+liq qualifier net%, hit20%, early loss% [-0.1465 24.6738 58.2056] paired delta, low, high, MDE pp [-0.9273 -3.2074  1.3751  3.2709]
+period 2025-07-01 2026-04-16 197
+all blend net%, hit20%, early loss% [ 3.3116 20.     47.9188] paired delta, low, high, MDE pp [0. 0. 0. 0.]
+all quality net%, hit20%, early loss% [ 3.7192 14.467  47.5127] paired delta, low, high, MDE pp [ 0.4076 -2.9821  4.0122  4.9316]
+all qualifier net%, hit20%, early loss% [ 4.8942 33.0964 54.7716] paired delta, low, high, MDE pp [ 1.5826 -3.6397  5.8979  6.8987]
+liq blend net%, hit20%, early loss% [ 2.3417 17.3604 48.2233] paired delta, low, high, MDE pp [0. 0. 0. 0.]
+liq quality net%, hit20%, early loss% [ 3.7091 14.4163 47.3604] paired delta, low, high, MDE pp [ 1.3674 -0.831   3.9266  3.446 ]
+liq qualifier net%, hit20%, early loss% [ 4.2303 28.3249 55.0762] paired delta, low, high, MDE pp [ 1.8886 -1.7991  5.2301  5.0433]

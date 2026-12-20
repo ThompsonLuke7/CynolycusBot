@@ -1,0 +1,14 @@
+universe rows 96,000 (96 month-ends); E/P missing on 23.7% of rows, 17.6% of dollar volume
+                                              rows  names  share_rows  share_dv
+reason                                                                         
+1 no SEC filer mapped                         3180    126       0.033     0.021
+2 no quarter visible (incl. foreign filers)   8969    374       0.093     0.054
+3 no trailing-12m earnings                    5772    251       0.060     0.057
+4 no share count                              4838    293       0.050     0.043
+5 no market cap                                  1      1       0.000     0.000
+covered                                      73240   1513       0.763     0.824
+
+largest names without E/P on 2024-12-31 (by 63-session median dollar volume):
+  TSM (2), BRK.B (1), COST (3), XOM (2), V (4), BABA (3), ASML (3), BRK.A (1), PDD (3), BKNG (3), SPOT (2), GEV (2), RDDT (2), SNOW (4), BLK (2), NVO (2), SHOP (3), CVNA (4), JD (3), ALAB (2), NU (2), KKR (4), AZO (3), B (2), AZN (2), FLUT (2), SE (3), CRH (3), STZ (4), CAVA (3)
+
+next-month excess return: covered rows mean +0.28% (median +0.07%), rows without E/P mean +0.08% (median -0.29%)

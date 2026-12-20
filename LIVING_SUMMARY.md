@@ -3267,3 +3267,63 @@ research/agentic_coordination_2026-12-17.md and source register compare the brai
 {2026-12-17 01:10 ET} {agent: Claude} {UI remote access: single-origin gateway for the Cloudflare tunnel}
 Added UI/gateway.py (stdlib, started by combined_server on 127.0.0.1:8800): /<nav key>/ -> module port with the prefix stripped, else hub. Host allowlist CYNO_GATEWAY_HOSTS (set in .env), cross-origin writes refused, SSE streamed. All module pages now use relative URLs; nav and hub use port links when opened directly, /<key>/ through the gateway.
 331 UI tests pass (19 new, incl. a relative-URL guard); headless Chrome smoke on spare ports OK, live server untouched. Next: user restarts combined_server, points the tunnel route at localhost:8800, turns on Protect with Access, and checks unauthenticated curl is refused.
+
+{2026-12-17 22:23 ET} {agent: Codex} {swing coordination and qualification tests}
+research/swing_coordination_2026-12-17/README.md reports watch, capacity and A–F. Archived 277,510 rows, 39 selected with updates. 168 exact linked attempts have zero complete capacity snapshots. Added passive paper capture, broker timestamps and strict news observer.
+64 focused tests passed. Closing qualifier raised large-move hits and early losses; paired net edge unresolved. E reused 20 cached filings, F has zero timestamped language inputs. MU Nov 25 caught; December blocks remained. Next verify forward capture and paired replay.
+
+{2026-12-17 23:07 ET} {agent: Codex} {swing coordination priorities}
+Prioritize paper capacity and entry-to-exit lineage, then verify timestamped shadow reassessment. Retire the exact-tie rule for this baseline and avoid mandatory fresh-catalyst confirmation. Keep the qualifier and LLM advisory research pending forward evidence.
+
+{2026-12-17 23:13 ET} {agent: Claude} {security scan: secrets in public repo history, UI CSRF, dependencies}
+Repo is PUBLIC. Current Schwab app key+secret were hardcoded in schwab_client.py 2025-11-30..2026-11-20 (in history on all 3 remote branches); an older Schwab key+secret is still in HEAD (schwab_refresh.py, SchwabAPI, steam_spy_minute); committed Schwab OAuth tokens all expired. All other .env secrets (Alpaca paper/live, Anthropic, PAT, Telegram, data APIs) absent from every blob; .env never committed.
+Direct UI ports (127.0.0.1) lack Origin/Content-Type checks, so a browser CSRF could hit hub /api/start(-all) incl. set-live; gateway+Cloudflare Access verified OK. .venv: 172 advisories/20 pkgs (urllib3, authlib, cryptography, pillow…). GITHUB_PAT in .env is invalid. No code changed. Next: user rotates Schwab secret, then strip the hardcoded files + add a shared origin guard.
+
+{2026-12-17 23:15 ET} {agent: Claude} {retrain kit readiness check for Colab}
+No code changes. Checked the kit before upload: Data/retrain_kit/cynolycus_retrain (18.2 GB, 117 files, folder, no zip by design) code matches the repo byte for byte; all 5 bundles match their unit configs (spy@8, swing30@4, momentum@3, meta@7, levels@2); every parquet reads; 47 retrain tests pass; no old kit on Drive.
+Known: swing_30m is still the IEX matrix (SIP 30m store exists, SIP matrix @5 never built). Next: user uploads the folder to MyDrive/, runs retrain_all.ipynb on GPU + High-RAM, imports results_<unit>.tar.
+
+{2026-12-17 23:21 ET} {agent: Claude} {hub overview: account value chart}
+Hub gains an Account value panel (UI/account_history.py, /api/equity_history, hub_static/equity_chart.js, vendored LWC baseline series): 1D 5-min / 1W 15-min intraday marks vs prior close; 1M/3M/YTD/All Alpaca end-of-day equity; never spliced.
+Finding: Alpaca EOD equity/last_equity runs $17k-$90k below same-session intraday marks since late Aug (intraday corrupt pre-08-18); caption shows the gap. 319 UI tests pass; headless Chrome on a spare port OK. Next: user restarts combined_server.
+
+{2026-12-17 23:32 ET} {agent: Claude} {research: P/E study (research/pe_study_2026-12-17)}
+Recap confirmed (fundamentals exp 03: E/P IC +0.010 at 1m, t 0.7; low P/E a warning in cyclicals). New daily PIT panel (2.34M stock-days, 2017-04/2026), pre-registered tests at 1/5/21/63d: E/P IC -0.001..+0.007 in 2017-24 (can't tell vs a 0.03 edge); peers/industry/own history don't work; sectors underpowered; P/E sign flips by year (expensive 2018-20, cheap 2021-22 and 2025-26); after quality+value ratios E/P adds 0 (tight); P/E forecasts earnings (IC -0.44 next-yr growth).
+Short-term P/E changes = price reversal; earnings part works 1 day after a 10-Q (t 3.5); pre-registered H5d was a reversal artifact (caught, H5x added). Coverage 76% (foreign/multi-class/52-53wk/re-CIKed names missing). Next (optional): 8-K release-time earnings test; no P/E feature in retrains.
+
+{2026-12-18 11:01 ET} {agent: Codex} {swing case registry, execution lineage, shadow capture}
+Added 12 fixed swing cases and module benchmarks in research/swing_lifecycle_2026-12-18. Preserve the opening order and decision through exit, record pending-open and local option capacity, and journal news for nightly shadow watch.
+101 tests passed; Dec 17 smoke 14,007 rows, zero strict proposals before forward news capture. MU November caught; later share benchmarks +12.36%, +13.52%, +5.29%. Running paper processes still need to load the changes. No policy change.
+
+{2026-12-18 12:28 ET} {agent: Claude} {Swing Watchlist page (8782), swing-watch@1 rules, personal watch notes, historical check}
+Built core/swing_watchlist (pivot + continuation setups, ATR-band plans, live forming bar from the Schwab 1m collector, immutable scan log) and the UI/swing_watchlist_dashboard page on 8782 (/watchlist/) with private watch notes in Data/personal/swing_watch. MU 2026-11-25 replays as a pivot at #7 (entry 601.25 / stop 531.18 / T1 737.82).
+Prereg check (research/swing_watchlist_2026-12-18): Top 10 trails a same-volatility control by -0.20%/10 sessions (Doesn't work); pivots with SPY below EMA50 +0.43% (Can't tell yet). 102 focused tests passed. Needs a combined_server restart. Next: forward-score the weak-market pivot lead and the ready notes.
+
+{2026-12-18 13:06 ET} {agent: Claude} {retrain kit: swing_30m moved to SIP (@5)}
+User: train 30m on SIP since Schwab streams SIP live. Rebuilt the 30m matrix from the SIP store (Data/research/swing_30m_sip_20261218, 21.07M rows vs 18.80M IEX; IEX lacked 10.7% of bars, vol ~20x); swing30@5 prices replays from the same store (export refuses a mismatch); kit re-exported (19.3 GB), @4 archived. Every kit unit is now SIP.
+kit_check OK, 48 retrain tests pass, 150-ticker smoke through xsec.run OK. Live switch open: swing live pulls IEX, collector misses 57/1,152 swing names. research/swing_30m_sip_2026-12-18. Next: upload kit + Colab run.
+
+{2026-12-18 16:03 ET} {agent: Claude} {Swing Watchlist: 100-stock pool + watched names, moving alerts, 1d-cache feed mix}
+Pool = top 100 stocks by prior-20-session SIP $ volume (funds out) + watch-note names; percentiles vs the 100 only; LOAD_N 600. Alert watch-move@1 (30 s, forming bar): +0.5 ATR/1 ATR off low, top half of range, 1.5x paced volume or a catalyst (calendar earnings or catalyst-type headline; general news shown, not counted); desktop notification + tone. Found: 1d cache pre-2026-06-03 volume mixes IEX/SIP ACROSS names (355/1,498 SIP all along) and 282 files still IEX after the switch -> liquidity spliced from SIP research cache, mismatches unranked.
+Prereg addendum: Top 10 on 100 pool 0.00%/10 sessions vs same-vol (CI -0.25..+0.24, Doesn't work); corrected 1,000 pool +0.11% (old -0.20% was the feed mix); SPY<EMA50 +0.27%/+0.52% can't tell. MU Nov 25 now #1. 391 tests pass; needs combined_server restart.
+{2026-12-18 16:07 ET} {agent: Claude} {Schwab minute collector: swing names required, dead names skipped}
+Collector now requires all 1,152 30m swing model names (swing_model_tickers) + skips names whose px_as_of is >5 d behind the shared file (90/91 sent no bar; shared universe keeps EA/WBD/ROKU/HOLX eligible). True gap was 33 (32 live: TQQQ SOXL KRE IBIT HYG...), not 57.
+2,828+32 = 2,860/3,000; recorder restarted 16:03 (no refusal, new names print AH bars); 209 recorder+swing tests pass. 12-18 sip_check may read CHECK (new names absent pre-close). Next: @5 Colab run, then live 30m switch + parity.
+
+{2026-12-18 16:08 ET} {agent: Claude} {research: P/E part 2 — forward P/E, PEG, earnings timing, 1951-2026 (research/pe_forward_history_2026-12-18)}
+French E/P deciles: low P/E won 1963-2006 (EW +8.9%/yr t4.6; VW +6.0% t2.2), not since 2007 (EW +1.5% = doesn't work; VW -2.7% can't tell, ~50 yrs needed). 37,398 8-K/Yahoo releases 2017-26: consensus forward P/E no edge at report (IC +0.004, MDE .028), = trailing (paired +0.001); PEG/track record no help; beat/miss priced ~+1%/-3% whatever P/E; report-day spread -0.5% (t -1.6).
+New raw: Data/raw/french_library, sec_submissions_files (868 pages); events_v1/daily_growth_v1 parquets. Reruns identical. Private summary page (web/index.html) made for the user's planned post. Next: no P/E-type feature; Optional: real 12m-forward test once the Yahoo snapshot archive is ~2 yrs deep.
+{2026-12-18 16:58 ET} {agent: Claude} {UI: Swing Watchlist ticker-first dossier; research: MU V case 2026-11-25 (sealed window, descriptive)}
+New core/swing_watchlist/dossier.py + /api/dossier, /api/board: per-ticker module verdicts (incremental ArchiveIndex; gates in words), bot orders/positions, dealer levels (in-force + newest snapshot), day/swing level ladders, peer/market confirmation; ready-note desktop alerts; option-quote pages filtered from headlines. 403 passed; needs combined_server restart.
+MU 11-25: no MU catalyst (AI rout + tariff headlines; low 11:53 came 2 min after a bearish Reuters tariff line); semis' second low group-wide 11:43-11:53, peers 4/25->23/25 top-half by 12:15; SIP flow = seller exhaustion; no book that day. Page pivot fired 13:20 (~$583); watch-move@1 never (ATR 11% of price); HTF bought 600C 14:37 (+84%). Next: pre-registered intraday flush-reversal test on 2025 1m SIP.
+
+{2026-12-19 02:38 ET} {agent: Claude} {research: P/E part 2 page + report language}
+American spelling in pe_forward_history README + figure labels ("dearest" -> "most expensive"); page rewritten as an interactive public piece (start-year chart from 1963 on new 05_web_data.py -> web/spreads.json, 8-claim true/false quiz, beat/miss bars, oracle band, "before you share" claim limits).
+All page numbers checked vs 01/03/05 outputs; rendered desktop/390px/dark, no JS errors; private claude.ai page updated (replace: fig1/fig4 dropped). Scripts' logged strings left British (changing them regenerates experiment logs). Next: user shares when ready.
+
+{2026-12-19 02:45 ET} {agent: Claude} {Telegram callout study: PrimeOption update through 12-18}
+Re-fetched channel (6,275 msgs, no old posts deleted/edited), frozen rules reproduce all 903 old ideas; +207 Dec 3-18 ideas, 83 Dec-expiry keys now priced (fetcher retries 403 keys); new settle_expiry.py values held stock options at official-close intrinsic (last print flattered callers: -39% -> -47%). Free channel full record -9.7%/trade (t -3.4); Dec +11% but median -5%, ex-top5 -6%, t 0.9 (market swing, can't tell); prereg bot-ledger VIP test +3.0pp t 1.0 (MDE 37pp, ~15 months needed). Writeup research/telegram_callouts_2026-12-19/README.md; 17 tests pass. Next: none needed; optional monthly re-run.
+
+{2026-12-19 03:52 ET} {agent: Claude} {Swing Watchlist: intraday V-reversal alert rules test}
+Pre-registered test of earlier/confirmed bounce alerts (B0 page rule, E1 early, E2 +peers/QQQ, E3 minute-bar sell-fade) on 100-stock pool, new 1m SIP fetch 2021-06..2026-09 (Data/research/intraday_reversal); test 2023-01..2026-09-15: all Doesn't work vs same-vol names (5s CI within ±0.4%, MDE 0.40-0.51%); earlier = 0.48% cheaper but extra bounces avg 0; MU 11-25 early rules buy the 10:00 bounce, not the noon V.
+No page change. Next variant: tick-signed SIP flow on ≥1 ATR flush entries (one-two nights), 2016..2021-06 untouched holdout.

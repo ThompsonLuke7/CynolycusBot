@@ -35,6 +35,7 @@ from strategies.momentum_expansion.data.bars import (
 )
 from core.live_state import module_state_lock, load_state, save_state
 from core.broker_fill_reconciliation import decision_scope
+from core.paper_capacity_probe import record_risk
 from core.governed_plan_execution import submit_plan_via_router
 from core.live_4h_exec import (
     ExecPolicy,
@@ -738,6 +739,7 @@ class MomentumLiveRunner:
             state = _load_state()
             managed = state.get("managed", {})
             pos_info = _build_pos_info(client)
+            record_risk(managed=managed, target_notional=self.exec_policy.target_notional)
 
             # Pre-open flush: submit after-close-queued entries still in TODAY's top-K
             # (re-rank against the freshly-ranked `targets`), then exit — no position mgmt.

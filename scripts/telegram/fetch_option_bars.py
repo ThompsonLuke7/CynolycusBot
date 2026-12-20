@@ -105,7 +105,13 @@ def main() -> None:
     if res_path.exists():
         for line in res_path.open():
             r = json.loads(line)
-            done.add((r["root"], r["strike"], r["right"], r["expiry"], r["dte_hint"], r["posted"]))
+            k = (r["root"], r["strike"], r["right"], r["expiry"], r["dte_hint"], r["posted"])
+            # A key refused only because a candidate was still listed (403) is retried once it may
+            # have expired; the scorer reads the LAST resolution line per key.
+            if r["symbol"] is None and r.get("unexpired_403"):
+                done.discard(k)
+            else:
+                done.add(k)
     client = AlpacaOptionsClient()
     todo = [k for k in keys.itertuples(index=False)
             if (k.root, float(k.strike), k.right, k.expiry if k.expiry == k.expiry else None,

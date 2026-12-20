@@ -58,6 +58,9 @@ SCHEMA = pa.schema([
     ("bid", pa.float64()), ("ask", pa.float64()), ("complete", pa.bool_()),
 ])
 VERSION = "schwab-minute-bars@1"
+# A universe name whose last daily bar (px_as_of) is this many days older than the file's newest has stopped trading
+# (acquired, delisted). On 2026-12-16/17, 90 of the 91 subscribed names more than 7 days stale sent no bar at all.
+MAX_STALE_DAYS = 5
 logger = logging.getLogger("schwab_minute_bars")
 
 
@@ -414,15 +417,26 @@ def compact_finished_days(root: Path, today: str) -> list[Path]:
     return done
 
 
+def stale_names(u: pd.DataFrame, max_stale_days: int = MAX_STALE_DAYS) -> set[str]:
+    """Tickers whose newest px_as_of is more than `max_stale_days` behind the file's newest: no longer trading.
+    A name with no px_as_of is kept (no evidence it stopped); a file without the column marks nothing stale."""
+    if "px_as_of" not in u.columns:
+        return set()
+    asof = pd.to_datetime(u["px_as_of"]).groupby(u["ticker"].astype(str).str.strip().str.upper()).max()
+    return set(asof.index[asof < asof.max() - pd.Timedelta(days=max_stale_days)])
+
+
 def select_universe(universe_csv: Path, *, cap: int, required: list[str], exclude: set[str]) -> list[str]:
-    """`required` first, then eligible names by 20-day dollar volume, plain tickers only, at most `cap` in total."""
+    """`required` first, then eligible names by 20-day dollar volume, plain tickers only, at most `cap` in total.
+    Names that stopped trading (stale_names) are left out, required or not, so they hold no slot under the cap."""
     u = pd.read_csv(universe_csv)
+    skip = set(exclude) | stale_names(u)
     if "is_eligible" in u.columns:
         u = u[u["is_eligible"].astype(bool)]
     u = u.sort_values("avg_dollar_volume_20d", ascending=False, na_position="last")
     names = [str(t).strip().upper() for t in u["ticker"]]
     ok = [t for t in names if t and t.replace(".", "").replace("-", "").isalnum() and not t.startswith("$")]
-    out = list(dict.fromkeys([r for r in required if r not in exclude] + [t for t in ok if t not in exclude]))
+    out = list(dict.fromkeys([r for r in required if r not in skip] + [t for t in ok if t not in skip]))
     return out[:max(cap, 0)]
 
 

@@ -39,6 +39,7 @@ NAV_SECTIONS: list[tuple[str, list[tuple[str, int, str, str]]]] = [
         ("Library", 8775, "LI", "library"),
         ("Trade Library", 8776, "TR", "trades"),
         ("Tradable Universe", 8777, "UN", "universe"),
+        ("Swing Watchlist", 8782, "WL", "watchlist"),
         ("Personal Portfolio", 8778, "PF", "personal"),
         ("Decision Replay", 8779, "RP", "replay"),
         ("Level Replay", 8780, "LV", "levels"),

@@ -166,6 +166,23 @@ def test_universe_selection(tmp_path):
     assert got == ["VIXY", "BBB", "AAA", "DDD"]
 
 
+def test_universe_selection_skips_names_that_stopped_trading_even_when_required(tmp_path):
+    """A name whose last daily bar is more than MAX_STALE_DAYS behind the file's newest holds no slot (2026-12-18:
+    90 of 91 such subscribed names sent Schwab no bar). Staleness is measured against the file, not the wall clock,
+    so an old file drops nothing; a name with no date is kept."""
+    csv = tmp_path / "u.csv"
+    pd.DataFrame({"ticker": ["AAA", "DEAD", "BBB", "HALT", "NODATE"],
+                  "is_eligible": [True, True, True, True, True],
+                  "avg_dollar_volume_20d": [5.0, 99.0, 4.0, 3.0, 2.0],
+                  "px_as_of": ["2026-12-17", "2026-08-04", "2026-12-12", "2026-12-11", None]}).to_csv(csv, index=False)
+    got = select_universe(csv, cap=10, required=["DEAD", "KEEP"], exclude=set())
+    assert got == ["KEEP", "AAA", "BBB", "NODATE"]     # BBB 5 days behind stays, HALT 6 days behind goes
+    old = tmp_path / "old.csv"     # the same file a year older: same gaps, same answer
+    pd.read_csv(csv).assign(px_as_of=lambda d: pd.to_datetime(d["px_as_of"]) - pd.Timedelta(days=365)).to_csv(
+        old, index=False)
+    assert select_universe(old, cap=10, required=[], exclude=set()) == ["AAA", "BBB", "NODATE"]
+
+
 # ------------------------------------------------------------------ recorder wiring
 
 def test_recorder_writes_raw_only_for_its_own_symbols_and_feeds_the_rest_to_the_bars(tmp_path):
@@ -217,6 +234,24 @@ def test_minute_universe_fits_under_schwabs_cap_with_the_fixed_symbols(tmp_path)
     chosen = r.choose_minute_symbols()
     assert len(chosen) + len(r.own_equity_keys) <= rec.LEVELONE_EQUITIES_CAP - rec.MINUTE_HEADROOM
     assert chosen[0] == "VIXY" and "SPY" not in chosen               # SPY is already a fixed symbol
+
+
+def test_every_30m_swing_model_name_is_streamed_ahead_of_the_liquidity_fill(tmp_path):
+    """The SIP-trained 30m model needs live SIP bars for its whole universe, eligible in the shared file or not."""
+    from scripts.stream_recorder import schwab_book_recorder as rec
+    from strategies.multi_ticker_swing.config.pipeline_config import UNIVERSE_CSV
+    from strategies.multi_ticker_swing.live.universe import _DEFAULT_PATH, swing_model_tickers
+
+    swing = swing_model_tickers()
+    listed = {*pd.read_csv(UNIVERSE_CSV)["ticker"].str.upper(), *json.loads(_DEFAULT_PATH.read_text())}
+    assert set(swing) == listed and len(swing) == len(listed)
+    csv = tmp_path / "u.csv"         # 4,000 more liquid names that are not swing names
+    pd.DataFrame({"ticker": [f"Z{i:04d}".replace("0", "Q") for i in range(4000)], "is_eligible": True,
+                  "avg_dollar_volume_20d": 1e12}).to_csv(csv, index=False)
+    own = {*rec.DEFAULT_EQUITIES, *rec.DEFAULT_INDICES}
+    chosen = rec.minute_symbols(csv, own)
+    assert len(chosen) == rec.LEVELONE_EQUITIES_CAP - len(own) - rec.MINUTE_HEADROOM
+    assert {"TQQQ", "SOXL", "KRE", "IBIT"} <= set(chosen) and set(swing) - own <= set(chosen)
 
 
 @pytest.mark.parametrize("service,ok", [("LEVELONE_EQUITIES", True), ("LEVELONE_OPTIONS", True), ("NASDAQ_BOOK", False)])

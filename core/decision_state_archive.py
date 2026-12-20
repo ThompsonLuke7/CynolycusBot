@@ -545,6 +545,7 @@ def order_plan_actions(audit_log: str | Path) -> pd.DataFrame:
                 continue
             audits = ev.get("signal_audits") or {}
             planned = {str(x.get("symbol")): x for x in ev.get("planned") or []}
+            capacity = ev.get("paper_capacity_observation") or {}
             for ticker, sel in (ev.get("contract_selection") or {}).items():
                 run_id = (audits.get(ticker) or {}).get("decision_run_id") \
                     or ((sel or {}).get("signal_audit") or {}).get("decision_run_id")
@@ -556,6 +557,8 @@ def order_plan_actions(audit_log: str | Path) -> pd.DataFrame:
                 rows.append({
                     "decision_run_id": run_id, "ticker": str(ticker).upper(), "module": ev.get("module"),
                     "plan_bar": ev.get("bar"), "submit": ev.get("submit"),
+                    "plan_recorded_at": ev.get("recorded_at"),
+                    "capacity_probe_decision_id": capacity.get("decision_id"),
                     "route_action": sel.get("action"), "route_reason": sel.get("reason"),
                     "occ": sel.get("occ"), "ref_price": sel.get("ref_price"),
                     "quote_json": _json(sel.get("quote")),
@@ -599,25 +602,33 @@ def decision_orders(*, account_label: str = "paper", root: str | Path | None = N
             "ticker": _underlying(r.get("symbol")), "symbol": r.get("symbol"),
             "side": r.get("side"), "route": r.get("route"), "reason": r.get("reason"),
             "status": r.get("status"), "recorded_at": r.get("registered_at"),
-            "order_id": r.get("order_id"), "ordered_qty": r.get("ordered_qty"),
+            "submitted_at": r.get("submitted_at"),
+            "order_id": r.get("order_id"), "rejection_id": None, "ordered_qty": r.get("ordered_qty"),
             "filled_qty": r.get("filled_qty"), "avg_fill_price": r.get("avg_fill_price"),
             "first_fill_at": r.get("first_fill_at"), "last_fill_at": r.get("last_fill_at"),
             "http_status": None, "reject_code": None, "reject_message": None,
+            "reject_capacity_json": None,
         })
     for r in order_rejections(account_label=account_label, root=root):
+        detail = r.get("detail") or {}
+        capacity = {key: detail[key] for key in ("cost_basis", "buying_power", "options_buying_power")
+                    if key in detail}
         rows.append({
             "decision_id": r.get("decision_id"), "module": r.get("module"),
             "ticker": _underlying(r.get("symbol")), "symbol": r.get("symbol"),
             "side": r.get("side"), "route": r.get("route"), "reason": r.get("reason"),
-            "status": r.get("outcome"), "recorded_at": r.get("recorded_at"),
-            "order_id": None, "ordered_qty": r.get("qty"),
+            "status": r.get("outcome"), "recorded_at": r.get("recorded_at"), "submitted_at": None,
+            "order_id": None, "rejection_id": r.get("rejection_id"), "ordered_qty": r.get("qty"),
             "filled_qty": 0.0, "avg_fill_price": None, "first_fill_at": None, "last_fill_at": None,
             "http_status": r.get("http_status"), "reject_code": r.get("code"),
             "reject_message": r.get("message"),
+            "reject_capacity_json": _json(capacity) if capacity else None,
         })
     columns = ["decision_id", "module", "ticker", "symbol", "side", "route", "reason", "status",
-               "recorded_at", "order_id", "ordered_qty", "filled_qty", "avg_fill_price",
-               "first_fill_at", "last_fill_at", "http_status", "reject_code", "reject_message"]
+               "recorded_at", "submitted_at", "order_id", "rejection_id",
+               "ordered_qty", "filled_qty", "avg_fill_price",
+               "first_fill_at", "last_fill_at", "http_status", "reject_code", "reject_message",
+               "reject_capacity_json"]
     return pd.DataFrame(rows, columns=columns)
 
 

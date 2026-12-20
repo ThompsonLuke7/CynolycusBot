@@ -210,6 +210,7 @@ def ingest_records(scorer: CatalystScorer, new: pd.DataFrame, *, ledger_path: Pa
         print("  no new records")
         return 0
 
+    received_at = pd.Timestamp.utcnow()
     seen = (_hashes_of(NEWS_RECORDS_PATH), _hashes_of(ledger_path))
     new = new[[not any(h in s for s in seen) for h in new["content_hash"].astype(str)]].copy()
     if new.empty:
@@ -241,11 +242,12 @@ def ingest_records(scorer: CatalystScorer, new: pd.DataFrame, *, ledger_path: Pa
     print(f"  scoring {len(new):,} new records...")
     new["catalyst_score"] = scorer.score(new.to_dict(orient="records"))
     new["scored_at"] = pd.Timestamp.utcnow()
+    new["received_at"] = received_at
 
     cols = [
         "record_id", "ticker", "timestamp", "headline", "source",
         "catalyst_family", "catalyst_subtype", "catalyst_score",
-        "information_direction", "scored_at", "content_hash",
+        "information_direction", "received_at", "scored_at", "content_hash",
     ]
     new = new[[c for c in cols if c in new.columns]]
 
@@ -259,6 +261,13 @@ def ingest_records(scorer: CatalystScorer, new: pd.DataFrame, *, ledger_path: Pa
     tmp_path = ledger_path.with_suffix(ledger_path.suffix + f".{os.getpid()}.tmp")
     merged.to_parquet(tmp_path, index=False)
     tmp_path.replace(ledger_path)
+    if ledger_path.resolve() == LIVE_LEDGER_PATH.resolve():
+        from scripts.decision_state.watch_events import EVENT_ROOT, publish_news
+        try:
+            publish_news(new, EVENT_ROOT, seen_at=pd.Timestamp.now(tz="UTC"))
+        except (KeyError, OSError, ValueError):
+            # Research journal errors do not affect the published catalyst feed.
+            print("  warning: swing watch evidence journal was not written")
 
     top = new.sort_values("catalyst_score", ascending=False).head(5)
     print(f"  appended {len(new)} records (ledger now {len(merged):,})")

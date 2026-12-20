@@ -177,6 +177,10 @@ def test_a_deferred_entry_carries_its_decision_and_the_flush_registers_it(tmp_pa
                                            pos_lookup={}, ledger_root=str(tmp_path))
     rows = _rows(_base(tmp_path) / "order_registry.jsonl")
     assert [(r["order_id"], r["decision_id"]) for r in rows] == [("flushed-1", "decided-at-1620")]
+    probe, = _rows(tmp_path / "meta_ranker" / "pending_open_audit.jsonl")
+    assert (probe["decision_run_id"], probe["flush_run_id"], probe["disposition"]) == (
+        "decided-at-1620", "flush-pass-0935", "submitted")
+    assert probe["paper_capacity_observation"]["reservations_observed"] is False
 
 
 def test_a_record_queued_before_the_change_falls_back_to_its_signal_audit():

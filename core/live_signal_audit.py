@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -190,6 +190,16 @@ def append_jsonl(path: str | Path | None, payload: dict[str, Any]) -> None:
     """
     if path is None:
         return
+    if payload.get("event") == "order_plan" and "recorded_at" not in payload:
+        payload = {**payload, "recorded_at": datetime.now(timezone.utc).isoformat()}
+        if payload.get("submit"):
+            from core.paper_capacity_probe import plan_observation
+            try:
+                capacity = plan_observation(payload)
+            except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+                capacity = None
+            if capacity is not None:
+                payload["paper_capacity_observation"] = capacity
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf-8") as fh:

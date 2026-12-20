@@ -916,6 +916,327 @@ footer {
   padding:25px 0 0;
 }
 
+/* Account value panel (equity_chart.js). One series: colour follows the sign of the
+   change against the baseline, and the text always carries the sign as well. */
+.equity-panel {
+  --eq-up:var(--green);
+  --eq-down:var(--red);
+  margin-top:16px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:
+    radial-gradient(900px 220px at 0 0,rgba(145,221,197,.055),transparent 70%),
+    var(--panel);
+  padding:22px 24px 16px;
+}
+
+.equity-panel.down {
+  background:
+    radial-gradient(900px 220px at 0 0,rgba(244,155,155,.05),transparent 70%),
+    var(--panel);
+}
+
+.equity-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:20px;
+  flex-wrap:wrap;
+}
+
+.equity-figure {
+  min-width:0;
+}
+
+.equity-panel .eyebrow {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  color:var(--muted);
+}
+
+.equity-account {
+  border:1px solid var(--line);
+  border-radius:4px;
+  padding:1px 6px;
+  color:var(--text);
+}
+
+.equity-live {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--accent);
+}
+
+.equity-live i {
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 0 0 rgba(145,221,197,.6);
+  animation:equity-pulse 2s ease-out infinite;
+}
+
+@keyframes equity-pulse {
+  70% { box-shadow:0 0 0 7px rgba(145,221,197,0); }
+  100% { box-shadow:0 0 0 0 rgba(145,221,197,0); }
+}
+
+.equity-value-row {
+  display:flex;
+  align-items:baseline;
+  gap:14px;
+  flex-wrap:wrap;
+  margin:10px 0 4px;
+}
+
+#equity-value {
+  font:500 clamp(30px,3vw,44px) Space,system-ui,sans-serif;
+  letter-spacing:-1.5px;
+  font-variant-numeric:tabular-nums;
+  line-height:1.1;
+}
+
+.equity-change {
+  font:500 13px Mono,monospace;
+  font-variant-numeric:tabular-nums;
+  padding:4px 9px;
+  border-radius:6px;
+  background:var(--raised);
+  color:var(--muted);
+  white-space:nowrap;
+}
+
+.equity-change.positive {
+  background:rgba(145,221,197,.1);
+}
+
+.equity-change.negative {
+  background:rgba(244,155,155,.1);
+}
+
+#equity-sub {
+  display:block;
+  font-size:11px;
+  color:var(--muted);
+}
+
+.equity-ranges {
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+}
+
+.range-group {
+  display:inline-flex;
+  align-items:center;
+  gap:2px;
+  padding:3px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--bg);
+}
+
+.range-label {
+  font:8px Mono,monospace;
+  letter-spacing:1.4px;
+  text-transform:uppercase;
+  color:#81959b;
+  padding:0 7px 0 6px;
+}
+
+.range-group button {
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  border-radius:5px;
+  font:500 11px Mono,monospace;
+  min-width:38px;
+  padding:6px 9px;
+}
+
+.range-group button:hover {
+  color:var(--text);
+}
+
+.range-group button[aria-pressed=true] {
+  background:var(--raised);
+  color:var(--text);
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+
+.equity-chart-wrap {
+  position:relative;
+  margin:16px -6px 0;
+}
+
+.equity-chart {
+  height:300px;
+  transition:opacity .2s ease;
+}
+
+.equity-panel.loading .equity-chart {
+  opacity:.45;
+}
+
+.equity-state {
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  text-align:center;
+  padding:20px;
+  font-size:12px;
+  color:var(--muted);
+  pointer-events:none;
+}
+
+.equity-state.error {
+  color:var(--amber);
+}
+
+.equity-tooltip {
+  position:absolute;
+  top:8px;
+  z-index:3;
+  pointer-events:none;
+  min-width:150px;
+  padding:9px 11px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:rgba(17,25,30,.94);
+  box-shadow:0 8px 24px #0007;
+  font-size:11px;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+
+.equity-tooltip strong {
+  display:block;
+  font:500 16px Space,system-ui,sans-serif;
+  color:var(--text);
+  letter-spacing:-.3px;
+}
+
+.equity-tooltip .tt-change {
+  display:block;
+  font:11px Mono,monospace;
+  margin:2px 0 4px;
+}
+
+.equity-stats {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  margin:12px 0 0;
+  border-top:1px solid var(--line);
+}
+
+.equity-stats>div {
+  padding:12px 0 2px;
+  min-width:0;
+}
+
+.equity-stats>div+div {
+  padding-left:18px;
+}
+
+.equity-stats dt {
+  font-size:10px;
+  color:var(--muted);
+}
+
+.equity-stats dd {
+  margin:3px 0 0;
+  font:500 14px Space,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.equity-stats dd small {
+  font:10px Mono,monospace;
+  color:var(--muted);
+  margin-left:6px;
+}
+
+.equity-foot {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:20px;
+  margin-top:12px;
+}
+
+.equity-foot p {
+  font-size:11px;
+  max-width:880px;
+}
+
+.equity-foot p a {
+  color:var(--muted);
+  text-decoration:underline;
+  text-decoration-color:var(--line);
+  text-underline-offset:3px;
+}
+
+.equity-foot p a:hover {
+  color:var(--text);
+}
+
+.equity-foot details {
+  flex-shrink:0;
+  font-size:11px;
+  color:var(--muted);
+}
+
+.equity-foot summary {
+  cursor:pointer;
+  text-align:right;
+}
+
+.equity-foot summary:hover {
+  color:var(--text);
+}
+
+.equity-table-scroll {
+  max-height:260px;
+  overflow:auto;
+  margin-top:8px;
+  border:1px solid var(--line);
+  border-radius:6px;
+}
+
+.equity-foot table {
+  border-collapse:collapse;
+  font:11px Mono,monospace;
+  font-variant-numeric:tabular-nums;
+}
+
+.equity-foot th,.equity-foot td {
+  padding:5px 10px;
+  text-align:right;
+  white-space:nowrap;
+}
+
+.equity-foot th {
+  position:sticky;
+  top:0;
+  background:var(--raised);
+  color:var(--muted);
+  font-weight:500;
+}
+
+.equity-foot th:first-child,.equity-foot td:first-child {
+  text-align:left;
+}
+
+.equity-foot tbody tr+tr td {
+  border-top:1px solid #1c272d;
+}
+
 @media(min-width:1900px) {
   .module-grid {
     grid-template-columns:repeat(4,minmax(0,1fr));
@@ -1116,6 +1437,40 @@ footer {
   footer {
     flex-direction:column;
     gap:8px;
+  }
+}
+
+@media(max-width:850px) {
+  .equity-panel {
+    padding:18px 16px 14px;
+  }
+  .equity-ranges {
+    justify-content:flex-start;
+  }
+  .equity-chart {
+    height:240px;
+  }
+  .equity-stats {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .equity-stats>div:nth-child(3) {
+    padding-left:0;
+  }
+  .equity-foot {
+    flex-direction:column;
+  }
+}
+
+@media(max-width:560px) {
+  .range-label {
+    display:none;
+  }
+  .range-group button {
+    min-width:32px;
+    padding:6px 7px;
+  }
+  .equity-chart {
+    height:210px;
   }
 }
 

@@ -33,10 +33,11 @@ from core.broker_fill_reconciliation import (account_label_for_client, current_d
                                              register_order_ownership, rejection_summary)
 from core.symbol_changes import follow_symbol_changes
 from core.order_reconciliation import (observe_order, owned_quantity, number,
-    read_evidence, save_evidence, recover_pending_exits, settlement_activity)
+    read_evidence, save_evidence, recover_pending_exits, settlement_activity, opening_order_id)
 
 from core.live_signal_audit import build_equity_order_audit, build_option_order_audit
 from core.live_readiness import filter_entry_orders_for_readiness
+from core.paper_capacity_probe import option_budget
 
 logger = logging.getLogger(__name__)
 
@@ -780,7 +781,7 @@ def build_mixed_plan(
         if st.get("pending_fill"):
             settle_entry_fill(client, st)
         else:
-            st.pop("entry_order_id", None)
+            _retain_opening_order(st)
         held = int(owned_quantity(st, route, held))
         info = pos_info.get(sym, {})
         # Validate the mark BEFORE it can drive an exit, and before the bar
@@ -1191,6 +1192,7 @@ def filter_option_entries_by_buying_power(
         if cost is None:                      # not a priced option entry
             kept.append(item)
             continue
+        option_budget(client, symbol=str(sym), available=available, cost=cost)
         if cost > available:
             logger.warning(
                 "options buying power: skipping buy %s x%s — cost basis $%.2f "
@@ -1293,7 +1295,8 @@ def closed_trade_record(*, module, bar, ticker, order_symbol, route, qty, exit_r
         "entry_bar": es.get("entry_bar"),
         "runs_held": es.get("runs_held"),
         "order_id": order_id,
-        "entry_order_id": es.get("entry_order_id"),
+        "entry_order_id": opening_order_id(es),
+        "entry_decision_id": es.get("entry_decision_id"),
         "entry_submitted_at": es.get("entry_submitted_at"),
         "entry_filled_at": es.get("entry_filled_at"),
         "entry_fill_price": es.get("entry_fill_price"),
@@ -2082,7 +2085,12 @@ def mark_entry_unconfirmed(new_managed: dict | None, sym: str, resp, *, client=N
     st = new_managed.get(tkr)
     if isinstance(st, dict):
         st["pending_fill"] = True
-        st["entry_order_id"] = str((resp or {}).get("id", "")) or None
+        st["entry_order_id"] = broker_order_id(resp or {})
+        if st["entry_order_id"]:
+            st["opening_order_id"] = st["entry_order_id"]
+        decision_id, _ = current_decision()
+        if decision_id:
+            st["entry_decision_id"] = decision_id
         st["entry_submitted_at"] = (resp or {}).get("submitted_at") or now_utc_iso()
         if module:
             # Entries were never registered, only exits, so every certificate
@@ -2095,6 +2103,7 @@ def mark_entry_unconfirmed(new_managed: dict | None, sym: str, resp, *, client=N
                     qty=number(st.get(_size_key(route))) or 0.0, route=route, reason="entry",
                     root=ledger_root or DEFAULT_LEDGER_ROOT,
                     account_label=account_label_for_client(client) if client is not None else "paper",
+                    submitted_at=(resp or {}).get("submitted_at"),
                 )
             except Exception as exc:  # noqa: BLE001 - instrumentation must not break trading
                 logger.warning("entry %s for %s not registered: %s", st["entry_order_id"], sym, exc)
@@ -2170,6 +2179,14 @@ def _order_is_working(client, order_id) -> bool:
     return not observe_order(client, order_id).terminal
 
 
+def _retain_opening_order(state: dict) -> None:
+    """The pending-order handle can clear while the holding keeps its lineage."""
+    order_id = opening_order_id(state)
+    if order_id:
+        state["opening_order_id"] = order_id
+    state.pop("entry_order_id", None)
+
+
 def settle_entry_fill(client, st: dict) -> bool:
     """Size a flagged entry from what its one order filled. True once it is settled.
 
@@ -2207,7 +2224,7 @@ def settle_entry_fill(client, st: dict) -> bool:
         logger.warning("entry order %s could not be read; %s keeps its recorded size",
                        order_id, st.get("occ") or st.get("symbol"))
     st.pop("pending_fill", None)
-    st.pop("entry_order_id", None)
+    _retain_opening_order(st)
     return True
 
 
@@ -3038,6 +3055,7 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
     pos_lookup = pos_lookup or {}
     submitted, skipped = {}, []
     eligible = []
+    attempted = []
     # None means "could not ask", which is not the same as "nothing is working".
     working = working_order_symbols(client)
     for rec in entries:
@@ -3136,6 +3154,7 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
                     mark_entry_unconfirmed(entry, sym, resp, client=client, module=module,
                                            ledger_root=ledger_root)
                     submitted[tkr] = entry[tkr]
+                attempted.append((rec, "submitted"))
         except Exception as exc:  # noqa: BLE001
             # A retained entry retries every morning, so a failure that is never
             # logged loops forever invisibly. The deferred-EXIT flush has always
@@ -3176,6 +3195,17 @@ def submit_pending_open_entries(client, module, targets, *, equity_tif_fn,
             out.unlink()
     except Exception:  # noqa: BLE001 - the flush result still stands
         logger.warning("%s pending-open: could not rewrite the queue", module)
+    # The outer flush scope holds the paper reads already made before the
+    # attempts. Keep the original decision ID on each queued entry.
+    from core.paper_capacity_probe import pending_open_observation
+    observations = attempted + [(rec, str(rec["skip"]).split(":", 1)[0]) for rec in skipped]
+    for rec, disposition in observations:
+        try:
+            pending_open_observation(client, root=ledger_root or DEFAULT_LEDGER_ROOT,
+                                     module=module, plan=rec, decision_id=queued_decision_id(rec),
+                                     disposition=disposition)
+        except (OSError, ValueError, TypeError):
+            logger.warning("%s pending-open: observation could not be written", module)
     logger.info("%s pending-open flush: submitted=%d skipped=%d", module, len(submitted), len(skipped))
     return {"submitted": submitted, "skipped": skipped, "count": len(submitted)}
 

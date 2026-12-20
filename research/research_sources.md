@@ -740,3 +740,91 @@ Writeup: [Identity sectors: a fixed business label per company](./sector_identit
 - HKU Business School, [Testing AI in the Real World – HKU Business School Released AI Agents’ Trading Performance](https://www.hkubs.hku.hk/media/press-release/testing-ai-in-the-real-world-hku-business-school-released-ai-agents-trading-performance/), July 14, 2026, press release.
 - NautilusTrader, [Architecture](https://nautilustrader.io/docs/latest/concepts/architecture/), rolling documentation, publication date unavailable.
 - Upstream sources for the existing local replay and cited paper audit include Alpaca [News](https://docs.alpaca.markets/us/reference/news-3) and [Account Activities](https://docs.alpaca.markets/us/reference/getaccountactivities-2), [Google News](https://news.google.com/) and Federal Reserve Board [RSS](https://www.federalreserve.gov/feeds/feeds.htm), rolling feeds or undated documentation. See the [original source register](./swing_verification_2026-12-16/README.md#sources) for coverage and provenance limits.
+
+## 2026-12-17 — Swing coordination implementation tests
+
+[Experiment report and reproduction](./swing_coordination_2026-12-17/README.md).
+
+- No new external sources or vendor pulls. The archived watch, paper broker journals and closing scores reuse the sources registered in [swing verification](./swing_verification_2026-12-16/README.md#sources). The language-input checks reuse the SEC exhibits and Anthropic responses in the [outcome-blind guidance audit](./earnings_ml_2026-12-04/label_audit/README.md#sources).
+
+## 2026-12-17 — Does P/E matter? Point-in-time test across horizons, peers, sectors and P/E changes
+
+[Research report and reproduction](./pe_study_2026-12-17/README.md). Bibliographic details were checked by web search on 2026-12-17; full texts were not re-read.
+
+- S. Basu, "Investment Performance of Common Stocks in Relation to Their Price-Earnings Ratios: A Test of the Efficient Market Hypothesis," *Journal of Finance* 32(3), June 1977, [EconBiz record](https://econbiz.de/Record/investment-performance-of-common-stocks-in-relation-to-their-price-earning-ratios-a-test-of-the-efficient-market-hypothesis-basu/10001881485). The sample period is taken from the abstract and secondary summaries.
+- E. F. Fama & K. R. French, "The Cross-Section of Expected Stock Returns," *Journal of Finance* 47(2), June 1992, [IDEAS/RePEc](https://ideas.repec.org/a/bla/jfinan/v47y1992i2p427-65.html).
+- J. Lakonishok, A. Shleifer & R. W. Vishny, "Contrarian Investment, Extrapolation, and Risk," *Journal of Finance* 49(5), December 1994, [IDEAS/RePEc](https://ideas.repec.org/a/bla/jfinan/v49y1994i5p1541-78.html).
+- N. Jegadeesh, "Evidence of Predictable Behavior of Security Returns," *Journal of Finance* 45(3), 1990, [EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:45:y:1990:i:3:p:881-98).
+- V. L. Bernard & J. K. Thomas, "Post-Earnings-Announcement Drift: Delayed Price Response or Risk Premium?" *Journal of Accounting Research* 27 (Supplement), 1989, [EconPapers](https://econpapers.repec.org/RePEc:bla:joares:v:27:y:1989:i::p:1-36).
+- J. Y. Campbell & R. J. Shiller, "Valuation Ratios and the Long-Run Stock Market Outlook," *Journal of Portfolio Management* 24(2), 1998 (DOI 10.3905/jpm.24.2.11); update NBER Working Paper 8221, 2001, [NBER](https://www.nber.org/papers/w8221).
+- Re-cited from the [fundamentals study sources](./fundamentals_2026-12-01/README.md#sources): Asness, Porter & Stevens (2000); Arnott, Harvey, Kalesnik & Linnainmaa (2021); Hou, Xue & Zhang (2020); McLean & Pontiff (2016); Harvey, Liu & Zhu (2016); Campbell, Hilscher & Szilagyi (2008).
+- Data: U.S. Securities and Exchange Commission, [EDGAR APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) (XBRL company facts, full-text search) and [Financial Statement Data Sets](https://www.sec.gov/dera/data/financial-statement-data-sets) (point-in-time SIC), rolling data; Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars) (SIP daily bars), undated documentation. Local point-in-time caches; no new vendor pulls.
+
+## 2026-12-18 — Swing case list and lifecycle
+
+[Case registry, lifecycle verification and reproduction](./swing_lifecycle_2026-12-18/README.md). No new external sources. Daily SIP and shared cache inputs and the Alpaca paper journal were reused from the [swing capture](./swing_capture_2026-12-15/README.md#sources) and [verification](./swing_verification_2026-12-16/README.md#sources).
+
+## 2026-12-18 — swing_30m retrain moved from IEX to SIP bars (swing-30m-retrain@5)
+
+[Rebuild, IEX vs SIP check and live prerequisites](./swing_30m_sip_2026-12-18/README.md). No papers.
+
+- Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars) (30-minute SIP and IEX bars, split adjustment), undated documentation. Local stores only; the SIP 30m store was fetched 2026-12-15.
+- Charles Schwab Trader API streaming (LEVELONE_EQUITIES) minute bars and their nightly SIP check, reused from the [live feed study](./live_feed_sip_vs_schwab_2026-12-14/README.md#sources); no new pulls.
+
+## 2026-12-18 — Swing Watchlist page rules: historical check (swing-watch@1)
+
+[Verdict, results and limits](./swing_watchlist_2026-12-18/README.md) · [Pre-registration](./swing_watchlist_2026-12-18/PREREGISTRATION.md). No papers or articles.
+
+- Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars) (daily bars in the shared cache; IEX volume before 2026-06-03, SIP after), undated documentation. Local cache only, no new pulls.
+- Charles Schwab Trader API streaming (LEVELONE_EQUITIES) minute bars from the local collector (page's forming bar only, not in the check), reused from the [live feed study](./live_feed_sip_vs_schwab_2026-12-14/README.md#sources).
+- Yahoo Finance earnings calendar via `signals/events/yahoo_earnings.py` (page context only, not in the check); endpoint and limits in the [Yahoo bulk earnings notes](./fundamentals_2026-12-01/README.md#sources) where first registered. Source details for the endpoint are informal (no official documentation).
+- Addendum (same day, [100-stock pool and one-feed liquidity](./swing_watchlist_2026-12-18/README.md#addendum-100-stock-pool-and-one-feed-liquidity)): Alpaca SIP daily bars from the local research caches `Data/research/bars_1d_sip_adj`, `_pit`, `_extra` (fetched 2026-09-25 via `scripts/research_data/fetch_research_bars_1d.py`; [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars), undated documentation) for pre-switch liquidity. Fund/ETF identity from the local point-in-time symbol table `Data/research/pit_universe/symbols.parquet` (Tiingo and Alpaca asset names; built by `scripts/research_data/build_pit_universe.py`). Page alerts read the local intraday news ledger written by `scripts/intraday_catalyst_poll.py` (Alpaca news, Google News RSS, Yahoo); not used in the check. No new pulls.
+
+## 2026-12-18 — Does P/E matter? Part 2: forward P/E, PEG, earnings timing and 75 years of history
+
+[Research report and reproduction](./pe_forward_history_2026-12-18/README.md). Bibliographic details were checked by web search on 2026-12-18; full texts were not re-read.
+
+- R. La Porta, J. Lakonishok, A. Shleifer & R. Vishny, "Good News for Value Stocks: Further Evidence on Market Efficiency," *Journal of Finance* 52(2), June 1997, pp. 859–874, DOI 10.1111/j.1540-6261.1997.tb04825.x, [EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:52:y:1997:i:2:p:859-74).
+- D. J. Skinner & R. G. Sloan, "Earnings Surprises, Growth Expectations, and Stock Returns or Don't Let an Earnings Torpedo Sink Your Portfolio," *Review of Accounting Studies* 7(2–3), 2002, pp. 289–312, [IDEAS/RePEc](https://ideas.repec.org/a/spr/reaccs/v7y2002i2d10.1023_a1020294523516.html).
+- E. F. Fama & K. R. French, "The Value Premium," *Review of Asset Pricing Studies* 11(1), 2021. Premium figures are quoted from the secondary summary [Chicago Booth Review, "The Value-Stock Premium Is Shrinking"](https://www.chicagobooth.edu/review/value-stock-premium-shrinking) and were not checked against the paper.
+- R. Israel, K. Laursen & S. Richardson, "Is (Systematic) Value Investing Dead?" *Journal of Portfolio Management* 47(2), 2021 (some records date the issue 2020), pp. 38–62, [LBS research record](https://lbsresearch.london.edu/id/eprint/1791).
+- R. Arnott, C. R. Harvey, V. Kalesnik & J. Linnainmaa, "Reports of Value's Death May Be Greatly Exaggerated," *Financial Analysts Journal* 77(1), 2021, [author PDF](https://people.duke.edu/~charvey/Research/Published_Papers/P149_Reports_of_values.pdf).
+- R. D. McLean & J. Pontiff, "Does Academic Research Destroy Stock Return Predictability?" *Journal of Finance* 71(1), 2016, pp. 5–32, [EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:71:y:2016:i:1:p:5-32).
+- S. P. Kothari, J. Shanken & R. G. Sloan, "Another Look at the Cross-Section of Expected Stock Returns," *Journal of Finance* 50(1), 1995, pp. 185–224, [IDEAS/RePEc](https://ideas.repec.org/a/bla/jfinan/v50y1995i1p185-224.html).
+- C. Martineau, "Rest in Peace Post-Earnings Announcement Drift," *Critical Finance Review* 11(3–4), 2022, pp. 613–646, DOI 10.1561/104.00000122, [IDEAS/RePEc](https://ideas.repec.org/a/now/jnlcfr/104.00000122.html). The dispute is cited from a secondary source, [UCLA Anderson Review](https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again).
+- PEG ratio origin (M. Farina 1969; P. Lynch, *One Up on Wall Street*, 1989): secondary source only, [Wikipedia, "PEG ratio"](https://www.wikipedia.org/wiki/PEG_ratio). The original texts were not checked.
+- Re-cited from the [2026-12-17 P/E study](./pe_study_2026-12-17/README.md#sources): Basu (1977), Fama & French (1992), Lakonishok, Shleifer & Vishny (1994), Bernard & Thomas (1989), Campbell & Shiller (1998).
+- Data:
+  - Kenneth R. French Data Library (Tuck School of Business, Dartmouth), ["Portfolios Formed on Earnings/Price" and "Fama/French 3 Factors"](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html), built from the 202610 CRSP database. Downloaded 2026-12-18 to `Data/raw/french_library/`.
+  - U.S. SEC, [EDGAR submissions API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces): 8-K item 2.02 filings with acceptance times. 868 older submission pages were downloaded 2026-12-18 to `Data/raw/sec_submissions_files/` with a generic User-Agent.
+  - Yahoo Finance earnings calendar (consensus EPS, reported EPS, report times) via `signals/events/yahoo_earnings.py`. Unofficial endpoint with no documentation; backfill 2026-12-02.
+  - Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars) (daily closes, local cache), undated documentation.
+
+## 2026-12-18 — MU V-reversal case study (2026-11-25, sealed window, descriptive)
+
+[Case study](./mu_v_case_2026-11-25/README.md). Single-day description; no rule was set or tuned on it.
+
+- C. M. C. Lee & M. J. Ready, "Inferring Trade Direction from Intraday Data," *Journal of Finance* 46(2): 733–746 (1991), DOI [10.2307/2328845](https://doi.org/10.2307/2328845) (also cited 2026-12-02); quote-rule and tick-rule trade signing.
+- Alpaca, [Historical stock data](https://docs.alpaca.markets/docs/historical-stock-data-1) (undated documentation): SIP 1-minute bars for 45 symbols (2026-11-23..30) and MU SIP trades + NBBO quotes for 2026-11-25, pulled 2026-12-18 via `research/mu_v_case_2026-11-25/fetch_bars.py` and `scripts/research_data/fetch_sip_ticks.py`.
+- News headlines (Yahoo Finance, Reuters, MarketWatch, CNBC; titles and times listed in the case study) from the local intraday news ledger written by `scripts/intraday_catalyst_poll.py`; the ledger stores no article URLs (flagged incomplete).
+- Local: dealer snapshots `Data/dealer_positioning/historical_snapshots/20261124`, `20261125`; module decision archive; broker fill journal (`core.decision_state_archive.decision_orders`); Schwab minute collector 2026-12-14..17 (volume pace curve only).
+
+## 2026-12-19 — PrimeOption Telegram callouts: update through 2026-12-18
+
+Writeup: [PrimeOption Telegram callouts: update through 2026-12-18](./telegram_callouts_2026-12-19/README.md). Same sources as the [2026-12-02 study](./telegram_callouts_2026-12-02/README.md), re-accessed 2026-12-19; no new papers.
+
+- Telegram, [Telegram API (MTProto) documentation](https://core.telegram.org/api) (accessed 2026-12-19; no publication date); Telethon project, [Telethon documentation](https://docs.telethon.dev/), v1.46.0 (accessed 2026-12-19).
+- Alpaca, [Historical option data](https://docs.alpaca.markets/us/docs/historical-option-data) (undated documentation): 1-minute OPRA trade bars for expired contracts, pulled 2026-12-19.
+- Alpaca, [Historical stock data](https://docs.alpaca.markets/docs/historical-stock-data-1) (undated documentation): SIP 1-minute bars (sanity check) and SIP daily bars, unadjusted (settlement closes), pulled 2026-12-19.
+- Primary data: PrimeOption Trade / Free Trades Telegram channel (`t.me/primeoptionfreetrading`), messages 2026-08-14..2026-12-18 (snapshot 2026-12-19 07:31 UTC; author/organization identity not verified).
+
+## 2026-12-19 — Intraday V-reversal alert rules (pre-registered test, 2023-01..2026-09)
+
+Writeup: [Catching a V-reversal earlier: intraday bounce rules tested](./intraday_reversal_2026-12-19/README.md).
+
+- Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars) (undated documentation, accessed 2026-12-19): regular-hours 1-minute and daily SIP bars, adjustment `all`, 2020-06..2026-09, pulled 2026-12-19 by `research/intraday_reversal_2026-12-19/fetch_data.py`; pool from the local official daily store `Data/research/bars_1m_ext_sip_adj/daily` (same API, fetched 2026-12-01).
+- C. M. C. Lee & M. J. Ready, "Inferring Trade Direction from Intraday Data," *Journal of Finance* 46(2): 733–746 (1991), DOI [10.2307/2328845](https://doi.org/10.2307/2328845) (also cited 2026-12-02, 2026-12-18): the proposed next variant; the tested minute-bar proxy is a bar-level tick rule.
+- W. K. Newey & K. D. West, "A Simple, Positive Semi-Definite, Heteroskedasticity and Autocorrelation Consistent Covariance Matrix," *Econometrica* 55(3): 703–708 (1987), DOI [10.2307/1913610](https://doi.org/10.2307/1913610).
+- S. Holm, "A Simple Sequentially Rejective Multiple Test Procedure," *Scandinavian Journal of Statistics* 6(2): 65–70 (1979), [JSTOR 4615733](https://www.jstor.org/stable/4615733).
+- J. W. Wilder Jr., *New Concepts in Technical Trading Systems* (Trend Research, 1978): ATR definition used by `core/swing_watchlist/setups.py`; book, no DOI or link (flagged incomplete).
+- Local: PIT identity sectors (`Data/research/sector_identity`, [writeup](./sector_identity_2026-12-15/README.md)); PIT symbol tables (`Data/research/pit_universe`); MU case-study minute bars (`Data/research/case_studies/mu_20261125`).

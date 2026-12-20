@@ -80,6 +80,11 @@ def read_evidence(root, module, order_id):
     return load_state(path) if path.exists() else None
 
 
+def opening_order_id(state):
+    """Stable opening identity, with the legacy pending handle as fallback."""
+    return state.get("opening_order_id") or state.get("entry_order_id")
+
+
 def same_position(current, saved) -> bool:
     """Is `saved` an earlier snapshot of the very position `current` describes?
 
@@ -97,7 +102,7 @@ def same_position(current, saved) -> bool:
     """
     if current.get("entry_bar") != saved.get("entry_bar"):
         return False
-    ours, theirs = current.get("entry_order_id"), saved.get("entry_order_id")
+    ours, theirs = opening_order_id(current), opening_order_id(saved)
     if ours and theirs:
         return ours == theirs
     return current.get("entry_bar") is not None

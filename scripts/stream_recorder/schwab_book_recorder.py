@@ -25,7 +25,8 @@ Forces a fresh login daily at 03:30 ET, and whenever the stream goes silent for 
 20:00 ET on a trading day. Exits with code 2, writing nothing more, if free disk falls below 20 GB.
 
 Minute bars for the live universe (2026-12-14, scripts/stream_recorder/minute_bars.py): the most liquid eligible
-names of Data/shared/universe/shared_universe.csv (plus SPY/VIXY and the 30m context ETFs) ride the same
+names of Data/shared/universe/shared_universe.csv (plus SPY/VIXY, the 30m context ETFs and, since 2026-12-18, every
+30m swing model name; names that stopped trading are skipped) ride the same
 LEVELONE_EQUITIES subscription, up to Schwab's 3,000-symbol cap. Their messages are NOT written raw (that would be
 several GB a day): they feed SIP-equivalent 1-minute bars under Data/stream_recordings/schwab_equity_bars_1m/{day}/ and a
 latest-quote snapshot (Data/runtime/schwab_quotes_latest.feather). The raw LEVELONE_EQUITIES file keeps only the
@@ -226,11 +227,16 @@ def is_late_option_response(exc: Exception) -> bool:
 
 
 def minute_symbols(universe_csv: Path, own_keys: set[str]) -> list[str]:
-    """The universe names added to LEVELONE_EQUITIES for minute bars: what fits under the cap beside our own keys."""
+    """The universe names added to LEVELONE_EQUITIES for minute bars: what fits under the cap beside our own keys.
+    Required first: MINUTE_REQUIRED, then every 30m swing model name (2026-12-18, so the SIP-trained 30m model can
+    switch to these bars; 32 of them, e.g. TQQQ, SOXL, KRE, IBIT, are not "eligible" in the shared universe). Then
+    the most liquid eligible names fill the rest; names that stopped trading hold no slot (minute_bars.stale_names)."""
     from scripts.stream_recorder.minute_bars import select_universe
+    from strategies.multi_ticker_swing.live.universe import swing_model_tickers
 
     cap = LEVELONE_EQUITIES_CAP - len(own_keys) - MINUTE_HEADROOM
-    return select_universe(universe_csv, cap=cap, required=list(MINUTE_REQUIRED), exclude=set(own_keys))
+    return select_universe(universe_csv, cap=cap, required=[*MINUTE_REQUIRED, *swing_model_tickers()],
+                           exclude=set(own_keys))
 
 
 def is_late_command_response(exc: Exception) -> bool:

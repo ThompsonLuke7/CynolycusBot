@@ -53,6 +53,18 @@ card controls. Failed polls retain the last snapshot with a stale notice and
 pause controls until connectivity returns. If every module is unavailable,
 position and P/L totals display as unknown rather than zero.
 
+The **Account value** panel under the summary charts the paper account
+(`/api/equity_history`, `account_history.py`, read-only Alpaca portfolio history,
+cached 60 s intraday / 10 min daily). The `#equity=1W` hash links to a range. It uses two bases that are never joined:
+
+- **Intraday** (1D at 5-minute points, 1W at 15-minute points, regular hours): Alpaca's
+  intraday marks, the same basis as the equity card. 1D is measured from the prior
+  session's last intraday mark, not from Alpaca's `base_value`.
+- **Daily** (1M, 3M, YTD, All): Alpaca's end-of-day equity (`last_equity`). On this account
+  it has run $17k-$90k below the same session's last intraday mark since late August 2026,
+  and the intraday history before about 2026-08-18 is corrupt. The caption prints the
+  latest session's two figures.
+
 Module permissions and ports come from the server's descriptors. Real-money
 intent remains per module and requires the existing confirmation when starting.
 Start all sessions retains its continuous-session scope; it skips scheduled
@@ -78,7 +90,7 @@ holds the atlas. No external font or UI CDN is needed.
 Focused verification:
 
 ```bash
-.venv/bin/python -m pytest UI/tests/test_hub_dashboard.py UI/tests/test_architecture_atlas_build.py UI/tests/test_architecture_atlas_content.py UI/tests/test_dashboard_broken_pipe_guard.py -q
+.venv/bin/python -m pytest UI/tests/test_hub_dashboard.py UI/tests/test_account_history.py UI/tests/test_architecture_atlas_build.py UI/tests/test_architecture_atlas_content.py UI/tests/test_dashboard_broken_pipe_guard.py -q
 ```
 
 Optional browser verification requires Playwright plus Chromium:
@@ -104,7 +116,7 @@ The dashboards stay separate servers on their own loopback ports. `UI/gateway.py
 
 Keys are the sidebar keys in `UI/ui_chrome.py` `NAV_SECTIONS`: `spy`, `swing`, `htf`,
 `momentum`, `dealer`, `dealer_ranker`, `meta`, `amethyst`, `options_flow`,
-`intraday_structure`, `library`, `trades`, `universe`, `personal`, `replay`, `levels`.
+`intraday_structure`, `library`, `trades`, `universe`, `watchlist`, `personal`, `replay`, `levels`.
 Pages use relative URLs (`api/state`, `static/...`), so the same page works at
 `http://127.0.0.1:8772/` and at `/amethyst/`. Opened on a dashboard port, the sidebar and
 hub link to the other ports as before. Through the gateway, they link to `/<key>/`.
@@ -187,6 +199,90 @@ appears in the package. Account numbers are masked to the last 3 digits.
 Standalone: `PYTHONPATH=. .venv/bin/python -m UI.personal_dashboard --port 8778`
 
 Tests: `.venv/bin/python -m pytest core/personal_portfolio/tests UI/tests/test_personal_dashboard.py -q`
+
+## Swing Watchlist (port 8782)
+
+`http://127.0.0.1:8782/` (gateway `/watchlist/`) lists swing setups (holds of 1 day to 2 weeks) among the 100
+most-traded stocks plus every name in the user's watch notes, and alerts when a watched name starts moving. It
+never trades and never calls a broker (`UI/swing_watchlist_dashboard.py`, rules and scan in `core/swing_watchlist/`).
+
+- **Pool** (`scan.scan_session`): each session, the 100 most-traded stocks by mean SIP dollar volume over the 20
+  sessions before it (price >= $5, funds/ETFs left out via `Data/research/pit_universe/symbols.parquet` and the
+  universe's ETF theme), plus the active watch-note names (no size, price or fund rule). Percentiles are measured
+  against the 100 only, so a note never reorders them. Before 2026-06-03 the cache's volume mixes IEX and SIP across
+  names, so liquidity there comes from the SIP research daily cache (`Data/research/bars_1d_sip_adj*`), spliced
+  per name only where both sources agree after the switch; names whose sources disagree are not ranked.
+
+- **Setups** (`core/swing_watchlist/setups.py`, `swing-watch@1`, thresholds fixed 2026-12-18 before any test):
+  *pivot*: a deep pullback (low >= 4 ATR under the prior 60-day high, >= 1.5 ATR under EMA20) makes a new 10-day low
+  (0.25 ATR band) and closes in the top 40% of its range, >= 0.5 ATR off the low, on >= 1.2x volume. *Continuation*:
+  EMA20 > EMA50 > EMA200, EMA50 rising, a 63-day return in the pool's top 40% vs SPY, then a dip into the EMA20/EMA50
+  band that bounces, or a close above the 20-day high on 1.3x volume, at most 2.5 ATR above EMA20. Lifecycle
+  trigger -> confirmed (close above the trigger high within 3 sessions) -> extended / failed. Each has a plan:
+  entry at the close, stop under the pivot or pullback low (0.25 ATR) or the broken high (0.75 ATR), targets at the
+  nearest overhead EMA20/50/200, prior swing high, 60-day or 52-week high (levels within 0.5 ATR share a target), else 2R/3R.
+- **Ranking** (`scan.rank_session`): 40% trigger quality, 35% liquidity rank within the 100, 15% reward to the
+  first target, 10% freshness. Hand-set, not fitted. Tabs: Top, Pivots, Continuation, and Setting up (near a
+  trigger). Watched names carry a "Your note" badge.
+- **Data:** the shared daily cache (`Data/shared/bars/1d`, the 600 most liquid eligible stocks in today's
+  universe file plus the watched names; 600 recovers 98-99% of each 2022-2026 session's top 100). During the session, today's bar comes from the Schwab minute collector
+  (`Data/stream_recordings/schwab_equity_bars_1m/`, SIP-sized volume). Its relative volume is paced by an average
+  intraday volume curve from the last 5 collector days, and anything on that bar is marked *forming*. The live view
+  re-scans every 5 minutes. Names with a split-like jump in the last 250 sessions are skipped, because the cache is
+  unadjusted. Relative volume whose baseline straddles the IEX->SIP switch (2026-06-03) is flagged.
+  Context: themes from the universe file, earnings from the Yahoo calendar (a date read from a later snapshot is
+  marked), and swing-module picks from the decision archive. All of it is display only.
+- **Replay:** pick any past session (`#asof=2026-11-25&ticker=MU`). "Show what happened next" draws the following
+  30 sessions in faded candles. Replays use today's universe file (survivor-shaped).
+- **Watch notes** (`core/swing_watchlist/watch_items.py`, `Data/personal/swing_watch/`, gitignored): a ticker, a note,
+  the setup to wait for (reversal, pullback, breakout, price level, any), a window (default 15 sessions), and up to
+  4 photos or screenshots (paste or upload, downscaled in the browser, 4 MB cap, PNG/JPEG/WebP magic-checked).
+  The page pre-selects the setup from words in the note. Notes are checked against the same rules every 30 s
+  (on a freshly built forming bar during the session). Ready notes are pinned at the top, and the first ready
+  session is recorded (`events.jsonl`, append-only).
+- **Moving alert** (`watch_items.move_check`, `watch-move@1`, hand-set and untested): up >= 0.5 ATR from the prior
+  close (or >= 1 ATR off today's low and above the open), holding the top half of today's range, with >= 1.5x
+  normal volume for the time of day or a catalyst since the prior close: an earnings report (Yahoo calendar,
+  `known_at`) or a catalyst-type headline (`live_catalyst_records.parquet`: analyst rating/target, deal, FDA/trial,
+  offering; general company news and price recaps are shown, never counted; names outside the news poller's
+  universe alert on volume and earnings only). Not applied to notes
+  waiting for a dip to a level. Logged once per note per session (`alert` events with price, ATR move, volume and
+  headlines). Moving notes go to the top of the page; "Desktop alerts" adds a browser notification and a tone while
+  the page is open (no phone push).
+  A ticker missing from the shared cache is fetched once as adjusted SIP bars through the personal page's
+  fetcher (`Data/personal/bars_1d/`). With desktop alerts on, a note whose setup prints for the first time also
+  alerts once (e.g. a pivot trigger on the forming bar).
+- **Ticker first** (`core/swing_watchlist/dossier.py`; `GET /api/dossier?ticker=&as_of=`, `GET /api/board?as_of=`):
+  pick any name (list, note, look-up) for a dossier, and the "Your tickers" table shows one row per watched name.
+  Everything is as of a cutoff (now during the session, else 20:00 ET of the viewed session).
+  - *Modules:* each module's newest archived run that scored the name (Meta, Momentum, HTF swing, 30m swing,
+    Dealer Ranker; SPY day trader for SPY): rank, model-score percentile in that run (hidden on 30m partial
+    scans under 50 names), picked or the first failed gate in plain words (`GATE_TEXT`), and picks over the last 10
+    sessions (2 for 30m/SPY). Read incrementally by `ArchiveIndex` (each partition opened once; the 30m and SPY
+    modules write ~100 small runs a day). Orders, fills and open long positions per module from
+    `decision_orders()` (re-read once a minute); net sales and options past expiry are not positions. Intraday
+    structure shows only through its orders (its 1.4 GB decision log is not read).
+  - *Options levels:* the nightly per-stock dealer snapshot (`Data/dealer_positioning/historical_snapshots/*/
+    dealer_level_summary.parquet`, weekly / monthly / two-month scopes, availability = latest of captured/fetched):
+    the one in force at the session's open and, after the close, the newer one. Index ETFs add
+    `live_gamma_levels.json`; Dealer Ranker direction from the dated rankings file.
+  - *Levels:* a day ladder (prior-day high/low/close; premarket range from minute-bar bodies, since thin
+    premarket prints are common; 30-minute opening range; VWAP from the collector; weekly options levels) and a
+    swing ladder (EMAs, 20/60-day and 52-week extremes of prior sessions, latest 2-bar swing points, monthly
+    options levels), with % and ATR distances, "near" within 0.5 ATR, and confluence within 0.1 ATR of another
+    source (anchored on the row). Drawn on the chart within 3 ATR (toggle).
+  - *Peers and market:* theme peers (primary theme in the name's themes, among the loaded ~600) in the top half of
+    today's range, median move off the low, SPY/QQQ/IWM. Also on each moving or ready note. Display only.
+  - Case study behind it: `research/mu_v_case_2026-11-25/README.md`.
+- **Forward record:** every completed-bar scan is written once to `Data/research/swing_watchlist/scans/<date>.parquet`.
+  It records whether each card came from the liquid pool or a note. Evidence: `research/swing_watchlist_2026-12-18/README.md`
+  (addendum: the 100-stock Top 10 matched same-volatility stocks, 0.00% per 10-session trade).
+- Same guards as the personal page: loopback `Host` and JSON-only writes. Disable with `--no-swing-watchlist`;
+  change the port with `--port-swing-watchlist`. A combined_server restart loads it.
+
+Standalone: `PYTHONPATH=. .venv/bin/python -m UI.swing_watchlist_dashboard --port 8782`
+
+Tests: `.venv/bin/python -m pytest core/swing_watchlist/tests UI/tests/test_swing_watchlist_dashboard.py -q`
 
 ## Decision replay (read-only)
 

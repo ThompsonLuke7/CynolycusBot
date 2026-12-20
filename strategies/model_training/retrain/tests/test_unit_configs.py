@@ -1,5 +1,6 @@
 """Config guards for every retrain unit (research/retrain_mishap_checklist_2026-12-01.md)."""
 import importlib
+import json
 
 import pandas as pd
 import pytest
@@ -118,7 +119,19 @@ def test_trained_units_early_stop_and_screen_features(name):
     assert {k: cfg["hygiene"][k] for k in HYGIENE_RULE} == HYGIENE_RULE
 
 
-def test_swing30_uses_the_gap_fixed_matrix_and_drops_the_placeholders():
+def test_swing30_uses_the_sip_matrix_and_drops_the_placeholders():
+    """@5 (2026-12-18): the gap-fixed pipeline rebuilt on SIP bars; replay prices from the same SIP store."""
     cfg = MODULES["swing_30m"].CONFIG
-    assert cfg["source"] == "Data/research/swing_30m_wide_20261214"
+    assert cfg["source"] == "Data/research/swing_30m_sip_20261218"
+    assert cfg["raw_30m_dir"] == "Data/research/bars_30m_sip_split"
     assert set(cfg["hygiene"]["always_drop"]) == {"sector_id", "market_cap_bucket"}
+
+
+def test_swing30_export_refuses_a_matrix_from_another_bar_store(tmp_path):
+    """Features (matrix) and replay prices (raw bars) must come from the same 30m store."""
+    cfg = dict(MODULES["swing_30m"].CONFIG)
+    src = tmp_path / cfg["source"]
+    src.mkdir(parents=True)
+    (src / "manifest.json").write_text(json.dumps({"raw_30m_dir": "strategies/multi_ticker_swing/data/raw/30m"}))
+    with pytest.raises(RuntimeError, match="same bars"):
+        MODULES["swing_30m"].export_bundle(tmp_path, tmp_path / "bundle", cfg=cfg)

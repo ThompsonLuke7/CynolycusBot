@@ -14,7 +14,7 @@ trading_universe.json + v3 (1,152; `rebuild_swing_30m --universe live`). sector/
 v3, so those encodings are unchanged. The export streams ticker chunks (the matrix is ~5x @1's 3.2M rows); Colab needs
 a high-RAM runtime for this unit, like momentum.
 Survivorship: still today's list, not point-in-time; delisted names are absent, so results lean optimistic. A PIT
-universe would need 30m bars built from the 1m SIP store, while live trades on IEX bars (a feed-parity problem).
+universe would need 30m bars for the dead names (Alpaca keeps SIP bars for many delisted symbols).
 Sealed: no row from 2026-10-01; labels and outcomes reaching it are blanked.
 @3 (retrain audit 2026-12-14, research/retrain_audit_2026-12-14): the matrix is rebuilt with the gap fix
 (gap_pct / gap_to_atr / overnight_ret were the previous BAR's change and blank on the 09:30 bar, so the label
@@ -24,6 +24,11 @@ on 2026-04-14 / June (tier 3 and v3-only names; live only refreshes tiers 1-2). 
 market_cap_bucket are dropped (always "Unknown"), plus feature hygiene and per-fold early stopping (xsec).
 @4 (user 2026-12-15, checklist #51): arm X from context-block@3 (identity sectors: SEC SIC as of each filing,
 not the monthly correlation pick; ctx_sector_margin gone). Same 30m matrix (IEX). The SIP rebuild is the next version.
+@5 (user 2026-12-18: live SIP-quality bars come from the Schwab stream, so train on SIP): the same pipeline and
+universe file rebuilt from the SIP 30m store (`Data/research/bars_30m_sip_split`, fetch_swing_30m_sip.py: same
+rule as the IEX store, split adjustment, bar starts 09:30-16:00 ET; IEX carries 1-6% of SIP volume), and the
+replay's entry/exit prices read from that same store (`raw_30m_dir`; export refuses a matrix built from another
+store). Live must switch its 30m bars to the Schwab/SIP bars in the same release as this model (checklist #50).
 """
 from __future__ import annotations
 
@@ -43,9 +48,10 @@ UNIT = "swing_30m"
 HOLD_BARS = 26
 CONFIG: dict[str, Any] = {
     "unit": UNIT,
-    "version": "swing-30m-retrain@4",
+    "version": "swing-30m-retrain@5",
     "context_block": "context-block@3",          # arm X columns; @2 votes complete from 2021; @3 identity sectors
-    "source": "Data/research/swing_30m_wide_20261214",   # @3: gap fix + raw store caught up (docstring)
+    "source": "Data/research/swing_30m_sip_20261218",    # @5: SIP rebuild of @3's matrix (docstring)
+    "raw_30m_dir": "Data/research/bars_30m_sip_split",   # bars behind the matrix AND the replay's prices
     "bundle_glob": "swing_*.parquet",
     "closes_file": "closes.parquet",
     "data_end": "2026-10-01",
@@ -72,12 +78,12 @@ CONFIG: dict[str, Any] = {
 }
 
 
-def _bar_outcomes(ticker: str, hold: int) -> pd.DataFrame:
+def _bar_outcomes(ticker: str, hold: int, raw_dir: Path) -> pd.DataFrame:
     """Per regular-session 30m bar (decision at its end): entry at the next bar's open (same or next session),
     exit at the close `hold` bars after the decision bar; daily closes for the marks."""
     from strategies.multi_ticker_swing.data.load_data import load_raw_30m
 
-    b = load_raw_30m(ticker).sort_index()
+    b = load_raw_30m(ticker, raw_dir).sort_index()
     et = b.index.tz_convert("America/New_York")
     mins = et.hour * 60 + et.minute
     b = b[(mins >= 570) & (mins < 960)]                      # 09:30 <= start < 16:00 (no after-hours bar)
@@ -133,7 +139,7 @@ def _location_features(m: pd.DataFrame, processed: Path) -> tuple[pd.DataFrame, 
     return m, cols
 
 
-def _export_chunk(m: pd.DataFrame, src: Path, cfg: dict, feats0: list[str], ctx: tuple) -> tuple:
+def _export_chunk(m: pd.DataFrame, src: Path, cfg: dict, feats0: list[str], ctx: tuple, raw_dir: Path) -> tuple:
     """One ticker chunk of the matrix -> (export frame, feature list, closes, leak-screen result)."""
     m = m.reset_index() if "timestamp" not in m.columns else m
     m["timestamp"] = pd.to_datetime(m["timestamp"], utc=True)
@@ -142,7 +148,7 @@ def _export_chunk(m: pd.DataFrame, src: Path, cfg: dict, feats0: list[str], ctx:
     feats += loc_cols
     parts, closes = [], []
     for t in sorted(m["ticker"].unique()):
-        o, cl = _bar_outcomes(t, cfg["hold_bars"])
+        o, cl = _bar_outcomes(t, cfg["hold_bars"], raw_dir)
         parts.append(o)
         closes.append(cl)
     outc = pd.concat(parts, ignore_index=True)
@@ -192,6 +198,11 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG, chunk: int = 15
 
     src = repo / cfg["source"]
     built = json.loads((src / "manifest.json").read_text())
+    raw_dir = (repo / cfg["raw_30m_dir"]).resolve()
+    built_raw = Path(built["raw_30m_dir"])
+    if (built_raw if built_raw.is_absolute() else repo / built_raw).resolve() != raw_dir:
+        raise RuntimeError(f"matrix {src} was built from {built['raw_30m_dir']}, the unit prices trades from "
+                           f"{cfg['raw_30m_dir']}: features and replay prices must come from the same bars")
     mpath = src / "training_matrix.parquet"
     tickers = sorted(set(pq.read_table(mpath, columns=["ticker"]).column("ticker").to_pylist()))
     if BLOCK_VERSION != cfg["context_block"]:
@@ -205,7 +216,7 @@ def export_bundle(repo: Path, out_dir: Path, cfg: dict = CONFIG, chunk: int = 15
     for k in range(0, len(tickers), chunk):
         part_t = tickers[k:k + chunk]
         m = pd.read_parquet(mpath, filters=[("ticker", "in", part_t)])
-        out, feats_k, cl, scr = _export_chunk(m, src, cfg, list(FEATURE_COLUMNS), ctx)
+        out, feats_k, cl, scr = _export_chunk(m, src, cfg, list(FEATURE_COLUMNS), ctx, raw_dir)
         if feats is None:
             feats = feats_k
         elif feats_k != feats:

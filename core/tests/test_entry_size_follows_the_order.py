@@ -44,6 +44,7 @@ def test_a_partly_filled_first_reading_is_replaced_by_the_final_fill():
 
     assert st["shares"] == st["remaining_qty"] == st["entry_filled_qty"] == 1264.0
     assert "pending_fill" not in st and "entry_order_id" not in st
+    assert st["opening_order_id"] == "order-mygn"
 
 
 def test_an_order_still_working_keeps_its_flag_and_is_read_again():

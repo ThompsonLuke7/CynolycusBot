@@ -216,7 +216,7 @@ def _page_texts():
                       ("library_dashboard", "_PAGE"), ("trade_library_dashboard", "PAGE"),
                       ("universe_dashboard", "PAGE"), ("personal_dashboard", "PAGE"),
                       ("options_flow_dashboard", "render_page"), ("decision_replay_dashboard", "render_page"),
-                      ("level_replay_dashboard", "render_page")]:
+                      ("level_replay_dashboard", "render_page"), ("swing_watchlist_dashboard", "render_page")]:
         value = getattr(importlib.import_module(f"UI.{mod}"), attr)
         value = value() if callable(value) else value
         yield mod, value.decode() if isinstance(value, bytes) else value

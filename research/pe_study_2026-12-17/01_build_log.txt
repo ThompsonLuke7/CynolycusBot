@@ -1,0 +1,24 @@
+prices: 2269 securities ever in the universe, 2596 sessions 2016-01-04..2026-04-30  (4s)
+fundamentals joined: 4,572,343 traded security-sessions, market cap on 76.5%  (39s)
+universe rows: 2,344,000; 3,640 dropped (no bar within 5 sessions)
+
+panel 2,340,360 rows, 2,195 securities, 2344 sessions 2017-01-03..2026-04-30
+  names per session: median 999
+  E/P known 77.3%; E/P > 0 65.8%; share-scale flag 0.44%; sector known 99.9%
+  E/P coverage by year: 2017 72%, 2018 73%, 2019 74%, 2020 74%, 2021 73%, 2022 80%, 2023 83%, 2024 83%, 2025 83%, 2026 83%
+  fwd_1: known 100.0%
+  fwd_5: known 99.8%
+  fwd_21: known 99.1%
+  fwd_63: known 97.3%
+  sanity (P/E at the close, market cap $B):
+    AAPL  2020-12-31  mcap    2330  P/E   40.6  sector XLK  sic 3571
+    MSFT  2020-12-31  mcap    1703  P/E   35.9  sector XLK  sic 7372
+    NVDA  2024-12-31  mcap    3327  P/E   52.7  sector XLK  sic 3674
+    JPM   2024-12-31  mcap     687  P/E   12.8  sector XLF  sic 6021
+    MU    2018-12-31  mcap      37  P/E    2.5  sector XLK  sic 3674
+    XOM   2022-06-30  mcap     nan  P/E    nan  sector XLE  sic 2911
+    AMZN  2019-06-28  mcap     951  P/E   79.2  sector XLY  sic 5961
+    TSLA  2021-12-31  mcap    1187  P/E  342.2  sector XLY  sic 3711
+  decomposition identity |dep - earn - px| max 3.12e-02 (k=21)
+  sessions where a new quarter arrived within 5 sessions: 6.4% of rows
+wrote /home/luket/repos/CynolycusBot/Data/research/pe_study/daily_panel_v1.parquet (109s)

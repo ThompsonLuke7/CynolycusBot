@@ -93,6 +93,11 @@ PAGES = {
     "level_replay_static/level_replay.html": "level_replay_dashboard.py",
     "swing_index.html": "swing_dashboard.py",
     "personal_dashboard.py": "personal_dashboard.py",
+    "swing_watchlist_static/swing_watchlist.html": "swing_watchlist_dashboard.py",
+}
+# Scripts that draw with Lightweight Charts from their own file: script -> (page that loads it, handler).
+SCRIPT_PAGES = {
+    "hub_static/equity_chart.js": ("hub_static/index.html", "hub_dashboard.py"),
 }
 
 
@@ -105,7 +110,18 @@ def test_every_chart_page_loads_the_local_library_and_its_handler_serves_it():
         assert "serve_chart_lib(self)" in src and ("CHART_LIB_URL" in src or f'"{CHART_LIB_URL}"' in src), handler
     # no page draws with Lightweight Charts without being listed (and so checked) here
     users = {str(p.relative_to(UI_DIR)) for p, t in _ui_sources() if "LightweightCharts." in t}
-    assert users <= set(PAGES), users - set(PAGES)
+    assert users <= set(PAGES) | set(SCRIPT_PAGES), users - set(PAGES) - set(SCRIPT_PAGES)
+
+
+def test_chart_scripts_load_after_the_local_library_and_their_handler_serves_both():
+    for script, (page, handler) in SCRIPT_PAGES.items():
+        html = (UI_DIR / page).read_text()
+        name = Path(script).name
+        assert CHART_LIB_SCRIPT in html and name in html, page
+        assert html.index(CHART_LIB_SCRIPT) < html.index(name), f"{page} loads {name} before the library"
+        src = (UI_DIR / handler).read_text()
+        assert "serve_chart_lib(self)" in src and "CHART_LIB_URL" in src and name in src, handler
+        assert not re.search(r"(^|[}\s;])canvas\s*\{", (UI_DIR / "hub_static/hub.css").read_text(), re.M)
 
 
 def test_no_global_canvas_css_rule_on_chart_pages():
