@@ -3327,3 +3327,14 @@ Re-fetched channel (6,275 msgs, no old posts deleted/edited), frozen rules repro
 {2026-12-19 03:52 ET} {agent: Claude} {Swing Watchlist: intraday V-reversal alert rules test}
 Pre-registered test of earlier/confirmed bounce alerts (B0 page rule, E1 early, E2 +peers/QQQ, E3 minute-bar sell-fade) on 100-stock pool, new 1m SIP fetch 2021-06..2026-09 (Data/research/intraday_reversal); test 2023-01..2026-09-15: all Doesn't work vs same-vol names (5s CI within ±0.4%, MDE 0.40-0.51%); earlier = 0.48% cheaper but extra bounces avg 0; MU 11-25 early rules buy the 10:00 bounce, not the noon V.
 No page change. Next variant: tick-signed SIP flow on ≥1 ATR flush entries (one-two nights), 2016..2021-06 untouched holdout.
+
+{2026-12-19 23:13 ET} {agent: Claude} {Telegram callout study: PrimeOption recent window}
+User asked for the last 1-2 months only (they followed along; some calls looked right on the chart). Nov 18-Dec 18: free channel -4.5%/trade, 36% win (-$1,855 per $100/alert), VIP +2.9% (-$4,102 at conservative fills); Oct 19-Dec 18 free -11.2%. 41% of alerts doubled at some point, but random same-contract entries did 38% (exploratory, t 2.0); 129/274 "win" posts lost for followers (SPX 7270P 11/17 close price never traded). recent.py + recent_peak_control.py + README section. Next (optional): take-profit rule test vs random entry.
+
+{2026-12-19 23:19 ET} {agent: Claude} {public research site: cynolycus-research repo (research.cynolycus.net)}
+Built ~/repos/cynolycus-research as a static Astro 7 site (chosen over Angular: content-first, zero JS by default): /article/{name}, /paper/{name}, number short links (/article/1); first post = P/E interactive article (generated from pe_forward_history web/index.html, text/numbers unchanged) + paper (README, public wording, script links pinned to 189ad9b2). wrangler.jsonc (Workers static assets) + README deploy settings.
+astro check 0 errors; npm ci + build OK; wrangler dev routing, desktop/390px/dark renders, slider/quiz exercised; pushed b9eb96f. Node 24 in ~/.local/opt (WSL had none). Next: user connects Cloudflare (Workers or Pages) + custom domain; no Access policy on this hostname.
+
+{2026-12-20 02:16 ET} {agent: Claude} {Telegram callout study: exits, system overlap, winner traits}
+Pre-registered 9 exit rules (exits_prereg.md, scripts/telegram/exit_rules.py + 3 tests): pick = hold to 15:45 (free test +9.6%/-1.6% cons, median -45%, excess t 1.8): not Works; without Nov 2+5 -8.9%, needs ~680 days. Take-profits all worse (cut the 10-50x lottos). Our modules saw 89% of names but none flagged winners (SPY DT flat on Dec 10/14/18; intraday structure both ways; agreement didn't help).
+Winners = being right on big-move days (+60% vs -45%), not knowable at alert; his day-direction hit 53%. Next (open from day-type study): rest-of-day move forecast vs 0DTE straddle price, ~600 OPRA sessions.

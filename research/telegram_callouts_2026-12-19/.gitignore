@@ -3,3 +3,9 @@
 !.gitignore
 !README.md
 !headline.py
+!recent.py
+!recent_peak_control.py
+!system_overlap.py
+!exits_summary.py
+!exits_prereg.md
+!winner_traits.py
