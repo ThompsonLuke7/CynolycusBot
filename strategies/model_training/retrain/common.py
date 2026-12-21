@@ -264,5 +264,10 @@ def pack(out_dir: Path, tar_path: Path) -> Path:
 
 
 def write_json(path: Path, obj: Any) -> None:
+    """Atomic (temp file, then rename): a run cut off mid-write never leaves a half file that a resume
+    would take for a finished step."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, default=str))
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, default=str))
+    tmp.replace(path)

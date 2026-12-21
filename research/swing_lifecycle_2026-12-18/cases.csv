@@ -1,0 +1,17 @@
+case_id,ticker,chart_start,chart_end,benchmark,setup,anchor_date
+mu_nov25_pivot,MU,2026-11-25,2026-12-03,SMH,pivot,2026-11-25
+amd_sep03_swing,AMD,2026-09-03,2026-10-06,SMH,pivot,
+amd_nov05_swing,AMD,2026-11-05,2026-11-12,SMH,pivot,
+amd_nov25_swing,AMD,2026-11-25,2026-12-03,SMH,pivot,
+app_earnings,APP,2026-10-30,2026-12-11,IGV,earnings,2026-11-04
+aapl_june,AAPL,2026-06-25,2026-07-28,QQQ,pivot,
+lly_october,LLY,2026-10-02,2026-11-13,XLV,continuation,
+ge_october,GE,2026-10-23,2026-11-11,XLI,pivot,
+wmt_rotation,WMT,2026-10-05,2026-11-27,XLP,rotation,
+mu_dec11_momentum,MU,2026-12-11,2026-12-17,SMH,continuation,2026-12-11
+mu_dec14_momentum,MU,2026-12-14,2026-12-17,SMH,continuation,2026-12-14
+mu_dec16_momentum,MU,2026-12-16,2026-12-17,SMH,continuation,2026-12-16
+rblx_may_june_range,RBLX,2026-05-01,2026-06-30,QQQ,earnings_range,
+rblx_august_rebound,RBLX,2026-07-31,2026-08-31,QQQ,post_gap_rebound,
+rblx_september_october_swing,RBLX,2026-09-01,2026-10-30,QQQ,range_recovery,
+rblx_november_december_rebound,RBLX,2026-10-30,2026-12-17,QQQ,earnings_rebound,

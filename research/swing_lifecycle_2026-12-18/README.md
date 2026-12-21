@@ -6,7 +6,7 @@ December 18, 2026
 
 ## What we aim to catch
 
-The case list contains **12 episodes across MU, AMD, APP, AAPL, LLY, GE and WMT**. It freezes the original nine chart windows and records the three December MU attempts separately. The list is a regression set for explaining selection, delays, capacity and exits. All chart windows were chosen with hindsight. This set is separate from the sealed model test and cannot qualify a strategy or select its parameters.
+The case list contains **16 episodes across MU, AMD, APP, AAPL, LLY, GE, WMT and RBLX**. It freezes the original nine chart windows and records the three December MU attempts separately. Four RBLX windows were added on December 21 after reviewing the user-supplied chart. The list is a regression set for explaining selection, delays, capacity and exits. All chart windows were chosen with hindsight. This set is separate from the sealed model test and cannot qualify a strategy or select its parameters.
 
 | Case | Setup to review | Actual evidence |
 |---|---|---|
@@ -19,6 +19,13 @@ The case list contains **12 episodes across MU, AMD, APP, AAPL, LLY, GE and WMT*
 | GE Oct 23–Nov 11 | Pivot | Late 30m signal was gated. No sustained catch found. |
 | WMT Oct 5–Nov 27 | Rotation | No sustained catch found. Keep the XLP-relative move alongside broad market and AI comparisons. |
 | MU Dec 11, 14 and 16 | Three blocked Momentum entries | Dec 11 share attempt rejected by the broker. Later two call plans skipped locally. See underlying benchmarks below. |
+| RBLX May 1–Jun 30; Jul 31–Aug 31; Sep 1–Oct 30; Oct 30–Dec 17 | Post-gap swings, range reversals and recovery | Four chart-selected windows registered; feasible strategy decisions and sustained capture are **not yet audited**. Research scanner replay emitted SHORT May 1 at 09:30 and LONG Dec 8 at 09:48; these are historical replay signals, not confirmed live trades. Audit report times and release contents before attributing moves to earnings. |
+
+### RBLX follow-up scope
+
+The supplied chart also shows a prolonged decline from approximately November 2025 through April 2026. Track this as a **pending fifth RBLX case**: the existing measurement script starts its SIP cache on May 1, 2026, so it cannot benchmark that earlier leg without separately validating an appropriate daily price source. Use dated signals to review short eligibility, first feasible decision, capacity and exits; do not score an entry at the hindsight peak. The July 31 window begins after the charted gap and measures the subsequent path, not the gap itself. The December endpoint is December 17 because that is the existing comparison script's fixed cutoff; the chart extends later.
+
+The RBLX windows are descriptive and overlap the earnings season. Verify the actual release and first-available timestamps, reported results, comparable previous guidance and the first observed price reaction separately before testing whether an entry was feasible. For each episode, compare Momentum/HTF, 30m swing and any relevant intraday scanner decisions against their own clocks, then trace any paper orders and fills. The May 1 and December 8 emissions appear in [scanner replay output](../in_play_scanner_2026-12-08/outputs/emissions.csv); they do not establish deployed historical signals or profitability. QQQ is a broad growth-market comparator, not a matched gaming-industry peer. No new external sources were used.
 
 ## Measure the gap in three steps
 

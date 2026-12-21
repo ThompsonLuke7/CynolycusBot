@@ -135,10 +135,53 @@ def test_end_to_end_cross_section(tmp_path):
     for f in ("results.json", "leak_screen.json", "top5/report/report.md", "top5/final_model.ubj", "top5/oof.parquet"):
         assert (out / f).exists(), f
     assert set(res["variants"]) == {"top5", "top5__X"}
-    # resume
+    # resume: a variant cut off before its wrap-up finished skips every checkpointed fold
+    (out / "top5" / xsec.VARIANT_DONE).unlink()
     logs = []
     xsec.run(b, out, cfg=cfg, log=logs.append, variants=["top5"])
     assert sum("checkpoint found" in m for m in logs) == len(list(FoldStore(out / "checkpoints").root.glob("top5__fold*")))
+
+
+def test_rerun_never_redoes_a_finished_wrap_up(tmp_path, monkeypatch):
+    """Colab 2026-12-21: a resumed run redid a finished variant's report, replay and final model (~20
+    credits on an A100) before training anything new. Finished variants and finished steps are reused."""
+    import strategies.model_training.training_report as tr
+
+    cfg = _cfg()
+    b = _synthetic(tmp_path, cfg)
+    out = tmp_path / "res"
+    first = xsec.run(b, out, cfg=cfg, log=lambda *_: None)
+    model_bytes = (out / "top5" / "final_model.ubj").read_bytes()
+
+    def refuse(*a, **k):
+        raise AssertionError("finished work redone")
+
+    monkeypatch.setattr(xsec, "_fit", refuse)
+    monkeypatch.setattr(xsec, "policy_results", refuse)
+    monkeypatch.setattr(tr, "build_report", refuse)
+    # 1) every variant finished: skipped whole, same results
+    logs = []
+    again = xsec.run(b, out, cfg=cfg, log=logs.append)
+    assert sum("already complete" in m for m in logs) == 2
+    assert again["variants"]["top5"]["policy"] == json.loads(json.dumps(first["variants"]["top5"]["policy"]))
+    # 2) a folder from before the done marker (or cut off after the last step): each step is reused
+    (out / "top5" / xsec.VARIANT_DONE).unlink()
+    logs.clear()
+    res = xsec.run(b, out, cfg=cfg, variants=["top5"], log=logs.append)
+    line = next(m for m in logs if m.startswith("top5: report"))
+    assert "report reused" in line and "replay reused" in line and "final model reused" in line
+    assert (out / "top5" / "final_model.ubj").read_bytes() == model_bytes
+    assert res["variants"]["top5"]["skill"] == first["variants"]["top5"]["skill"]
+    assert (out / "top5" / xsec.VARIANT_DONE).exists()
+
+
+def test_base_models_train_before_the_arms(tmp_path):
+    cfg = _cfg()
+    cfg["labels"]["top5b"] = {**cfg["labels"]["top5"]}
+    cfg["n_trees"]["top5b"] = 10
+    b = _synthetic(tmp_path, cfg)
+    res = xsec.run(b, tmp_path / "res", cfg=cfg, n_trees_override=5, max_folds=1, log=lambda *_: None)
+    assert list(res["variants"]) == ["top5", "top5b", "top5__X", "top5b__X"]
 
 
 def test_sealed_rows_and_hash_refused(tmp_path):

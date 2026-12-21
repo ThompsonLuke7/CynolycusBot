@@ -45,6 +45,15 @@ from strategies.model_training.retrain.common import (FoldStore, config_hash, in
                                                        shuffle_within, walk_forward_folds, write_json)
 
 META_COLS = ["timestamp", "entity", "session", "can_enter"]
+VARIANT_DONE = "variant_done.json"      # written last in a variant: a rerun skips the whole variant
+
+
+def _read_json(path: Path) -> Any:
+    """A finished step's JSON, or None when it is missing or was cut off mid-write."""
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -311,11 +320,24 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
     price = price.assign(open=price["entry_px"], high=price["entry_px"], low=price["entry_px"],
                          close=price["entry_px"])[["entity", "open", "high", "low", "close"]]
     results["variants"] = {}
-    plan = [(lab, arm) for lab in cfg["labels"] for arm in arms
+    # every label's base model first, then the arms: Meta stacks the base out-of-fold scores, so a run cut
+    # short (credits, disconnect) still leaves Meta's inputs done
+    plan = [(lab, arm) for arm in arms for lab in cfg["labels"]
             if not variants or (lab if arm == "base" else f"{lab}__{arm}") in variants]
+    chash = config_hash(cfg)
+    run_stamp = {"config_hash": chash, "n_trees_override": n_trees_override, "max_folds": max_folds}
+    # A rerun reuses a finished wrap-up step (report, replay, final model) instead of redoing it. Only in full
+    # runs: the checkpoint stamp pins the config and tree override of this folder, not a smoke run's max_folds.
+    reuse = max_folds is None and n_trees_override is None
     for label_name, arm in plan:
         spec = cfg["labels"][label_name]
         name = label_name if arm == "base" else f"{label_name}__{arm}"
+        vdir = out_dir / name
+        done = _read_json(vdir / VARIANT_DONE)
+        if done is not None and done.get("stamp") == run_stamp and (vdir / "final_model.ubj").exists():
+            results["variants"][name] = done["result"]
+            log(f"{name}: already complete (report, replay, final model), skipped")
+            continue
         n_cols = nF + (len(arm_cols) if arms[arm] else 0)
         y = df[spec["column"]].to_numpy(float)
         valid = np.isfinite(y)
@@ -350,6 +372,9 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
             log(f"{name} fold {fold.k} {fold.test_start.date()}..{fold.test_end.date()}: train {int(tr.sum()):,} "
                 f"test {int(te.sum()):,}, {n_trees} trees{' (CAPPED)' if trees.get('capped') else ''} "
                 f"({time.time() - t0:.0f}s)")
+        t_wrap = time.time()
+        steps = []
+        vdir.mkdir(parents=True, exist_ok=True)
         oof = store.load_all(name)
         oof["timestamp"] = pd.to_datetime(oof["timestamp"], utc=True)
         exit_col = spec.get("exit_col", "exit_ts")
@@ -362,33 +387,56 @@ def run(bundle_dir: Path, out_dir: Path, *, cfg: dict, device: str = "cpu", hp_s
                              "label": fr["label"], "split": "fold" + fr["fold"].astype(str), "control": fr["control"],
                              "day": fr["session"]})
         pred = pred[np.isfinite(pred["label"].to_numpy(float))]
-        rcfg = ReportConfig(module=f"{unit}_{name}", label_kind="ranking", top_frac=cfg["report"]["top_frac"],
-                            group_col="timestamp", example_bars=cfg["report"]["example_bars"])
-        rep = build_report(pred, rep_dir, rcfg, price=price,
-                           n_examples=cfg["report"]["n_examples"] if n_examples is None else n_examples,
-                           extra={"label": spec, "arm": arm, "arm_features": arms[arm]})
+        steps.append(f"scores joined {time.time() - t_wrap:.0f}s")
+        t0 = time.time()
+        rep = _read_json(rep_dir / "metrics.json") if reuse else None     # build_report writes it last
+        if rep is None or "overall" not in rep:
+            rcfg = ReportConfig(module=f"{unit}_{name}", label_kind="ranking", top_frac=cfg["report"]["top_frac"],
+                                group_col="timestamp", example_bars=cfg["report"]["example_bars"])
+            rep = build_report(pred, rep_dir, rcfg, price=price,
+                               n_examples=cfg["report"]["n_examples"] if n_examples is None else n_examples,
+                               extra={"label": spec, "arm": arm, "arm_features": arms[arm]})
+            steps.append(f"report {time.time() - t0:.0f}s")
+        else:
+            steps.append("report reused")
+        t0 = time.time()
         side = -1 if spec.get("side") == "short" else 1
-        pol = {cad: {who: policy_results(cadence_rows(fr, clocks), col, spec["outcome"], closes, cfg, exit_col, side)
-                     for who, col in (("model", "score"), ("twin", "control"))}
-               for cad, clocks in cfg["policy"]["cadences"].items()}
-        write_json(out_dir / name / "policy_replay.json", pol)
-        fr.to_parquet(out_dir / name / "oof.parquet", index=False)
+        pol = _read_json(vdir / "policy_replay.json") if reuse else None
+        if pol is None or set(pol) != set(cfg["policy"]["cadences"]):
+            pol = {cad: {who: policy_results(cadence_rows(fr, clocks), col, spec["outcome"], closes, cfg, exit_col, side)
+                         for who, col in (("model", "score"), ("twin", "control"))}
+                   for cad, clocks in cfg["policy"]["cadences"].items()}
+            write_json(vdir / "policy_replay.json", pol)
+            steps.append(f"replay {time.time() - t0:.0f}s")
+        else:
+            steps.append("replay reused")
+        if not (reuse and (vdir / "oof.parquet").exists()):
+            tmp = vdir / "oof.parquet.tmp"
+            fr.to_parquet(tmp, index=False)
+            tmp.replace(vdir / "oof.parquet")
         results["variants"][name] = {"label": spec, "arm": arm, "overall": rep["overall"],
                                      "skill": {"model": float(rep["overall"]["ic_mean"]), "twin": _ic_mean(pred, "control")},
                                      "skill_metric": "mean IC within each decision time", "policy": pol,
                                      "trees_by_fold": _trees_by_fold(oof)}
-        fin = valid & (df["timestamp"] < pd.Timestamp(cfg["folds"]["end"], tz="UTC")).to_numpy()
-        trees_fin = trees_for(fin)
-        n_trees = trees_fin["n_trees"]
-        X_fin = _take(X, fin, n_cols)
-        final = _fit(X_fin, y[fin], params, n_trees, seed)
-        del X_fin
-        (out_dir / name).mkdir(parents=True, exist_ok=True)
-        final.get_booster().save_model(str(out_dir / name / "final_model.ubj"))
-        write_json(out_dir / name / "final_model_meta.json",
-                   {"features": feats + (arm_cols if arms[arm] else []), "n_trees": n_trees, "seed": seed,
-                    "early_stopping": trees_fin, "rows": int(fin.sum()), "config_hash": config_hash(cfg)})
-        log(f"{name}: report + replay + final model written")
+        t0 = time.time()
+        fmeta = _read_json(vdir / "final_model_meta.json") if reuse else None   # written after the model
+        if fmeta is not None and fmeta.get("config_hash") == chash and (vdir / "final_model.ubj").exists():
+            steps.append("final model reused")
+        else:
+            fin = valid & (df["timestamp"] < pd.Timestamp(cfg["folds"]["end"], tz="UTC")).to_numpy()
+            trees_fin = trees_for(fin)
+            n_trees = trees_fin["n_trees"]
+            X_fin = _take(X, fin, n_cols)
+            final = _fit(X_fin, y[fin], params, n_trees, seed)
+            del X_fin
+            vdir.mkdir(parents=True, exist_ok=True)
+            final.get_booster().save_model(str(vdir / "final_model.ubj"))
+            write_json(vdir / "final_model_meta.json",
+                       {"features": feats + (arm_cols if arms[arm] else []), "n_trees": n_trees, "seed": seed,
+                        "early_stopping": trees_fin, "rows": int(fin.sum()), "config_hash": chash})
+            steps.append(f"final model {time.time() - t0:.0f}s")
+        write_json(vdir / VARIANT_DONE, {"stamp": run_stamp, "result": results["variants"][name]})
+        log(f"{name}: report + replay + final model written ({', '.join(steps)}; {time.time() - t_wrap:.0f}s)")
     results["headline"] = headline(results)
     results["seconds"] = round(time.time() - t_start, 1)
     write_json(out_dir / "results.json", results)

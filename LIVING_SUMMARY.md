@@ -3338,3 +3338,22 @@ astro check 0 errors; npm ci + build OK; wrangler dev routing, desktop/390px/dar
 {2026-12-20 02:16 ET} {agent: Claude} {Telegram callout study: exits, system overlap, winner traits}
 Pre-registered 9 exit rules (exits_prereg.md, scripts/telegram/exit_rules.py + 3 tests): pick = hold to 15:45 (free test +9.6%/-1.6% cons, median -45%, excess t 1.8): not Works; without Nov 2+5 -8.9%, needs ~680 days. Take-profits all worse (cut the 10-50x lottos). Our modules saw 89% of names but none flagged winners (SPY DT flat on Dec 10/14/18; intraday structure both ways; agreement didn't help).
 Winners = being right on big-move days (+60% vs -45%), not knowable at alert; his day-direction hit 53%. Next (open from day-type study): rest-of-day move forecast vs 0DTE straddle price, ~600 OPRA sessions.
+
+{2026-12-20 23:17 ET} {agent: Claude} {retrain: Colab one-shot run status}
+User's Colab run (~180 CU) did NOT finish: spy_daytrader + swing_30m done (tars on Drive); momentum_htf_1h stopped after momentum_L2_20 (L2_20__X fold 0 checkpointed, htf_PIV/__X not started); meta_ranker + spy_levels never started (Meta needs this run's htf_PIV OOF).
+Resume = rerun with ENABLED=['momentum_htf_1h','meta_ranker','spy_levels'] (enabled units redo report/replay/final even when folds skip; index overwrites done units' last_status with "skip", tars untouched). Remaining est. ~5-7 h; L4 High-RAM fits (float32 X ≈ 10 GB). Drive connector can't see the kit folder. Next: user resumes, downloads tars, import_results + parity.
+
+{2026-12-21 01:09 ET} {agent: Claude} {Schwab credential rotation}
+User deactivated the Schwab developer app (portal offers no delete; new app blocked by the Retail Trader API Production product limit). Probe: current .env pair and the old hardcoded pair both return 401 invalid_client, so the leaked secrets are dead; the live refresh token also expires 12-21 01:50.
+All Schwab-backed jobs (dealer ranker, options flow, 1m SIP collector, futures, personal page) are down until a new app is approved. Next: Market-Data-only app now + Schwab support ticket to delete the old app, then .env swap + reauth.
+
+{2026-12-21 09:36 ET} {agent: Claude} {retrain: Colab resume fix}
+User's A100 rerun spent its last ~20 CU redoing momentum_L2_20's finished report/replay/final model (only folds were checkpointed), dying in L2_20__X fold 3. Fixed (code only, recipes/bundles/stamps unchanged): done units kept whatever ENABLED says; finished variants skipped whole (variant_done.json); wrap-up steps reused (metrics.json, policy_replay.json, final model); base variants before arms; per-step timings; atomic JSON. 53 retrain tests pass; kit rebuilt; xsec/runner/common staged in Windows Downloads/cynolycus_retrain_fix. Next: user replaces 3 files on Drive, reruns on L4 High-RAM (~6 h A100-equivalent left); uncommitted.
+
+{2026-12-21 15:12 ET} {agent: Claude} {earnings: status check (Forward Guidance + earnings threads)}
+No change, status only. Forward Guidance (Codex, last touched 12-08) is research only: guidance moves the opening gap (log-loss +0.0067) but release text/guidance add nothing to recovery after a selloff beyond price; GPU kit never run; 154-claim review queue unreviewed; no point-in-time transcripts. 38 tests pass.
+Yahoo nightly snapshot OK (last Fri 12-18); Meta earnings as-of waits on the Colab resume; momentum report-inside-hold rule still waits for the user's call (block vs size down). Next: that decision; guidance labeling/transcripts would need paid API/data (user's call).
+
+{2026-12-21 15:15 ET} {agent: Codex} {RBLX swing cases; earnings status}
+Added four chart-selected RBLX windows to the swing registry and noted the 2025–April 2026 decline pending an earlier data source; historical scanner replay flagged May 1 short and Dec 8 long, actual capture unverified. Case measurement script passes for all 16 windows.
+Earnings guidance/reaction remains research-only; initial gap improvement, recovery text gains unresolved, labels/transcripts need independent point-in-time validation. Next: audit RBLX decisions and earnings timing, then prospective earnings ablation.

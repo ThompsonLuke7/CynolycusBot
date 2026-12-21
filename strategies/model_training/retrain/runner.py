@@ -7,6 +7,9 @@ Layout on Drive (the uploaded kit):
       results/<unit>/             working dir: checkpoints (per fold, resumable), reports, replays, models
       results/results_<unit>.tar  what to download
       results/index.json          every unit's status and headline numbers
+
+A unit already done (index says done, same config hash as its bundle, its tar on Drive) is never trained
+again, whatever the settings list: delete results/results_<unit>.tar to train it again.
 """
 from __future__ import annotations
 
@@ -22,13 +25,34 @@ from strategies.model_training.retrain.common import pack, write_json
 from strategies.model_training.retrain.units import UNITS
 
 
+def _load_index(kit: Path) -> dict:
+    p = Path(kit) / "results" / "index.json"
+    return json.loads(p.read_text()) if p.exists() else {"units": {}}
+
+
+def done_tar(kit: Path, index: dict, unit: str) -> str | None:
+    """The unit's results tar when it already finished with the recipe its bundle was built for."""
+    e = index.get("units", {}).get(unit) or {}
+    if e.get("last_status") != "done" or not e.get("tar"):
+        return None
+    try:
+        want = json.loads((Path(kit) / "bundles" / unit / "bundle_manifest.json").read_text())["config_hash"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return e["tar"] if e.get("config_hash") == want and (Path(kit) / "results" / e["tar"]).is_file() else None
+
+
 def status_table(kit: Path, enabled: list[str]) -> list[dict]:
     rows = []
+    index = _load_index(kit)
     for u in sorted(UNITS, key=lambda x: x["order"]):
         bundle = kit / "bundles" / u["name"]
         has_bundle = (bundle / "bundle_manifest.json").exists()
+        tar = done_tar(kit, index, u["name"])
         if u["status"] != "ready":
             state = f"skip ({u['status']}): {u.get('reason', '')}"
+        elif tar:
+            state = f"done already ({tar}), not trained again"
         elif u["name"] not in enabled:
             state = "skip (not enabled in settings)"
         elif not has_bundle:
@@ -44,9 +68,11 @@ def run_all(kit: Path, *, enabled: list[str], device: str = "cpu", hp_search: bo
     kit = Path(kit)
     results_root = kit / "results"
     index_path = results_root / "index.json"
-    index = json.loads(index_path.read_text()) if index_path.exists() else {"units": {}}
+    index = _load_index(kit)
     for row in status_table(kit, enabled):
         log(f"[{row['order']}] {row['unit']}: {row['state']}")
+        if row["state"].startswith("done already"):
+            continue                      # keep its index entry (status, headline, tar) as it is
         if row["state"] != "will run":
             index["units"].setdefault(row["unit"], {})["last_status"] = row["state"]
             continue
