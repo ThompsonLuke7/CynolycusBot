@@ -323,3 +323,61 @@ def test_option_stream_check_matches_big_prints_on_exchange_trade_time(tmp_path)
 
     assert out["big_prints"] == 2  # the 500-lot is caught; the 400-lot's first event after it holds only 20
     assert out["caught"] == 0.5 and out["exact"] == 0.5
+
+
+def test_pinned_names_follow_the_fixed_list_and_use_up_ranked_slots(tmp_path):
+    import pandas as pd
+
+    from scripts.stream_recorder.schwab_book_recorder import Recorder
+
+    for day in ("20261203", "20261204"):
+        (tmp_path / day).mkdir()
+        pd.DataFrame({"symbol": ["SPY", "MU", "INTC", "AMD"], "scope": ["daily_week"] * 4,
+                      "total_option_volume": [10_000, 900, 400, 300]}).to_parquet(tmp_path / day / "dealer_level_summary.parquet")
+
+    # SPY is already fixed, so only NOK and MU are pinned; they take two of the three ranked slots, and MU is not
+    # ranked a second time.
+    recorder = Recorder([], [], option_underlyings=["SPY"], option_ranked=3, option_pinned=["SPY", "NOK", "MU"],
+                        snapshot_root=tmp_path)
+    recorder.plan_options()
+    assert recorder.option_plan == [("SPY", 10, 2), ("NOK", 6, 1), ("MU", 6, 1), ("INTC", 6, 1)]
+
+    # Pinned names stream even with ranking off or the snapshots missing.
+    for ranked, root in ((0, tmp_path), (5, tmp_path / "missing")):
+        other = Recorder([], [], option_underlyings=["SPY"], option_ranked=ranked, option_pinned=["XLF"],
+                         snapshot_root=root)
+        other.plan_options()
+        assert other.option_plan[:2] == [("SPY", 10, 2), ("XLF", 6, 1)]
+
+
+def test_status_lists_pinned_and_ranked_names_separately(tmp_path):
+    import json
+
+    from scripts.stream_recorder.schwab_book_recorder import Recorder
+
+    recorder = Recorder([], [], root=tmp_path, status_path=tmp_path / "status.json", option_underlyings=["SPY"],
+                        option_pinned=["NOK"])
+    recorder.option_plan = [("SPY", 10, 2), ("NOK", 6, 1), ("MU", 6, 1)]
+    recorder.write_status()
+
+    options = json.loads((tmp_path / "status.json").read_text())["options"]
+    assert (options["pinned_names"], options["ranked_names"]) == (["NOK"], ["MU"])
+
+
+def test_every_extended_hours_option_underlier_is_streamed_by_default():
+    from scripts.stream_recorder.schwab_book_recorder import DEFAULT_EQUITIES, EXTENDED_HOURS_OPTION_NAMES
+
+    assert len(set(EXTENDED_HOURS_OPTION_NAMES)) == len(EXTENDED_HOURS_OPTION_NAMES) == 29
+    assert {"NOK", "XLF"} <= set(EXTENDED_HOURS_OPTION_NAMES) - set(DEFAULT_EQUITIES)
+
+
+def test_option_contracts_are_rechosen_from_before_the_early_session_to_the_after_hours_close():
+    from datetime import datetime
+
+    from scripts.stream_recorder.schwab_book_recorder import ET, in_option_refresh_window
+
+    def at(hhmm: str, trading_day: bool = True) -> bool:
+        return in_option_refresh_window(datetime.fromisoformat(f"2026-12-22T{hhmm}").replace(tzinfo=ET), trading_day)
+
+    assert not at("07:14:59") and at("07:15") and at("07:30") and at("16:14:59") and not at("16:15")
+    assert not at("10:00", trading_day=False)

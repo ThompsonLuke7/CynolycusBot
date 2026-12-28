@@ -334,9 +334,15 @@ class OrderRequest(ContractModel):
         if self.order_type == "market" and self.net_limit_price is not None:
             raise ValueError("market orders require net_limit_price to be null")
         if self.extended_hours:
-            if self.instrument_family is not InstrumentFamily.EQUITY:
-                raise ValueError("extended-hours requests must be equity orders")
-            if self.order_type != "limit" or self.time_in_force.lower() not in {"day", "gtc"}:
+            # Alpaca equity options extended hours (2026-12-22): single contracts on designated underliers,
+            # 07:30-09:25 and 16:00-16:15 ET, day limit orders only (no GTC). Multi-leg orders are not covered
+            # by the announcement, so they stay regular-hours only; the broker rejects non-designated names.
+            if self.instrument_family is InstrumentFamily.SINGLE_OPTION:
+                if self.order_type != "limit" or self.time_in_force.lower() != "day":
+                    raise ValueError("extended-hours option orders require limit type and day time-in-force")
+            elif self.instrument_family is not InstrumentFamily.EQUITY:
+                raise ValueError("extended-hours requests must be equity or single-option orders")
+            elif self.order_type != "limit" or self.time_in_force.lower() not in {"day", "gtc"}:
                 raise ValueError("extended-hours orders require limit type and day or gtc time-in-force")
         if (
             self.debit_credit is DebitCredit.CREDIT

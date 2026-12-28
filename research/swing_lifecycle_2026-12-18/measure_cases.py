@@ -21,7 +21,7 @@ def prices(ticker):
     ])
     last = pd.read_parquet(DAILY / f"{ticker}.parquet", columns=COLUMNS, filters=[
         ("timestamp", ">=", pd.Timestamp("2026-12-01", tz="UTC")),
-        ("timestamp", "<", pd.Timestamp("2026-12-18", tz="UTC")),
+        ("timestamp", "<", pd.Timestamp("2026-12-22", tz="UTC")),
     ])
     x = pd.concat([first, last], ignore_index=True)
     dates = x.pop("timestamp").dt.tz_convert(ET).dt.date
@@ -38,6 +38,9 @@ def report():
     for case in cases.itertuples():
         start, end = case.chart_start.date(), case.chart_end.date()
         x, peer = prices(case.ticker), prices(case.benchmark)
+        if end > x.index.max() or end > peer.index.max():
+            rows.append({"case": case.case_id, "status": "endpoint not available"})
+            continue
         close = x.at[end, "close"]
         entry = next_trading_day(case.anchor_date.date()) if pd.notna(case.anchor_date) else None
         if entry is not None and entry <= end:
@@ -47,6 +50,7 @@ def report():
             path, anchor_open = None, None
         rows.append({
             "case": case.case_id,
+            "status": "complete",
             "chart_close_return_pct": 100 * (close / x.at[start, "close"] - 1),
             "peer_close_return_pct": 100 * (peer.at[end, "close"] / peer.at[start, "close"] - 1),
             "next_open_from_anchor_pct": 100 * (close / anchor_open - 1) if path is not None else None,

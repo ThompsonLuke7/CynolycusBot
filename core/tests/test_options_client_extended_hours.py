@@ -56,6 +56,53 @@ def test_the_adapter_call_shape_is_accepted(client):
     assert "limit_price" not in payload
 
 
+def test_an_option_day_limit_can_ask_for_extended_hours(client):
+    """Alpaca equity options extended hours (2026-12-22): same flag as equities, day limit orders only."""
+    client.submit_option_order(symbol="SPY261222C00737000", qty=1, side="buy", order_type="limit",
+                               time_in_force="day", limit_price=0.12, extended_hours=True)
+
+    assert client.sent["payload"]["extended_hours"] is True
+    assert client.sent["payload"]["symbol"] == "SPY261222C00737000"
+
+
+def test_an_option_order_omits_the_flag_unless_asked(client):
+    client.submit_option_order(symbol="SPY261222C00737000", qty=1, side="buy")
+
+    assert "extended_hours" not in client.sent["payload"]
+
+
+@pytest.mark.parametrize("kwargs", [{"order_type": "market"},
+                                    {"order_type": "limit", "time_in_force": "gtc", "limit_price": 0.12}])
+def test_an_extended_hours_option_order_that_is_not_a_day_limit_is_refused_before_sending(client, kwargs):
+    with pytest.raises(ValueError, match="day limit"):
+        client.submit_option_order(symbol="SPY261222C00737000", qty=1, side="buy", extended_hours=True, **kwargs)
+
+    assert client.sent == {}
+
+
+@pytest.mark.parametrize("adapter_method, client_method", [("_submit_equity", "submit_order"),
+                                                           ("_submit_single_option", "submit_option_order")])
+def test_the_client_accepts_every_keyword_each_adapter_submit_passes(adapter_method, client_method):
+    """Same drift check as below, for every adapter submit that calls a single-order client method."""
+    import ast
+    import inspect
+    from pathlib import Path
+
+    import core.nervous_system.execution.alpaca_adapter as adapter_mod
+
+    tree = ast.parse(Path(inspect.getfile(adapter_mod)).read_text())
+    method = next(node for node in ast.walk(tree)
+                  if isinstance(node, ast.FunctionDef) and node.name == adapter_method)
+    passed = {kw.arg for node in ast.walk(method)
+              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr == client_method
+              for kw in node.keywords if kw.arg is not None}
+    accepted = set(inspect.signature(getattr(AlpacaOptionsClient, client_method)).parameters)
+
+    assert passed, f"expected {adapter_method} to call {client_method} with keywords"
+    assert passed <= accepted, f"client cannot accept: {sorted(passed - accepted)}"
+
+
 def test_the_client_accepts_every_keyword_the_governed_adapter_passes():
     """The contract test whose absence let this ship.
 

@@ -6,11 +6,15 @@ carries the cash indices, VIX term structure and NYSE/Nasdaq internals ($TICK $A
 LEVELONE_FUTURES covers 27 futures roots across equity index, rates, FX, energy, metals and crypto, plus the explicit
 front and next quarterly /ES and /NQ contracts, resolved at each login (scripts/stream_recorder/futures.py).
 Futures are top of book only: Schwab offers no futures depth and no time and sales. Plus LEVELONE_OPTIONS (bid/ask, last trade, cumulative day volume) for the contracts nearest
-the money. Option underlyings are the fixed list (10 strikes each side, two nearest expirations) followed by the
-most active other names by near-week option volume in the nightly dealer snapshots (6 strikes each side, nearest
-expiration), ranked again at each daily login. The contracts are re-chosen from Schwab's option chain at login and
-every 15 minutes in the session, so they follow price. Subscription goes in that priority order, so if Schwab
-refuses more, the most active names are the ones kept. LEVELONE_OPTIONS is conflated (one
+the money. Option underlyings are the fixed list (10 strikes each side, two nearest expirations), then the pinned
+names (the extended-hours option underliers, always streamed), then the most active other names by near-week option
+volume in the nightly dealer snapshots; pinned and ranked names get 6 strikes each side in the nearest expiration,
+and the pinned ones take up ranked slots, so the contract count does not grow. Ranked again at each daily login.
+The contracts are re-chosen from Schwab's option chain at login and every 15 minutes from 07:15 to 16:15 ET, so they
+follow price through the 07:30-09:25 early-morning and 16:00-16:15 after-hours option sessions (the chain's
+underlyingPrice follows extended-hours trades: 2026-12-21 evening chains sat within a few bp of the after-hours
+price, up to 135 bp away from the close). Subscription goes in that priority order, so if Schwab refuses more,
+the fixed and pinned names are the ones kept. LEVELONE_OPTIONS is conflated (one
 update can cover several trades); it is not a time-and-sales tape. We have no history of any of this; every
 unrecorded session is lost.
 
@@ -63,6 +67,13 @@ STATUS_PATH = REPO / "Data" / "runtime" / "schwab_stream_recorder_status.json"
 DEFAULT_EQUITIES = ("SPY", "QQQ", "IWM", "DIA", "NVDA", "AAPL", "MSFT", "AMZN", "META", "GOOGL", "TSLA",
                     "AVGO", "AMD", "GLD", "SLV", "TLT")
 DEFAULT_FUTURES = FUTURES_ROOTS
+# Underliers whose options trade 07:30-09:25 and 16:00-16:15 ET (Alpaca's launch list, 2026-12-22; it can change with
+# exchange/OCC eligibility). All 29 had option prints 07:30-09:25 on 2026-12-22 and the stocks 16:00-16:15 on 12-21
+# (Alpaca condition 'v'; the ETFs' 16:00-16:15 is regular hours, no 'v'). The 13 already in DEFAULT_EQUITIES stay
+# there; the rest are pinned into the ranked slots.
+EXTENDED_HOURS_OPTION_NAMES = ("AAPL", "AMD", "AMZN", "AVGO", "BABA", "BAC", "F", "GOOG", "GOOGL", "HOOD", "INTC",
+                               "META", "MRVL", "MSFT", "MU", "NFLX", "NOK", "NVDA", "ORCL", "PFE", "PLTR", "SNDK",
+                               "TSLA", "TSM", "SPY", "QQQ", "IWM", "GLD", "XLF")
 DEFAULT_INDICES = MARKET_INDICES
 SERVICES = ("NASDAQ_BOOK", "NYSE_BOOK", "LEVELONE_EQUITIES", "LEVELONE_FUTURES", "LEVELONE_OPTIONS")
 OPTION_STRIKES_EACH_SIDE = 10
@@ -82,6 +93,8 @@ OPTION_MAX_SYMBOLS = 2980
 DEALER_SNAPSHOTS = REPO / "Data" / "dealer_positioning" / "historical_snapshots"
 OPTION_CHUNK = 250
 OPTION_REFRESH_SECONDS = 900.0
+# Re-choose contracts from just before the 07:30 early-morning option session to the 16:15 after-hours close.
+OPTION_REFRESH_START, OPTION_REFRESH_END = dtime(7, 15), dtime(16, 15)
 OPTION_FIELDS = ("SYMBOL", "BID_PRICE", "ASK_PRICE", "LAST_PRICE", "TOTAL_VOLUME", "OPEN_INTEREST", "LAST_SIZE",
                  "QUOTE_TIME_MILLIS", "TRADE_TIME_MILLIS")
 MIN_FREE_BYTES = 20 * 1024 ** 3
@@ -249,6 +262,12 @@ def is_late_command_response(exc: Exception) -> bool:
         return False
 
 
+def in_option_refresh_window(now: datetime, trading_day: bool) -> bool:
+    """Whether the option contracts are re-chosen now: a trading day, from just before the early-morning option
+    session (07:30) to the after-hours close (16:15)."""
+    return trading_day and OPTION_REFRESH_START <= now.time() < OPTION_REFRESH_END
+
+
 def needs_relogin(now: datetime, last_login: datetime, last_msg_monotonic: float, monotonic_now: float,
                   trading_day: bool) -> str | None:
     """Reason to drop and re-login the stream, or None."""
@@ -264,7 +283,8 @@ class Recorder:
     def __init__(self, equities: list[str], futures: list[str], root: Path = OUT_DIR,
                  status_path: Path = STATUS_PATH, option_underlyings: list[str] | None = None,
                  option_strikes: int = OPTION_STRIKES_EACH_SIDE, option_max: int = OPTION_MAX_SYMBOLS,
-                 option_ranked: int = 0, snapshot_root: Path = DEALER_SNAPSHOTS, indices: list[str] | None = None,
+                 option_ranked: int = 0, option_pinned: list[str] | None = None,
+                 snapshot_root: Path = DEALER_SNAPSHOTS, indices: list[str] | None = None,
                  calendar_roots: list[str] | None = None, minute_universe: Path | None = None,
                  minute_root: Path = MINUTE_ROOT, quotes_path: Path | None = QUOTES_PATH) -> None:
         self.equities, self.futures = equities, futures
@@ -275,6 +295,7 @@ class Recorder:
         self.option_underlyings = list(option_underlyings or [])
         self.option_strikes, self.option_max = option_strikes, option_max
         self.option_ranked, self.snapshot_root = option_ranked, snapshot_root
+        self.option_pinned = list(option_pinned or [])
         self.option_plan: list[tuple[str, int, int]] = []  # (underlying, strikes each side, expirations)
         self.option_symbols: list[str] = []
         self.option_status: dict = {"subscribed": 0, "refused_at": None, "refreshed_at": None, "errors": []}
@@ -401,7 +422,9 @@ class Recorder:
                   "symbols_never_seen": [s for s in [*self.futures, *self.futures_contracts, *self.indices]
                                          if s not in self.last_seen],
                   "options": {"underlyings": self.option_underlyings,
-                              "ranked_names": [u for u, *_ in self.option_plan][len(self.option_underlyings):],
+                              "pinned_names": self.pinned_option_names(),
+                              "ranked_names": [u for u, *_ in self.option_plan][len(self.option_underlyings)
+                                                                              + len(self.pinned_option_names()):],
                               **self.option_status,
                               "errors": self.option_status["errors"][-10:]},
                   "out_dir": str(self.root)}
@@ -427,13 +450,22 @@ class Recorder:
         self.option_status["errors"].append(f"{datetime.now(ET).isoformat()} {text}")
         logger.error("options: %s", text)
 
+    def pinned_option_names(self) -> list[str]:
+        """Pinned names not already in the fixed list, in order."""
+        fixed = set(self.option_underlyings)
+        return [u for u in dict.fromkeys(self.option_pinned) if u not in fixed]
+
     def plan_options(self) -> None:
-        """Fixed underlyings first (deep), then the liquidity-ranked names (shallow); called at each login."""
+        """Fixed underlyings first (deep), then the pinned names, then the liquidity-ranked names (both shallow);
+        the pinned names count against option_ranked. Called at each login."""
         plan = [(u, self.option_strikes, OPTION_EXPIRATIONS) for u in self.option_underlyings]
-        if self.option_ranked:
+        pinned = self.pinned_option_names()
+        plan += [(u, OPTION_WIDE_STRIKES, OPTION_WIDE_EXPIRATIONS) for u in pinned]
+        count = max(0, self.option_ranked - len(pinned))
+        if count:
             try:
-                ranked = rank_option_names(self.snapshot_root, count=self.option_ranked,
-                                           exclude=set(self.option_underlyings))
+                ranked = rank_option_names(self.snapshot_root, count=count,
+                                           exclude={*self.option_underlyings, *pinned})
                 plan += [(u, OPTION_WIDE_STRIKES, OPTION_WIDE_EXPIRATIONS) for u in ranked]
             except Exception as exc:  # keep streaming the fixed list
                 self._option_error(f"ranking names: {type(exc).__name__}: {exc}")
@@ -539,7 +571,7 @@ class Recorder:
             except Exception as exc:  # keep the other services recording
                 self.sub_errors.append(f"{datetime.now(ET).isoformat()} {service}: {type(exc).__name__}: {exc}")
                 logger.error("subscription failed: %s", self.sub_errors[-1])
-        if self.option_underlyings or self.option_ranked:   # chains take ~30 s: before the big universe streams
+        if self.option_underlyings or self.option_pinned or self.option_ranked:   # chains take ~30 s: before the big universe streams
             self.plan_options()
             await self.refresh_options(stream, sc.client, first=True)
         if self.minutes is not None:
@@ -578,7 +610,7 @@ class Recorder:
                     self.check_disk()
                     t_disk = mono
                 now = datetime.now(ET)
-                in_session = is_trading_day(now.date()) and dtime(9, 0) <= now.time() < dtime(16, 15)
+                in_session = in_option_refresh_window(now, is_trading_day(now.date()))
                 if (self.option_plan and in_session and option_task is None
                         and mono - t_options >= OPTION_REFRESH_SECONDS):
                     t_options = mono
@@ -659,6 +691,8 @@ def main() -> None:
     ap.add_argument("--option-strikes", type=int, default=OPTION_STRIKES_EACH_SIDE, help="strikes each side of price")
     ap.add_argument("--option-ranked", type=int, default=OPTION_RANKED_NAMES,
                     help="also stream this many of the most active other names (0 = fixed list only)")
+    ap.add_argument("--option-pinned", default=",".join(EXTENDED_HOURS_OPTION_NAMES),
+                    help="always stream these names' options, in the ranked slots ('' = none)")
     ap.add_argument("--option-max", type=int, default=OPTION_MAX_SYMBOLS, help="cap on streamed option contracts")
     ap.add_argument("--out", type=Path, default=OUT_DIR)
     ap.add_argument("--minute-universe", default=str(MINUTE_UNIVERSE),
@@ -674,7 +708,8 @@ def main() -> None:
     try:
         Recorder(_symbols(args.symbols), _symbols(args.futures), root=args.out,
                  option_underlyings=_symbols(args.option_underlyings), option_strikes=args.option_strikes,
-                 option_max=args.option_max, option_ranked=args.option_ranked, indices=_symbols(args.indices),
+                 option_max=args.option_max, option_ranked=args.option_ranked,
+                 option_pinned=_symbols(args.option_pinned), indices=_symbols(args.indices),
                  calendar_roots=_symbols(args.calendar_roots),
                  minute_universe=Path(args.minute_universe) if args.minute_universe else None,
                  minute_root=args.minute_out).run_forever()

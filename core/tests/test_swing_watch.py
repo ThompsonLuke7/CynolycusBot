@@ -9,7 +9,7 @@ from signals.group_state.watch_evidence import stories, observed_groups, evidenc
 
 def test_availability_and_repoll():
     t = pd.Timestamp("2026-11-25 15:00", tz="America/New_York")
-    records = pd.DataFrame(dict(ticker=["MU"]*2, headline=["Hello!", "HELLO"], record_id=["a", "b"],
+    records = pd.DataFrame(dict(ticker=["MU"]*2, headline=["MU wins!", "MU WINS"], record_id=["a", "b"],
                                 source=["a", "b"], catalyst_family=["x"]*2,
                                 timestamp=[t, t+pd.Timedelta(days=2)], scored_at=[t+pd.Timedelta(minutes=1),
                                 t+pd.Timedelta(days=2)], information_direction=["forward_looking"]*2))

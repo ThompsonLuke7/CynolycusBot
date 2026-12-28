@@ -44,6 +44,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from signals.news.subject import VERSION as SUBJECT_VERSION, issuer_rows
 REPO = Path(__file__).resolve().parents[1]
 
 NEWS_RECORDS = REPO / "signals/news/data/processed/news_records.parquet"
@@ -99,6 +100,11 @@ _SOURCES = {
     "news_catalyst_signal": NEWS_CATALYST_SIGNAL,
     "news_catalyst_per_record": NEWS_CATALYST_PER_RECORD,
     "news_embeddings": NEWS_EMBEDDINGS,
+    # The attribution policy decides which rows exist. Stamping its code (not the
+    # VERSION this process imported) lets a policy change trigger exactly one
+    # subprocess rebuild, even while a long-running server holds the old module.
+    "subject_policy_code": REPO / "signals/news/subject.py",
+    "company_name_code": REPO / "signals/news/ticker_relevance.py",
 }
 
 # Columns projected out of news_records. Deliberately excludes text/body/summary
@@ -193,7 +199,7 @@ def index_is_current() -> bool:
     stamp = _read_stamp()
     if not stamp:
         return False
-    if stamp.get("version") != INDEX_VERSION:
+    if stamp.get("version") != INDEX_VERSION or not stamp.get("subject_policy"):
         return False
     return stamp.get("sources") == _source_stamp()
 
@@ -222,6 +228,13 @@ def build_index(*, force: bool = False) -> dict[str, Any]:
         )["content_hash"]
         news_keys = set(zip(news["ticker"].astype(str), content_hash.astype(str)))
         frames.append(news)
+        # Trial titles do not identify the lead sponsor. Read that small subset
+        # separately so ordinary article summaries stay out of the browsing index.
+        trials = news["source"].eq("clinicaltrials")
+        if trials.any():
+            sponsors = pd.read_parquet(NEWS_RECORDS, columns=["summary"],
+                                       filters=[("source", "==", "clinicaltrials")])
+            news.loc[trials, "summary"] = sponsors["summary"].to_numpy()
         del content_hash
 
         # Live ledger: keep only what the canonical library has not absorbed yet.
@@ -257,6 +270,7 @@ def build_index(*, force: bool = False) -> dict[str, Any]:
 
         df = pd.concat(frames, ignore_index=True, sort=False)
         del frames, news
+        df = issuer_rows(df).drop(columns="summary", errors="ignore")
 
         for col in ("catalyst_kind", "event_type"):
             if col not in df.columns:
@@ -344,7 +358,7 @@ def build_index(*, force: bool = False) -> dict[str, Any]:
                       .rename(columns={"news_catalyst_score": "day_catalyst_score"})
                       [["ticker", "_day", "day_catalyst_score"]])
             df["_day"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce") \
-                .dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+                .dt.strftime("%Y-%m-%d")
             df["ticker"] = df["ticker"].astype(str).str.upper()
             df = df.merge(sig, on=["ticker", "_day"], how="left")
             df = df.drop(columns=["_day"])
@@ -398,6 +412,7 @@ def build_index(*, force: bool = False) -> dict[str, Any]:
 
         stamp = {
             "version": INDEX_VERSION,
+            "subject_policy": SUBJECT_VERSION,
             "built_at": datetime.now(timezone.utc).isoformat(),
             "rows": int(len(df)),
             "tickers": int(df["ticker"].nunique()),

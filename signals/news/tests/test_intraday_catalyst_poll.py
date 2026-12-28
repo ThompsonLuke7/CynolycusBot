@@ -42,10 +42,10 @@ def test_ingest_dedupes_against_cached_ledger_hashes(tmp_path, monkeypatch):
     new = pd.DataFrame({"content_hash": ["seen", "fresh"], "ticker": ["A", "B"], "headline": ["x", "y"]})
     captured = {}
 
-    def fake_filter(df):
+    def fake_screen(df, **kwargs):
         captured["hashes"] = df["content_hash"].tolist()
-        return df.iloc[0:0], df.iloc[0:0]
+        return df.iloc[0:0]
 
-    monkeypatch.setattr(poll, "filter_frame", fake_filter)
+    monkeypatch.setattr(poll, "screen_collection", fake_screen)
     assert poll.ingest_records(object(), new, ledger_path=ledger) == 0
     assert captured["hashes"] == ["fresh"]

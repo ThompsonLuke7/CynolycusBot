@@ -81,7 +81,7 @@ def test_published_news_observer_stamps_after_read_and_restores(tmp_path, monkey
     root = tmp_path / "events"
     now = pd.Timestamp.now(tz="UTC")
     pd.DataFrame([dict(
-        ticker="NVDA", headline="New contract announced", record_id="news1",
+        ticker="NVDA", headline="Nvidia announces new contract", record_id="news1",
         source="fixture", catalyst_family="contracts", content_hash="source-hash",
         timestamp=now - pd.Timedelta(minutes=8), received_at=now - pd.Timedelta(minutes=7),
         scored_at=now - pd.Timedelta(minutes=6), information_direction="forward_looking",

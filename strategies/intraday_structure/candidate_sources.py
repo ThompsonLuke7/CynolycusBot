@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from core.calendar import is_trading_day, next_trading_day, prev_trading_day
+from signals.news.subject import ELIGIBLE, subject_reason
 from signals.news.ticker_relevance import AMBIGUOUS_TICKERS, classify as classify_ticker_relevance
 from strategies.intraday_structure.config import CatalystDiscoveryPolicy, OpeningDiscoveryPolicy
 from strategies.intraday_structure.models import Bar, Candidate, Direction, utc_datetime
@@ -1056,6 +1057,9 @@ class CatalystCandidateFeed:
             return f"ticker_relevance:{relevance_reason}"
         if ticker in AMBIGUOUS_TICKERS and not _ambiguous_subject_is_explicit(ticker, headline):
             return "ambiguous_ticker_subject_not_explicit"
+        reason = subject_reason(ticker, headline, raw.get("source"), raw.get("summary"))
+        if reason not in ELIGIBLE:
+            return f"ticker_relevance:{reason}"
         information_direction = str(raw.get("information_direction") or "")
         if information_direction == "price_recap":
             return "backward_looking_price_recap"

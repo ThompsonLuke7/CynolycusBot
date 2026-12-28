@@ -255,6 +255,7 @@ class LiveOptionFlow:
         options = status.get("options") or {}
         return {"available": True, "connected": status.get("connected"), "written_at": status.get("written_at"),
                 "option_underlyings": options.get("underlyings"), "option_contracts": options.get("subscribed"),
+                "pinned_names": options.get("pinned_names") or [],
                 "ranked_names": options.get("ranked_names") or [], "refreshed_at": options.get("refreshed_at"),
                 "refused_at": options.get("refused_at"), "option_errors": options.get("errors") or []}
 

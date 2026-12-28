@@ -305,6 +305,7 @@ class AlpacaPaperAdapter:
                 ),
                 position_intent=leg.position_intent.value.lower(),
                 client_order_id=client_order_id,
+                extended_hours=request.extended_hours,
             )
         )
 

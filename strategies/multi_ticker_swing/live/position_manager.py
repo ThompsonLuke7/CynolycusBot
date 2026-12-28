@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.calendar import close_relative_time, is_market_open_now, next_trading_day
 from core.live_4h_exec import append_closed_trade, closed_trade_record
+from core.option_expiry import EXPIRY_SELL_CUTOFF_ET
 from strategies.multi_ticker_swing.live.universe import TickerConfig
 
 logger = logging.getLogger(__name__)
@@ -74,8 +75,9 @@ _DEFER_RECOVERY_PCT = 0.0025
 _DEFERRED_TRAIL_STATE_PATH = Path("Data/inference/multi_ticker_swing/deferred_trails.json")
 _WORTHLESS_CLOSE_STATE_PATH = Path("Data/inference/multi_ticker_swing/worthless_close_abandoned.json")
 _OPEN_POSITION_STATE_PATH = Path("Data/inference/multi_ticker_swing/open_positions.json")
-_EXPIRING_ITM_CLOSE_HOUR = 15
-_EXPIRING_ITM_CLOSE_MINUTE = 45
+# Shared expiry sell cutoff (core.option_expiry), moved earlier on a half-day.
+_EXPIRING_ITM_CLOSE_HOUR = EXPIRY_SELL_CUTOFF_ET.hour
+_EXPIRING_ITM_CLOSE_MINUTE = EXPIRY_SELL_CUTOFF_ET.minute
 _ASSIGNED_EQUITY_MIN_SHARES = 100
 _ASSIGNED_EQUITY_FLATTEN_COOLDOWN_S = 180.0  # min seconds between flatten attempts per symbol
 _OPTION_VALUE_EXIT_ENABLED = True
@@ -520,7 +522,7 @@ def _past_expiring_itm_close_cutoff(ts: Any) -> bool:
     if not isinstance(ts, datetime):
         return False
     local = ts.astimezone(_ET) if ts.tzinfo else ts.replace(tzinfo=_ET)
-    # Minutes-before-close rule: 15:45 on a normal session, 12:45 on a 13:00 half-day.
+    # Minutes-before-close rule: 15:15 on a normal session, 12:15 on a 13:00 half-day.
     cutoff = close_relative_time(_time(_EXPIRING_ITM_CLOSE_HOUR, _EXPIRING_ITM_CLOSE_MINUTE), local.date())
     return local.time() >= cutoff
 

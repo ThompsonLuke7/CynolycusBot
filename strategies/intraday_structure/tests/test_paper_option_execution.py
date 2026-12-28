@@ -896,8 +896,8 @@ def test_half_day_flattens_same_day_expiries_before_the_13h_close(tmp_path, monk
                                 select_option_fn=_half_day_contract, ledger_root=str(tmp_path),
                                 now_fn=lambda: _half_day(9, 45))
     ex.on_entry(_setup(), spot=10.0)
-    ex._now = lambda: _half_day(12, 39)
+    ex._now = lambda: _half_day(12, 14)
     assert ex.maybe_flatten_expiring() == []
-    ex._now = lambda: _half_day(12, 40)            # 15:40 -> 12:40
+    ex._now = lambda: _half_day(12, 15)            # 15:15 -> 12:15
     closed = ex.maybe_flatten_expiring()
     assert len(closed) == 1 and closed[0]["exit_reason"] == "expiring_flatten"

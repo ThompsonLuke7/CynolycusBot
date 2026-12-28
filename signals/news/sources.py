@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -246,7 +247,7 @@ def fetch_alpaca_news(
     ~2 s), so polling it each minute costs one request: the whole universe
     without a per-ticker loop. Symbols are TAGS (fiscal.ai), not query hits,
     and they collide with foreign listings (EFX on Enerflex), so callers must
-    run ticker_relevance rule E (``filter_frame`` does for source "alpaca_news").
+    screen candidates through ``signals.news.subject`` before using them.
     ``timestamp`` is the item's created_at; it can trail the tape (an APP item
     stamped 15:02 on 2026-12-09 for a 13:19 drop), never lead it.
     """
@@ -370,7 +371,7 @@ def fetch_google_news_rss(
     start: str | None = None,
     end: str | None = None,
     max_per_ticker: int = 80,
-    query_template: str = '"{ticker}" stock',
+    query_template: str | None = None,
     min_interval_s: float = 1.0,
     timeout: int = 20,
     workers: int = 8,
@@ -414,9 +415,11 @@ def fetch_google_news_rss(
         if wait > 0:
             time.sleep(wait)
 
+    from signals.news.subject import google_query
+
     def _fetch_one(ticker: str) -> list[dict]:
         _throttle()
-        query = urllib.parse.quote(query_template.format(ticker=ticker))
+        query = urllib.parse.quote(query_template.format(ticker=ticker) if query_template is not None else google_query(ticker))
         url = f"https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (CynolycusBot research)"})
@@ -697,7 +700,7 @@ def _resolve_ticker_from_sponsor(name: str) -> str | None:
         return None
     nl = name.lower()
     for needle, ticker in _FDA_SPONSOR_TICKER_HINTS.items():
-        if needle in nl:
+        if re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", nl):
             return ticker
     return None
 
@@ -842,6 +845,9 @@ def fetch_clinicaltrials_updates(
                 ident = (ps.get("identificationModule") or {})
                 status = (ps.get("statusModule") or {})
                 sponsor = (ps.get("sponsorCollaboratorsModule") or {})
+                lead_name = (sponsor.get("leadSponsor") or {}).get("name", "")
+                if _resolve_ticker_from_sponsor(lead_name) != ticker:
+                    continue
                 design = (ps.get("designModule") or {})
                 last_update = (status.get("lastUpdatePostDateStruct") or {}).get("date")
                 if not last_update:

@@ -142,15 +142,37 @@ def test_take_profit_trim_is_off_by_default():
 # --- expiry flatten: the rule that would have saved HPE/ZM --------------------
 
 def test_expiry_flatten_fires_on_the_last_tradable_session():
-    now = dt.datetime(2026, 8, 14, 15, 50, tzinfo=ET)  # expiry day, past 15:45
+    now = dt.datetime(2026, 8, 14, 15, 50, tzinfo=ET)  # expiry day, past the cutoff
     res = _eval(_managed(), _pos(cur=0.92), now=now)  # flat, so no stop
     assert res.plan == [(HPE, "sell", 52, "expiring_before_closure", "option")]
 
 
 def test_expiry_flatten_waits_for_the_cutoff():
-    now = dt.datetime(2026, 8, 14, 11, 0, tzinfo=ET)  # expiry day, before 15:45
+    now = dt.datetime(2026, 8, 14, 11, 0, tzinfo=ET)  # expiry day, before the cutoff
     res = _eval(_managed(), _pos(cur=0.92), now=now)
     assert res.plan == []
+
+
+def test_expiry_flatten_beats_the_brokers_1530_sellout():
+    """2026-12-18: Alpaca sold NTSK/S/DELL itself at 15:31, ahead of our 15:45
+    cutoff, and no module ledger recorded the +$21,840. Our sell must come first."""
+    from core.option_expiry import EXPIRY_SELL_CUTOFF_ET
+    assert EXPIRY_SELL_CUTOFF_ET < dt.time(15, 30)
+    assert RiskPassConfig().expiry_cutoff_et == (15, 15)
+    before = dt.datetime(2026, 8, 14, 15, 14, tzinfo=ET)
+    at = dt.datetime(2026, 8, 14, 15, 15, tzinfo=ET)
+    assert _eval(_managed(), _pos(cur=0.92), now=before).plan == []
+    assert _eval(_managed(), _pos(cur=0.92), now=at).plan == [
+        (HPE, "sell", 52, "expiring_before_closure", "option")]
+
+
+def test_expiry_flatten_fires_on_a_half_day():
+    """A fixed 15:xx clock never arrives on a 13:00 close, and the pass only runs
+    while the market is open. 2026-12-24 closes at 13:00 with weeklies expiring."""
+    sym = "SPY261224C00700000"
+    cfg = RiskPassConfig()
+    assert not expiring_before_next_session(sym, dt.datetime(2026, 12, 24, 12, 14, tzinfo=ET), cfg)
+    assert expiring_before_next_session(sym, dt.datetime(2026, 12, 24, 12, 15, tzinfo=ET), cfg)
 
 
 def test_expiry_flatten_ignores_a_contract_with_time_left():

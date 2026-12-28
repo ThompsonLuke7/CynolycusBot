@@ -52,6 +52,7 @@ from signals.news.config import (
 )
 from signals.news.earnings import enrich_earnings_catalyst_fields
 from signals.news.pipeline import parse_embedding
+from signals.news.subject import ELIGIBLE, issuer_rows, subject_reason
 from signals.news.relations import classify_news_relations
 from signals.news.schema import NewsRecord
 
@@ -94,7 +95,7 @@ class _Library:
 
 def _load_library(config: LiveScoringConfig) -> _Library:
     paths = config.library_paths
-    records = pd.read_parquet(paths["records"])
+    records = issuer_rows(pd.read_parquet(paths["records"]))
     embeddings = pd.read_parquet(paths["embeddings"])
     labels = pd.read_parquet(paths["labels"])
 
@@ -216,11 +217,15 @@ def score_headline(
       - ``status``: "ok" | "no_priors" | "no_embedding_model" | "empty_library"
     """
     config = config or LiveScoringConfig()
-    ts = pd.Timestamp(timestamp) if timestamp is not None else pd.Timestamp.utcnow().tz_localize("UTC")
+    ts = pd.Timestamp(timestamp) if timestamp is not None else pd.Timestamp.now(tz="UTC")
     if ts.tzinfo is None:
         ts = ts.tz_localize("UTC")
     ts = ts.tz_convert("UTC")
 
+    reason = subject_reason(ticker, headline, source, summary)
+    if reason not in ELIGIBLE:
+        return {"status": "off_topic", "ticker": ticker.upper(), "timestamp_utc": ts.isoformat(),
+                "subject_reason": reason, "is_direct_catalyst": 0.0}
     classified = _classify_new_record(
         ticker=ticker, timestamp=ts, headline=headline, summary=summary, body=body, source=source, url=url
     )

@@ -7,6 +7,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from signals.news.subject import issuer_rows
 from core.calendar import prev_trading_day
 
 
@@ -20,6 +21,7 @@ def _utc(values):
 def stories(raw):
     """One record per normalized ticker/headline, frozen at first scoring."""
     x = raw.loc[raw.information_direction.eq("forward_looking") & raw.headline.notna()].copy()
+    x = issuer_rows(x)
     x["published"] = _utc(x.timestamp)
     x["ready"] = _utc(x.scored_at)
     x["story"] = x.headline.str.lower().str.replace(r"[^a-z0-9]+", " ", regex=True).str.strip()

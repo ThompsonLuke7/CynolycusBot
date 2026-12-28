@@ -19,10 +19,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from signals.news.subject import issuer_rows
 logger = logging.getLogger(__name__)
 
 LIVE_LEDGER_PATH = Path("signals/news/data/processed/live_catalyst_records.parquet")
-_COLS = ["ticker", "timestamp", "catalyst_score", "headline", "catalyst_family"]
+
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ class LiveCatalystSignal:
         if self._loaded_mtime == mtime and self._df is not None:
             return
         try:
-            df = pd.read_parquet(self._path, columns=_COLS)
+            df = issuer_rows(pd.read_parquet(self._path))
         except Exception as exc:  # noqa: BLE001 - never let a bad ledger break scanning
             logger.warning("catalyst ledger read failed (%s): %s", self._path, exc)
             self._df = None
@@ -111,7 +112,9 @@ class LiveCatalystSignal:
         sub = self._df[self._df["ticker"] == str(ticker).upper()]
         if sub.empty:
             return NEUTRAL
-        sub = sub[sub["timestamp"] >= (now_ts - self._lookback)]
+        sub = sub[sub["timestamp"].between(now_ts - self._lookback, now_ts)]
+        if "scored_at" in sub:
+            sub = sub[pd.to_datetime(sub["scored_at"], utc=True, errors="coerce") <= now_ts]
         if sub.empty:
             return NEUTRAL
         age_min = (now_ts - sub["timestamp"]).dt.total_seconds().to_numpy() / 60.0

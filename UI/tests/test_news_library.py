@@ -410,7 +410,7 @@ def test_event_days_covers_every_match_not_just_a_page(library, monkeypatch):
         "record_id": [f"b{i}" for i in range(n)],
         "ticker": ["BULK"] * n,
         "timestamp": [ts + pd.Timedelta(hours=i) for i in range(n)],
-        "headline": [f"bulk story {i}" for i in range(n)],
+        "headline": [f"BULK story {i}" for i in range(n)],
         "source": ["google_news_rss"] * n,
         "url": [""] * n,
         "catalyst_family": ["company_news"] * n,
@@ -444,3 +444,29 @@ def test_price_series_missing_ticker_is_explicit(library):
     out = library.price_series("ZZZZ")
     assert out["bars"] == []
     assert "no 1d bar cache" in out["error"]
+
+
+def test_library_excludes_legacy_mention_rows_from_all_origins(library):
+    for path in (library.NEWS_RECORDS, library.LIVE_RECORDS, library.CATALYST_RECORDS):
+        frame = pd.read_parquet(path)
+        extra = frame.iloc[[0]].assign(record_id="bad_" + path.stem, ticker="ZZXY",
+                                       headline="Apple announces new products", source="finnhub")
+        if "content_hash" in extra:
+            extra["content_hash"] = "bad_" + path.stem
+        pd.concat([frame, extra]).to_parquet(path, index=False)
+    assert library.search(ticker="ZZXY")["total"] == 0
+    assert library.event_days(ticker="ZZXY")["total"] == 0
+    assert "ZZXY" not in library.tickers()
+
+
+def test_policy_code_change_marks_index_stale_once(library, tmp_path, monkeypatch):
+    """A policy edit on disk makes the index stale; the rebuild's stamp then holds."""
+    code = tmp_path / "subject.py"
+    code.write_text("VERSION = 'x@1'")
+    monkeypatch.setitem(library._SOURCES, "subject_policy_code", code)
+    library.build_index(force=True)
+    assert library.index_is_current()
+    code.write_text("VERSION = 'x@2'  # changed")
+    assert not library.index_is_current()
+    library.build_index(force=True)
+    assert library.index_is_current()

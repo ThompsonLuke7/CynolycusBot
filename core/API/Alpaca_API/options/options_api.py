@@ -437,13 +437,14 @@ class AlpacaOptionsClient:
         caller supplies one, so existing call sites are unaffected. Supplying
         it makes the submission idempotent at the broker.
 
-        ``extended_hours`` is an equity-only Alpaca flag. The governed path's
-        broker adapter has always passed it (`alpaca_adapter._submit_equity`),
-        and this signature did not accept it, so every governed equity order
-        died with `TypeError: unexpected keyword argument 'extended_hours'`.
-        That is what failed all 14 of Meta's queued exits at the 2026-09-11
-        pre-open flush. Omitted from the payload unless true, so nothing else
-        changes shape.
+        ``extended_hours`` lets an equity order, or since 2026-12-22 a single
+        option order on a designated underlier (see ``submit_option_order``),
+        trade outside regular hours. The governed path's broker adapter has
+        always passed it (`alpaca_adapter._submit_equity`), and this signature
+        did not accept it, so every governed equity order died with
+        `TypeError: unexpected keyword argument 'extended_hours'`. That is what
+        failed all 14 of Meta's queued exits at the 2026-09-11 pre-open flush.
+        Omitted from the payload unless true, so nothing else changes shape.
         """
         url = f"{self._trading_base}/v2/orders"
         if client_order_id is None and self.owner:
@@ -524,6 +525,7 @@ class AlpacaOptionsClient:
         stop_price: float | None = None,
         position_intent: str | None = None,
         client_order_id: str | None = None,
+        extended_hours: bool = False,
     ) -> Any:
         """
         POST /v2/orders with an option symbol.
@@ -532,7 +534,15 @@ class AlpacaOptionsClient:
         options orders explicitly instead of relying on Alpaca to infer intent
         from current position state. Optional and omitted from the payload
         unless a caller passes it, so existing call sites are unaffected.
+
+        ``extended_hours=True`` lets the order trade in Alpaca's equity options
+        extended hours (2026-12-22: 07:30-09:25 and 16:00-16:15 ET, designated
+        underliers only). Alpaca requires a day limit order for the life of the
+        order, so anything else is refused here before it is sent; the broker
+        rejects underliers that are not designated.
         """
+        if extended_hours and (order_type != "limit" or time_in_force.lower() != "day"):
+            raise ValueError("extended-hours option orders must be day limit orders")
         return self.submit_order(
             symbol=symbol,
             qty=qty,
@@ -543,6 +553,7 @@ class AlpacaOptionsClient:
             stop_price=stop_price,
             position_intent=position_intent,
             client_order_id=client_order_id,
+            extended_hours=extended_hours,
         )
 
     def submit_multileg_order(

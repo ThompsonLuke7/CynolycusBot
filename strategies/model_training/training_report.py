@@ -117,18 +117,26 @@ def _boot_ci(values: pd.Series, groups: pd.Series, fn, boot: int, rng) -> list[f
 
 def plot_price_window(price: pd.DataFrame, pred: pd.DataFrame, threshold: float, title: str, path: Path) -> Path:
     """Candles with true labels (triangles) and top-scored bars (dots); score panel with the threshold."""
-    from core.shared_plotting import (apply_time_ticks, compute_time_ticks, make_price_probability_figure,
+    from core.shared_plotting import (apply_time_ticks, make_price_probability_figure,
                                       plot_candles_from_frame, save_figure)
 
     cols = ["score", "label"] + (["signal"] if "signal" in pred.columns else [])
     p = price[["open", "high", "low", "close"]].join(pred.set_index("timestamp")[cols], how="left")
     fig, ax_p, ax_s = make_price_probability_figure(figsize=(15, 7))
-    plot_candles_from_frame(ax_p, p, compressed=True)
     x = np.arange(len(p))
+    # A bundle without bar ranges (the multi-ticker units pass open = high = low = close = decision price)
+    # gives zero-height candles that draw nothing: plot the prices as a line instead.
+    flat = not np.nanmax((p["high"] - p["low"]).to_numpy(float), initial=0.0) > 0
+    if flat:
+        ax_p.plot(x, p["close"].to_numpy(float), lw=1.1, color="#9AA5B1", label="decision price (no bar range in bundle)")
+    else:
+        plot_candles_from_frame(ax_p, p, compressed=True)
     lab = p["label"].to_numpy() == 1
     sig = (p["signal"].eq(True).to_numpy() if "signal" in p.columns
            else p["score"].to_numpy() >= threshold)
     rng = (p["high"] - p["low"]).median()
+    if not rng > 0:
+        rng = 0.004 * float(np.nanmedian(p["close"].to_numpy(float)))
     ax_p.scatter(x[lab], p["low"].to_numpy()[lab] - 0.6 * rng, marker="^", s=60, color="#2E8B57", label="true label", zorder=4)
     ax_p.scatter(x[sig], p["high"].to_numpy()[sig] + 0.6 * rng, marker="o", s=22, color="#E39B2F", label=f"model signal (top {title.split('top ')[-1]})" if "top " in title else "model signal", zorder=4)
     hit = lab & sig
@@ -140,10 +148,24 @@ def plot_price_window(price: pd.DataFrame, pred: pd.DataFrame, threshold: float,
         ax_s.axhline(threshold, color="grey", ls="--", lw=0.8, label="signal threshold")
     ax_s.legend(loc="upper left", fontsize=8)
     et_index = pd.DatetimeIndex(p.index).tz_convert("America/New_York")
-    ticks, labels = compute_time_ticks(et_index, x.astype(float), max_ticks=12, fmt="%Y-%m-%d %H:%M ET")
+    ticks, labels = _window_ticks(et_index, x)
     apply_time_ticks(ax_s, ticks, labels)
     ax_s.set_xlabel("bar start, US/Eastern (overnight gaps removed)")
     return save_figure(fig, path, close=True)
+
+
+def _window_ticks(et_index: pd.DatetimeIndex, x: np.ndarray, max_ticks: int = 12) -> tuple[np.ndarray, list[str]]:
+    """Session-start ticks; a window of 3 sessions or fewer (SPY's minute windows) gets a tick at each new
+    clock hour instead, since session starts alone put every label at the window's left edge."""
+    from core.shared_plotting import compute_time_ticks
+
+    if len(et_index) and pd.Index(et_index.date).nunique() <= 3:
+        hour = pd.Series(et_index.floor("h"))
+        first = hour.ne(hour.shift()).to_numpy()
+        pos, lab = x[first], pd.Series(et_index[first]).dt.strftime("%m-%d %H:%M ET").to_list()
+        step = max(1, int(np.ceil(len(pos) / max_ticks)))
+        return pos[::step], lab[::step]
+    return compute_time_ticks(et_index, x.astype(float), max_ticks=max_ticks, fmt="%Y-%m-%d %H:%M ET")
 
 
 def plot_metric_by_year(table: pd.DataFrame, metric: str, chance: float, path: Path, title: str) -> Path:

@@ -17,6 +17,7 @@ from core.live_signal_audit import build_option_order_audit
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.trading_controls import load_controls
 from core.calendar import close_relative_time, next_trading_day
+from core.option_expiry import EXPIRY_SELL_CUTOFF_HHMM
 
 
 logger = logging.getLogger(__name__)
@@ -201,7 +202,9 @@ class OptionOrderPolicyConfig:
     option_new_entry_cutoff_hhmm: str | None = "15:00"
     max_live_entry_lag_sec: float = 0.0
     use_wall_clock_entry_cutoff: bool = False
-    expiring_position_exit_hhmm: str | None = "15:40"
+    # Shared expiry sell cutoff (core.option_expiry): ahead of the broker's
+    # 15:30 sell-out so we, not Alpaca, close an expiring contract.
+    expiring_position_exit_hhmm: str | None = EXPIRY_SELL_CUTOFF_HHMM
     auto_flatten_underlying_shares: bool = True
 
 

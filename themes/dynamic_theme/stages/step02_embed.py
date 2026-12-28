@@ -20,6 +20,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from signals.news.subject import eligible_record_keys
+
 from themes.dynamic_theme.config import (
     BGE_MODEL,
     COMOVEMENT_WEIGHT,
@@ -63,22 +65,26 @@ _COMOVEMENT_WEIGHT = COMOVEMENT_WEIGHT  # config; name kept for backfill_theme_f
 def _article_embeddings_by_ticker_streaming(tickers: list[str]) -> dict[str, np.ndarray] | None:
     """Per-ticker mean embedding, reading the news embeddings one batch at a time.
 
-    Same rows, same order and the same float32 mean as the whole-file path
-    below, so the vectors are bit-identical; but the file stores every vector as
-    a ~8.5 KB JSON string, and loading all ~950k of them (plus their text) into
-    pandas is what took the nightly news stage to 18 GB. Only the four columns
-    used are read. Returns None for a layout the batched read cannot handle
-    (no ticker, embedding or text column), which leaves it to the whole-file path.
+    The file stores every vector as a ~8.5 KB JSON string, and loading all ~950k
+    of them (plus their text) into pandas is what took the nightly news stage to
+    18 GB, so only the columns used are read. Only articles ABOUT the ticker
+    (signals.news.subject issuer policy, joined on record_id + ticker) count.
+    Returns None for a layout without record_id/ticker/embedding/text, which the
+    caller refuses: without record_id the attribution policy cannot be applied.
     """
     import json
 
     import pyarrow.parquet as pq
 
     names = pq.read_schema(_NEWS_EMBEDDINGS_PATH).names
-    if not {"ticker", "embedding", "text"} <= set(names):
+    if not {"record_id", "ticker", "embedding", "text"} <= set(names):
         return None
     text_col = "text"
-    columns = ["ticker", "embedding", "text"] + [c for c in ("embedding_available",) if c in names]
+    columns = ["record_id", "ticker", "embedding", "text"] + [c for c in ("embedding_available",) if c in names]
+    if not NEWS_RECORDS_PATH.exists():
+        logger.warning("%s missing: cannot apply the issuer policy, news embeddings skipped", NEWS_RECORDS_PATH)
+        return {}
+    eligible = eligible_record_keys(NEWS_RECORDS_PATH, tickers=tickers)
 
     ticker_set = set(tickers)
     vectors: dict[str, list[np.ndarray]] = {}
@@ -88,6 +94,7 @@ def _article_embeddings_by_ticker_streaming(tickers: list[str]) -> dict[str, np.
         sub = batch.to_pandas()
         sub["ticker"] = sub["ticker"].astype(str).str.upper()
         sub = sub[sub["ticker"].isin(ticker_set)]
+        sub = sub[[key in eligible for key in zip(sub["record_id"].astype(str), sub["ticker"])]]
         if "embedding_available" in sub.columns:
             sub = sub[sub["embedding_available"].fillna(True).astype(bool)]
         if sub.empty:
@@ -129,76 +136,10 @@ def _load_article_embeddings_by_ticker(tickers: list[str]) -> dict[str, np.ndarr
     streamed = _article_embeddings_by_ticker_streaming(tickers)
     if streamed is not None:
         return streamed
-
-    try:
-        emb_df = pd.read_parquet(_NEWS_EMBEDDINGS_PATH)
-    except Exception as exc:
-        logger.warning("Could not read news_embeddings.parquet: %s", exc)
-        return {}
-
-    # The news embeddings parquet may have ticker in the embeddings frame itself
-    # or we need to join via news_records.
-    ticker_col = next((c for c in emb_df.columns if c.lower() in ("ticker", "symbol")), None)
-    emb_col = next((c for c in emb_df.columns if c.lower() in ("embedding", "vector", "emb")), None)
-
-    if ticker_col is None or emb_col is None:
-        # Try joining via news_records (record_id key)
-        if NEWS_RECORDS_PATH.exists():
-            try:
-                records = pd.read_parquet(NEWS_RECORDS_PATH, columns=["record_id", "ticker"])
-                id_col = next((c for c in emb_df.columns if c.lower() in ("record_id", "id")), None)
-                if id_col and "record_id" in records.columns:
-                    emb_df = emb_df.merge(records, left_on=id_col, right_on="record_id", how="inner")
-                    ticker_col = "ticker"
-                    # emb_col may still be missing — detect it
-                    emb_col = next((c for c in emb_df.columns if c.lower() in ("embedding", "vector", "emb")), None)
-            except Exception as exc:
-                logger.warning("Could not join news_embeddings with news_records: %s", exc)
-
-    if ticker_col is None or emb_col is None:
-        logger.warning("news_embeddings.parquet has unexpected schema — cannot extract ticker embeddings")
-        return {}
-
-    ticker_set = set(tickers)
-    emb_df[ticker_col] = emb_df[ticker_col].astype(str).str.upper()
-    sub = emb_df[emb_df[ticker_col].isin(ticker_set)]
-
-    # Drop articles whose embedding is unavailable / degenerate.
-    if "embedding_available" in sub.columns:
-        sub = sub[sub["embedding_available"].fillna(True).astype(bool)]
-
-    if sub.empty:
-        return {}
-
-    # Flag ownership-filing / 13F / HTML-only spam so it can be excluded from
-    # the per-ticker average — unless a ticker has nothing else.
-    text_col = next((c for c in sub.columns if c.lower() in ("text", "headline", "title", "body")), None)
-    if text_col is not None:
-        sub = sub.assign(_spam=sub[text_col].fillna("").map(_is_spam))
-    else:
-        sub = sub.assign(_spam=False)
-
-    import json
-
-    result: dict[str, np.ndarray] = {}
-    n_filtered = 0
-    for ticker, grp in sub.groupby(ticker_col):
-        kept = grp[~grp["_spam"]]
-        if kept.empty:  # all spam → fall back to using everything for coverage
-            kept = grp
-        else:
-            n_filtered += len(grp) - len(kept)
-        vecs_raw = [json.loads(v) if isinstance(v, str) else v for v in kept[emb_col].tolist()]
-        vecs = np.array(vecs_raw, dtype=np.float32)
-        mean_vec = vecs.mean(axis=0)
-        norm = np.linalg.norm(mean_vec)
-        result[str(ticker)] = mean_vec / norm if norm > 0 else mean_vec
-
-    logger.info(
-        "Fast path: aggregated article embeddings for %d / %d tickers (dropped %d spam articles)",
-        len(result), len(tickers), n_filtered,
-    )
-    return result
+    # The whole-file fallback cannot apply the issuer-attribution policy
+    # (no record_id), so it is refused rather than averaging unrelated articles.
+    logger.warning("news_embeddings.parquet lacks record_id/ticker/embedding/text; news fallback skipped")
+    return {}
 
 
 def _concat_document(row: pd.Series) -> str:

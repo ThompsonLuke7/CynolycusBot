@@ -6,7 +6,7 @@ December 18, 2026
 
 ## What we aim to catch
 
-The case list contains **16 episodes across MU, AMD, APP, AAPL, LLY, GE, WMT and RBLX**. It freezes the original nine chart windows and records the three December MU attempts separately. Four RBLX windows were added on December 21 after reviewing the user-supplied chart. The list is a regression set for explaining selection, delays, capacity and exits. All chart windows were chosen with hindsight. This set is separate from the sealed model test and cannot qualify a strategy or select its parameters.
+The case list contains **17 episodes across MU, AMD, APP, AAPL, LLY, GE, WMT and RBLX**. It freezes the original nine chart windows and records the three December MU attempts separately. Five RBLX legs were corrected on December 21 to match the user’s chart annotations. The list is a regression set for explaining selection, delays, capacity and exits. All chart windows were chosen with hindsight. This set is separate from the sealed model test and cannot qualify a strategy or select its parameters.
 
 | Case | Setup to review | Actual evidence |
 |---|---|---|
@@ -19,13 +19,19 @@ The case list contains **16 episodes across MU, AMD, APP, AAPL, LLY, GE, WMT and
 | GE Oct 23–Nov 11 | Pivot | Late 30m signal was gated. No sustained catch found. |
 | WMT Oct 5–Nov 27 | Rotation | No sustained catch found. Keep the XLP-relative move alongside broad market and AI comparisons. |
 | MU Dec 11, 14 and 16 | Three blocked Momentum entries | Dec 11 share attempt rejected by the broker. Later two call plans skipped locally. See underlying benchmarks below. |
-| RBLX May 1–Jun 30; Jul 31–Aug 31; Sep 1–Oct 30; Oct 30–Dec 17 | Post-gap swings, range reversals and recovery | Four chart-selected windows registered; feasible strategy decisions and sustained capture are **not yet audited**. Research scanner replay emitted SHORT May 1 at 09:30 and LONG Dec 8 at 09:48; these are historical replay signals, not confirmed live trades. Audit report times and release contents before attributing moves to earnings. |
+| RBLX Jul 30–Sep 16; Sep 16–Nov 2; Nov 2–11; Nov 11–17; Nov 17–Dec 21 | Rally; decline into earnings; post-earnings rebound; pullback; rally | User-identified chart legs; feasible decisions, release timing and capture **not yet audited**. The Dec 21 endpoint is still forming and unavailable as a final close in the local cache. |
 
 ### RBLX follow-up scope
 
-The supplied chart also shows a prolonged decline from approximately November 2025 through April 2026. Track this as a **pending fifth RBLX case**: the existing measurement script starts its SIP cache on May 1, 2026, so it cannot benchmark that earlier leg without separately validating an appropriate daily price source. Use dated signals to review short eligibility, first feasible decision, capacity and exits; do not score an entry at the hindsight peak. The July 31 window begins after the charted gap and measures the subsequent path, not the gap itself. The December endpoint is December 17 because that is the existing comparison script's fixed cutoff; the chart extends later.
+These dates are hindsight chart landmarks, not known entry or exit signals. Evaluate the July 30–September 16 upward momentum swing, September 16–November 2 decline, November 2–11 rebound after the earnings-related selloff, November 11–17 pullback and November 17–December 21 rally as separate paths. Verify the report timestamp and which portion of the November 2 move occurred after the release before attributing it. The November 17–December 21 endpoint remains pending a completed, available daily bar; the measurement script reports it as unavailable rather than substituting an earlier close.
 
-The RBLX windows are descriptive and overlap the earnings season. Verify the actual release and first-available timestamps, reported results, comparable previous guidance and the first observed price reaction separately before testing whether an entry was feasible. For each episode, compare Momentum/HTF, 30m swing and any relevant intraday scanner decisions against their own clocks, then trace any paper orders and fills. The May 1 and December 8 emissions appear in [scanner replay output](../in_play_scanner_2026-12-08/outputs/emissions.csv); they do not establish deployed historical signals or profitability. QQQ is a broad growth-market comparator, not a matched gaming-industry peer. No new external sources were used.
+The July 30 close was 48.67, before the July 31 gap; July 31 opened at 38.88 and traded to 33.88, while September 16 closed at 47.43 in the local daily bars. Thus the script’s July 30-to-September 16 close return includes the initial gap and is not a measure of the rebound from the low. The low is a hindsight landmark, not an executable entry; assess the first qualifying post-gap signal separately.
+
+The May–June choppy consolidation is **not** a unidirectional momentum swing. It is a separate regime diagnostic: evaluate whether the momentum and HTF modules avoid repeated whipsaws, and whether shorter-horizon reversal or intraday setups actually fire and survive costs; do not assume the modules can profit from every oscillation. A flat or reduced-exposure outcome can be appropriate. Assess the entire period including failed setups and both directions, not only visually attractive reversals.
+
+The chart also shows a prolonged decline from approximately November 2025 through April 2026. Track this as a pending additional case: the existing measurement script starts its SIP cache on May 1, 2026, so it cannot benchmark that earlier leg without separately validating an appropriate daily price source. Use dated signals to review short eligibility, first feasible decision, capacity and exits; do not score an entry at the hindsight peak.
+
+For each episode, compare Momentum/HTF, 30m swing and any relevant intraday scanner decisions against their own clocks, then trace paper orders and fills. Research scanner replay emitted SHORT May 1 at 09:30 and LONG Dec 8 at 09:48 ([output](../in_play_scanner_2026-12-08/outputs/emissions.csv)); these do not establish deployed historical signals or profitability. QQQ is a broad growth-market comparator, not a matched gaming-industry peer. No new external sources were used.
 
 ## Measure the gap in three steps
 

@@ -345,17 +345,18 @@ function renderDailyText(){
 }
 function renderCoverage(){
   const L=S.live,D=S.daily,rec=(L&&L.status&&L.status.recorder)||{};
-  const fixed=rec.option_underlyings||[],ranked=rec.ranked_names||[],st=(D&&D.status)||{};
+  const fixed=rec.option_underlyings||[],pinned=rec.pinned_names||[],ranked=rec.ranked_names||[],st=(D&&D.status)||{};
   $('coverage').innerHTML='<p><b>Live (Schwab stream, real time, near the money).</b> '+(+(rec.option_contracts||0)).toLocaleString()+' contracts, re-chosen every 15 minutes so they follow price; Schwab allows 3,000 per stream.</p>'
    +'<p>Core '+fixed.length+' (±10 strikes, 2 nearest expiries):<span class=count>'+fixed.length+' names</span></p><div class=names>'+fixed.map(esc).join(' ')+'</div>'
+   +(pinned.length?'<p>Other extended-hours names, always streamed (±6 strikes, nearest expiry; their options also trade 07:30-09:25 and 16:00-16:15 ET):<span class=count>'+pinned.length+' names</span></p><div class=names>'+pinned.map(esc).join(' ')+'</div>':'')
    +'<p>Most active others (±6 strikes, nearest expiry; re-ranked each login by 5-day near-week option volume):<span class=count>'+ranked.length+' names</span></p><div class=names>'+ranked.map(esc).join(' ')+'</div>'
    +'<p><b>Nightly chain archive (every optionable stock in the dealer capture; ETFs from 2026-12-07).</b> Every contract\'s day volume, open interest, delta and closing mark, captured each evening: '+(st.names_in_archive||0).toLocaleString()+' names since 2026-09-11. The Hottest, Opened and Unusual tabs come from this.</p>'
    +'<p><b>Delayed full tape (Alpaca, 15 minutes late).</b> Every print with exchange condition codes, pulled on demand for one symbol and expiry in Amethyst\'s Flow panel (Tape source) and cached under <code>Data/option_prints/alpaca/</code>.</p>'
    +'<p><b>Where it is saved.</b> Raw stream: <code>Data/stream_recordings/schwab/{date}/LEVELONE_OPTIONS.jsonl</code> (gzipped at rollover, never edited). Chain archive: <code>Data/dealer_positioning/iv_surface/{date}/iv_contracts.parquet</code>. Daily features and unusual contracts: <code>Data/options_flow/daily/</code>. Live unusual contracts are not saved separately; they are recomputed from the raw stream.</p>';
 }
-function marketHours(){  // weekday 09:30-16:15 ET; holidays show as open with a stale-data warning
+function marketHours(){  // weekday 07:30-16:15 ET (early-morning option session on); holidays show as open with a stale-data warning
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));
-  const m=(+p.hour%24)*60+(+p.minute);return !['Sat','Sun'].includes(p.weekday)&&m>=570&&m<=975;}
+  const m=(+p.hour%24)*60+(+p.minute);return !['Sat','Sun'].includes(p.weekday)&&m>=450&&m<=975;}
 async function getJSON(url){const r=await fetch(url,{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;}
 async function loadLive(){
   try{S.live=await getJSON('api/live_overview?window='+$('liveWindow').value);renderLiveText();renderStatus();renderCoverage();

@@ -27,11 +27,12 @@ def test_recency_weighted_score_and_window(tmp_path):
     p = tmp_path / "live.parquet"
     _write_ledger(p, [
         {"ticker": "aapl", "timestamp": now - pd.Timedelta(minutes=5), "catalyst_score": 0.9,
-         "headline": "FDA approval", "catalyst_family": "regulatory"},
+         "headline": "Apple FDA approval", "catalyst_family": "regulatory"},
         {"ticker": "AAPL", "timestamp": now - pd.Timedelta(minutes=120), "catalyst_score": 0.2,
-         "headline": "old note", "catalyst_family": "misc"},
+         "headline": "Apple old note", "catalyst_family": "misc"},
         {"ticker": "AAPL", "timestamp": now - pd.Timedelta(minutes=600), "catalyst_score": 1.0,
-         "headline": "stale", "catalyst_family": "misc"},  # outside 180m window
+         "headline": "Apple stale", "catalyst_family": "misc"},  # outside 180m window
+        {"ticker": "AAPL", "timestamp": now, "catalyst_score": 1.0, "headline": "Microsoft earnings beat", "catalyst_family": "earnings"},
         {"ticker": "TSLA", "timestamp": now, "catalyst_score": 0.5, "headline": "x", "catalyst_family": "y"},
     ])
     sig = LiveCatalystSignal(p, lookback_minutes=180, halflife_minutes=45.0)
@@ -39,7 +40,7 @@ def test_recency_weighted_score_and_window(tmp_path):
     assert hit.count == 2                      # stale 600m record excluded
     assert 0.2 < hit.score < 0.9               # weighted between the two in-window
     assert hit.score > 0.55                    # fresh 0.9 dominates via recency weight
-    assert hit.top_headline == "FDA approval"  # highest-score record surfaced
+    assert hit.top_headline == "Apple FDA approval"  # highest-score record surfaced
     assert sig.for_ticker("NVDA", now=now) == NEUTRAL
 
 

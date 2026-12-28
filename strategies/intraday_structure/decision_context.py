@@ -39,6 +39,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from signals.news.subject import issuer_rows
+
 from strategies.intraday_structure.state_store import append_jsonl
 
 logger = logging.getLogger(__name__)
@@ -272,8 +274,7 @@ class DecisionContextRecorder:
             return
         self._news_sig = sig
         try:
-            f = pd.read_parquet(path, columns=["ticker", "timestamp", "scored_at", "headline", "catalyst_family",
-                                                "catalyst_subtype", "catalyst_score", "information_direction"])
+            f = issuer_rows(pd.read_parquet(path))
         except Exception:  # noqa: BLE001
             self._news = {}
             return

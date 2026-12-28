@@ -1348,7 +1348,7 @@ def test_collector_parquet_round_trip_preserves_malformed_rows_for_both_publish_
                 "timestamp": "2026-07-30T13:00:00Z",
                 "observed_at": "2026-07-30T13:03:00Z",
                 "available_at": "2026-07-30T13:03:00Z",
-                "headline": "valid",
+                "headline": "ABC valid",
             },
             {
                 "source": "provider-a",

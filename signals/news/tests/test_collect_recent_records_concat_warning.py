@@ -10,7 +10,7 @@ out before the concat.
 from __future__ import annotations
 
 import warnings
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -19,7 +19,8 @@ from signals.news.schema import empty_news_frame
 
 
 def _news_row(ticker: str) -> pd.DataFrame:
-    ts = datetime.now(timezone.utc)
+    # Inside the closed [now - lookback, now] publication window.
+    ts = datetime.now(timezone.utc) - timedelta(minutes=1)
     frame = empty_news_frame()
     frame.loc[0] = {
         "record_id": f"{ticker}-{ts.isoformat()}",

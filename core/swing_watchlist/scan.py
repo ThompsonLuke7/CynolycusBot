@@ -42,6 +42,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from signals.news.subject import issuer_rows
+
 from core.calendar import is_trading_day, next_trading_day, prev_trading_day, session_close_time
 from core.corporate_actions import suspect_sessions
 from core.swing_watchlist.setups import (RULES, STATES_ACTIVE, Rules, columns, compute_feature_arrays, rules_dict,
@@ -867,7 +869,8 @@ def load_live_news(path: Path = NEWS_LIVE) -> pd.DataFrame | None:
     """The intraday catalyst poller's ledger (Alpaca every 60 s, Google News / Yahoo slower), or None."""
     if not Path(path).exists():
         return None
-    df = pd.read_parquet(path, columns=NEWS_COLS)
+    df = pd.read_parquet(path)
+    df = df[NEWS_COLS + (["summary"] if "summary" in df else [])].copy()
     df["available"] = df["received_at"].fillna(df["scored_at"])
     return df
 
@@ -892,7 +895,7 @@ def news_since(news: pd.DataFrame | None, tickers, start: datetime, cutoff: date
          & news["information_direction"].ne("price_recap")
          & ~news["headline"].astype(str).str.contains(OPTION_QUOTE_PAGE, regex=True, na=False))
     out: dict[str, list[dict]] = {}
-    sub = news[m].assign(catalyst=lambda d: d["catalyst_subtype"].isin(CATALYST_SUBTYPES))
+    sub = issuer_rows(news[m]).assign(catalyst=lambda d: d["catalyst_subtype"].isin(CATALYST_SUBTYPES))
     for t, g in sub.sort_values(["catalyst", "timestamp"], ascending=False).groupby("ticker", sort=False):
         seen, items = set(), []
         for r in g.itertuples(index=False):

@@ -1,6 +1,8 @@
 """How much of the real option tape the Schwab LEVELONE_OPTIONS recording caught, for one session (read-only).
 
-Run after the close; Alpaca's tape is complete about 15 minutes after the last trade. For each underlying:
+Run after the close; Alpaca's tape is complete about 15 minutes after the last trade. The reference tape runs
+07:30-16:30 ET, so it includes the early-morning (07:30-09:25) and after-hours (16:00-16:15) option sessions of the
+designated underliers; the stream's cumulative volume counts those trades too. For each underlying:
 
 * volume: the stream's final cumulative volume vs Alpaca's summed prints, per contract;
 * events: the share of tape volume that shows up as live flow events (baselines and gaps lose some);
@@ -22,7 +24,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 
 import numpy as np
@@ -30,18 +32,19 @@ import numpy as np
 from UI.amethyst_live_flow import ET, RECORDINGS, LiveOptionFlow
 
 CANCEL_CODES = set("ACEG")
+TAPE_START, TAPE_END = time(7, 30), time(16, 30)  # early-morning option session to past the after-hours close
 
 
 def alpaca_prints(client, symbols: list[str], day: date) -> dict[str, list[tuple[int, float, int]]]:
     """OCC symbol -> [(trade ms, price, size)] for the session, cancels removed."""
-    start = datetime.combine(day, time(9, 30), tzinfo=ET)
+    start = datetime.combine(day, TAPE_START, tzinfo=ET)
     out: dict[str, list] = defaultdict(list)
     for i in range(0, len(symbols), 100):
         token = None
         while True:
             response = client._request("GET", f"{client._data_base}/v1beta1/options/trades", params={
                 "symbols": ",".join(symbols[i:i + 100]), "start": start.isoformat(),
-                "end": (start + timedelta(hours=7)).isoformat(), "limit": 10000, "page_token": token})
+                "end": datetime.combine(day, TAPE_END, tzinfo=ET).isoformat(), "limit": 10000, "page_token": token})
             for name, trades in (response.get("trades") or {}).items():
                 for t in trades:
                     if t["c"] not in CANCEL_CODES:

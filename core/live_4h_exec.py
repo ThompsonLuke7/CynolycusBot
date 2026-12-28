@@ -105,7 +105,8 @@ class ExecPolicy:
     # exit when the contract has this many calendar days to expiry or fewer.
     # None disables, which is the live setting: `core.live_risk_pass` already
     # flattens an option on its last tradable session
-    # (`expiring_before_next_session`), so the ride-to-expiry hole is covered
+    # (`expiring_before_next_session`, after core.option_expiry's cutoff, which
+    # is ahead of the broker's 15:30 sell-out), so the ride-to-expiry hole is covered
     # without a second calendar rail. A DTE floor here would also fight Dealer
     # Ranker, which deliberately buys near-dated weeklies and would enter and
     # exit them on consecutive runs. Set an int only with evidence that theta on

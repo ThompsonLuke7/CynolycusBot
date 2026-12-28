@@ -32,6 +32,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from signals.market_regime.timeutil import atomic_write_parquet
+from signals.news.subject import eligible_record_keys, issuer_rows
 from signals.news.config import NEWS_RECORDS_PATH
 from signals.news.live_scorer import CatalystScorer, TRAJECTORY_LABELS
 from signals.news.nlp import text_hash
@@ -70,8 +72,16 @@ def _compute_record_cache_hash(df: pd.DataFrame) -> pd.Series:
     return combined.map(text_hash)
 
 
-def _aggregate_from_per_record_df(df: pd.DataFrame, output_path: Path) -> pd.DataFrame:
-    df = df.copy()
+def _aggregate_from_per_record_df(df: pd.DataFrame, output_path: Path, records_path: Path) -> pd.DataFrame:
+    # Old per-record caches contain rejected articles and repeated revisions.
+    # Resolve membership against the current eligible corpus even in --from-cache mode.
+    metadata = pd.read_parquet(records_path, columns=["record_id", "ticker", "catalyst_family", "catalyst_subtype"])
+    metadata["ticker"] = metadata["ticker"].astype(str).str.upper()
+    eligible = eligible_record_keys(records_path)
+    metadata = metadata[[key in eligible for key in zip(metadata["record_id"].astype(str), metadata["ticker"])]]
+    keys = ["record_id", "ticker"]
+    df = df.assign(ticker=df["ticker"].str.upper()).drop_duplicates(keys, keep="last").merge(
+        metadata.drop_duplicates(keys, keep="last"), on=keys, how="inner", validate="one_to_one")
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
     df["snapshot_date"] = df["timestamp"].dt.tz_convert("UTC").dt.tz_localize(None).dt.floor("D")
     df["ticker"] = df["ticker"].astype(str).str.upper()
@@ -94,8 +104,6 @@ def _aggregate_from_per_record_df(df: pd.DataFrame, output_path: Path) -> pd.Dat
         df["_is_bearish"] = 0
 
     df_sorted = df.sort_values("catalyst_score", ascending=False)
-    nr = pd.read_parquet(NEWS_RECORDS_PATH, columns=["record_id", "catalyst_family", "catalyst_subtype"])
-    df_sorted = df_sorted.merge(nr, on="record_id", how="left")
 
     agg_kwargs = dict(
         news_catalyst_score=("catalyst_score", "max"),
@@ -143,7 +151,7 @@ def _aggregate_from_per_record_df(df: pd.DataFrame, output_path: Path) -> pd.Dat
             keep_cols += [f"news_p_{col}", f"news_p_{col}_mean"]
     out = agg[keep_cols]
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    out.to_parquet(output_path, index=False)
+    atomic_write_parquet(out, output_path, index=False)
     print(f"saved -> {output_path}: {len(out):,} (ticker, day) rows, {len(out.columns)} cols")
     return out
 
@@ -186,7 +194,7 @@ def build(
         raise SystemExit(f"news_records not found at {records_path}")
 
     print(f"loading {records_path}...")
-    df = pd.read_parquet(records_path)
+    df = issuer_rows(pd.read_parquet(records_path))
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
     df = df.dropna(subset=["timestamp", "ticker"]).copy()
     df["ticker"] = df["ticker"].astype(str).str.upper()
@@ -267,7 +275,7 @@ def build(
     print(f"saved per-record predictions -> {PER_RECORD_PATH}: {len(df):,} rows")
 
     print("aggregating to per-(ticker, day)...")
-    out = _aggregate_from_per_record_df(df[per_record_cols], output_path)
+    out = _aggregate_from_per_record_df(df[per_record_cols], output_path, records_path)
     print(f"score distribution: min={out['news_catalyst_score'].min():.3f} median={out['news_catalyst_score'].median():.3f} max={out['news_catalyst_score'].max():.3f}")
     if has_traj:
         print("trajectory probability distributions (max-per-day):")
@@ -292,7 +300,7 @@ def build_incremental(
         return build(records_path=records_path, output_path=output_path, batch_size=batch_size, use_finbert=use_finbert)
 
     print(f"loading {records_path}...")
-    df = pd.read_parquet(records_path)
+    df = issuer_rows(pd.read_parquet(records_path))
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
     df = df.dropna(subset=["timestamp", "ticker"]).copy()
     df["ticker"] = df["ticker"].astype(str).str.upper()
@@ -397,7 +405,7 @@ def build_incremental(
     print(f"saved refreshed per-record cache -> {per_record_path}: {len(combined):,} rows")
 
     print("aggregating to per-(ticker, day)...")
-    out = _aggregate_from_per_record_df(combined[out_cols], output_path)
+    out = _aggregate_from_per_record_df(combined[out_cols], output_path, records_path)
     print(f"score distribution: min={out['news_catalyst_score'].min():.3f} median={out['news_catalyst_score'].median():.3f} max={out['news_catalyst_score'].max():.3f}")
     return out
 
@@ -405,6 +413,7 @@ def build_incremental(
 def reaggregate_from_cache(
     per_record_path: Path = PER_RECORD_PATH,
     output_path: Path = OUTPUT_PATH,
+    records_path: Path = NEWS_RECORDS_PATH,
 ) -> pd.DataFrame:
     """Re-aggregate news_catalyst_signal.parquet from the cached per-record
     predictions parquet — no model scoring needed. Use this whenever you just
@@ -414,7 +423,7 @@ def reaggregate_from_cache(
         raise SystemExit(f"per-record cache not found at {per_record_path}; run build() first")
     print(f"loading per-record predictions from {per_record_path}")
     df = pd.read_parquet(per_record_path)
-    return _aggregate_from_per_record_df(df, output_path)
+    return _aggregate_from_per_record_df(df, output_path, records_path)
 
 
 if __name__ == "__main__":

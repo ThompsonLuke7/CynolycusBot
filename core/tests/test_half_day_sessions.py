@@ -124,10 +124,11 @@ def test_multi_ticker_close_cutoffs_on_the_half_day():
         _should_defer_trail_exit,
     )
 
-    assert not _past_expiring_itm_close_cutoff(_et(HALF_DAY, 12, 44))
-    assert _past_expiring_itm_close_cutoff(_et(HALF_DAY, 12, 45))
+    assert not _past_expiring_itm_close_cutoff(_et(HALF_DAY, 12, 14))
+    assert _past_expiring_itm_close_cutoff(_et(HALF_DAY, 12, 15))
     assert not _past_expiring_itm_close_cutoff(_et(EVE, 12, 45))
-    assert _past_expiring_itm_close_cutoff(_et(EVE, 15, 45))
+    assert not _past_expiring_itm_close_cutoff(_et(EVE, 15, 14))
+    assert _past_expiring_itm_close_cutoff(_et(EVE, 15, 15))
     assert _should_defer_trail_exit({"timestamp": _et(HALF_DAY, 12, 55)})
     assert not _should_defer_trail_exit({"timestamp": _et(EVE, 12, 55)})
 

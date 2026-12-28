@@ -829,3 +829,40 @@ Writeup: [Catching a V-reversal earlier: intraday bounce rules tested](./intrada
 - J. W. Wilder Jr., *New Concepts in Technical Trading Systems* (Trend Research, 1978): ATR definition used by `core/swing_watchlist/setups.py`; book, no DOI or link (flagged incomplete).
 - Local: PIT identity sectors (`Data/research/sector_identity`, [writeup](./sector_identity_2026-12-15/README.md)); PIT symbol tables (`Data/research/pit_universe`); MU case-study minute bars (`Data/research/case_studies/mu_20261125`).
 - 2026-12-20 addition ([exits, system overlap, winner traits](./telegram_callouts_2026-12-19/README.md#exits-our-own-system-and-what-the-winners-had-in-common-2026-12-20)): no new external sources. It uses Alpaca SIP 1-minute SPY bars (cached in `spy_1m_cache.json`), the local decision-state archive and intraday-structure setups.
+
+## 2026-12-21 — Retrain review: Colab one-shot retrain vs live models, and global policies
+
+Writeup: [Retrain review](./retrain_review_2026-12-21/README.md).
+
+- N. Jegadeesh & S. Titman, "Returns to Buying Winners and Selling Losers: Implications for Stock Market Efficiency," *Journal of Finance* 48(1): 65–91 (1993), DOI [10.1111/j.1540-6261.1993.tb04702.x](https://doi.org/10.1111/j.1540-6261.1993.tb04702.x): the plain 12-1 momentum baseline.
+- K. Daniel & T. J. Moskowitz, "Momentum crashes," *Journal of Financial Economics* 122(2): 221–247 (2016), DOI [10.1016/j.jfineco.2015.12.002](https://doi.org/10.1016/j.jfineco.2015.12.002): momentum pays in trends and crashes in rebounds (the year-by-year IC sign flips).
+- T. G. Bali, N. Cakici & R. F. Whitelaw, "Maxing out: Stocks as lotteries and the cross-section of expected returns," *Journal of Financial Economics* 99(2): 427–446 (2011), DOI [10.1016/j.jfineco.2010.08.014](https://doi.org/10.1016/j.jfineco.2010.08.014) (also cited earlier in this file): why the best-price label picks losers.
+- Cost hurdles, ship rule and other methods: [retrain audit ADVICE.md](./retrain_audit_2026-12-14/ADVICE.md) (2026-12-14 group above).
+- Data (local): imported Colab results `Data/research/retrain_results/{spy_daytrader,swing_30m,momentum_htf_1h,meta_ranker,spy_levels}/2026122*`; 1h session bars `strategies/momentum_expansion/data/work_1h_clock/bars_1h` and 30m bars `Data/research/bars_30m_sip_split` (both from Alpaca SIP, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars), undated documentation); the live models' training matrices `strategies/{momentum_expansion,multi_ticker_swing_htf}/data/processed/training_matrix_4h.parquet`.
+
+## 2026-12-22 — News ticker attribution: evaluation and the issuer-subject policy
+
+Writeup: [News ticker attribution](./news_attribution_2026-12-22/README.md). No external papers, articles or documentation were used. The attribution rules come from reading the collected headlines, and the labels are in-session blind judgments (`LABEL_RULES.md`).
+
+- Data (local stores, snapshot 2026-12-22 01:31 ET): `signals/news/data/processed/news_records.parquet` and the live intraday ledger, collected by the project from Google News RSS search, the Finnhub company-news API, the Alpaca news API, the SEC EDGAR filing index, the ClinicalTrials.gov API, FINRA short-sale volume, CBOE options flow and the Federal Reserve press-release RSS (endpoint and documentation details live in `signals/news/sources.py`; flagged incomplete here).
+- Meta checks (local): `signals/meta_context/data/processed/news_catalyst_{per_record,signal}.parquet`, `signals/meta_context/meta_ranker/meta_ranker_matrix.parquet`, the live Meta Ranker boosters, and the momentum 4H bar cache (Alpaca, [Historical stock bars](https://docs.alpaca.markets/us/reference/stockbars), undated documentation) for the rebuilt 25-bar labels.
+
+## 2026-12-22 — Retrain follow-ups: old-model yardstick, momentum beyond 12-1, HTF timing, SPY intraday momentum, 30m hypotheses
+
+Writeup: [Retrain follow-ups](./retrain_followups_2026-12-22/README.md) (pre-registration: [00_preregistration.md](./retrain_followups_2026-12-22/00_preregistration.md)). DOIs written from memory, not re-fetched in-session (flagged).
+
+- T. J. George & C.-Y. Hwang, "The 52-Week High and Momentum Investing," *Journal of Finance* 59(5): 2145–2176 (2004), DOI [10.1111/j.1540-6261.2004.00695.x](https://doi.org/10.1111/j.1540-6261.2004.00695.x): 52-week-high proximity baseline.
+- N. Jegadeesh & S. Titman (1993), DOI [10.1111/j.1540-6261.1993.tb04702.x](https://doi.org/10.1111/j.1540-6261.1993.tb04702.x) (also 2026-12-21): 12-1 / 6-1 momentum.
+- Z. Da, U. G. Gurun & M. Warachka, "Frog in the Pan: Continuous Information and Momentum," *Review of Financial Studies* 27(7): 2171–2218 (2014), DOI [10.1093/rfs/hhu003](https://doi.org/10.1093/rfs/hhu003): information-discreteness (ID) measure.
+- L. Gao, Y. Han, S. Z. Li & G. Zhou, "Market intraday momentum," *Journal of Financial Economics* 129(2): 394–414 (2018), DOI [10.1016/j.jfineco.2018.05.009](https://doi.org/10.1016/j.jfineco.2018.05.009): E3 rule.
+- S. L. Heston, R. A. Korajczyk & R. Sadka, "Intraday Patterns in the Cross-section of Stock Returns," *Journal of Finance* 65(4): 1369–1407 (2010), DOI [10.1111/j.1540-6261.2010.01573.x](https://doi.org/10.1111/j.1540-6261.2010.01573.x): E4a seasonality.
+- S. Nagel, "Evaporating Liquidity," *Review of Financial Studies* 25(7): 2005–2039 (2012), DOI [10.1093/rfs/hhs066](https://doi.org/10.1093/rfs/hhs066): E4b reversal by volatility state.
+- Data (local): retrain OOF `Data/research/retrain_results/{momentum_htf_1h,meta_ranker}/2026122*`; bundle closes `strategies/momentum_expansion/data/training_export_1h_clock/closes.parquet`; live momentum/HTF matrices + boosters; SPY SIP 1-minute bars `Data/research/minute_bars_sip_split/SPY`; 30m SIP bars `Data/research/bars_30m_sip_split` (Alpaca [historical stock bars](https://docs.alpaca.markets/us/reference/stockbars), undated documentation).
+
+## 2026-12-24 — Alpaca paper-account performance audit, December 15–23
+
+Writeup [Alpaca paper-account performance audit, December 15–23](./daily_live_reports/2026-12-15_to_2026-12-23.md).
+
+- Alpaca, Trading API [Get Account](https://docs.alpaca.markets/us/reference/getaccount-1), paper endpoint read December 24, 2026. Order-by-ID lookups (alpaca-py `get_order_by_id`) for the three Dec 18 liquidation orders; documentation page for that endpoint not consulted (link incomplete).
+- Alpaca, Market Data API [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars): raw SIP daily closes (SPY, QQQ, IWM, IWC, held names) and Dec 18 1-minute bars (NTSK, S, DELL), retrieved December 24, 2026.
+- Alpaca, [Options Trading Overview](https://docs.alpaca.markets/us/docs/options-trading-overview) and [Options Expiration & 0 DTE FAQ](https://docs.alpaca.markets/us/docs/options-expiration-0-dte-faq), undated documentation accessed December 24, 2026: expiry-day evaluation from 3:30 pm ET and best-efforts liquidation of ITM options the account cannot exercise.

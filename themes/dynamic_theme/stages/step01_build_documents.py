@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from signals.news.subject import issuer_rows
+
 from themes.dynamic_theme.config import (
     EVENTS_FG_PATH,
     MAX_HEADLINES_PER_TICKER,
@@ -80,7 +82,7 @@ def _load_news_summaries(tickers: list[str], *, as_of: pd.Timestamp) -> dict[str
         return summaries
 
     try:
-        news = pd.read_parquet(NEWS_RECORDS_PATH)
+        news = pd.read_parquet(NEWS_RECORDS_PATH, columns=["ticker", "headline", "timestamp", "source"])
     except Exception as exc:
         logger.warning("Could not read news_records.parquet: %s", exc)
         return summaries
@@ -100,7 +102,10 @@ def _load_news_summaries(tickers: list[str], *, as_of: pd.Timestamp) -> dict[str
         cutoff = as_of - pd.Timedelta(days=NEWS_LOOKBACK_DAYS)
         news = news[news[time_col] >= cutoff]
 
-    for ticker, grp in news[news[ticker_col].isin(tickers)].groupby(ticker_col):
+    # Only headlines ABOUT the ticker describe it (signals.news.subject); a peer or
+    # market story that merely mentions it would pull it toward the wrong theme.
+    news = issuer_rows(news[news[ticker_col].isin(tickers)])
+    for ticker, grp in news.groupby(ticker_col):
         headlines = grp[headline_col].dropna().astype(str).tolist()
         if time_col:
             grp = grp.sort_values(time_col, ascending=False)

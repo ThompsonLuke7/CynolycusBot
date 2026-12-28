@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 import numpy as np
+from signals.news.subject import issuer_rows
 import pandas as pd
 
 from core.shared_universe.universe import (
@@ -637,7 +638,7 @@ def run_catalyst_discovery(
         if not Path(path).exists():
             continue
         try:
-            df = pd.read_parquet(path, columns=["ticker", "timestamp"])
+            df = pd.read_parquet(path, columns=["ticker", "timestamp", "source", "headline"])
         except Exception:
             try:
                 df = pd.read_parquet(path)
@@ -645,7 +646,11 @@ def run_catalyst_discovery(
                 continue
         if "ticker" not in df.columns or "timestamp" not in df.columns:
             continue
-        frames.append(df[["ticker", "timestamp"]])
+        if "headline" not in df:
+            continue
+        recent = pd.to_datetime(df["timestamp"], utc=True, errors="coerce").between(
+            cutoff, pd.Timestamp(today + dt.timedelta(days=1), tz="UTC"), inclusive="left")
+        frames.append(issuer_rows(df[recent])[["ticker", "timestamp"]])
     if not frames:
         return pd.DataFrame(columns=["ticker", "source", "catalyst_mentions"])
 

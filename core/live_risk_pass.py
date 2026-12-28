@@ -66,6 +66,8 @@ from core.live_4h_exec import (
     working_order_symbols,
 )
 
+from core.option_expiry import EXPIRY_SELL_CUTOFF_ET
+
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -89,10 +91,12 @@ class RiskPassConfig:
     # Path-dependent — see the module docstring before enabling either.
     trailing_stop: bool = False
     take_profit_trim: bool = False
-    # Flatten an option on its last tradable session once past this ET time.
-    # 15:45 matches the swing sleeve's _EXPIRING_ITM_CLOSE_HOUR/MINUTE so the two
-    # sleeves do not disagree about when an expiring contract must be gone.
-    expiry_cutoff_et: tuple[int, int] = (15, 45)
+    # Flatten an option on its last tradable session once past this ET time
+    # (moved to the same distance before an early close). Shared with every
+    # other sleeve via core.option_expiry; it must stay ahead of the broker's
+    # 15:30 expiry sell-out, which beat the old 15:45 cutoff on 2026-12-18.
+    expiry_cutoff_et: tuple[int, int] = (EXPIRY_SELL_CUTOFF_ET.hour,
+                                         EXPIRY_SELL_CUTOFF_ET.minute)
 
 
 @dataclass
@@ -117,8 +121,16 @@ class RiskPlan:
 
 
 def past_expiry_cutoff(now_et: dt.datetime, cutoff: tuple[int, int]) -> bool:
+    """True once ``now_et`` reaches the cutoff, moved earlier on a half-day.
+
+    A fixed 15:xx clock never arrives on a 13:00 early close, and this pass
+    only runs while the market is open, so the expiry flatten used to be
+    unreachable on half-days (e.g. 2026-12-24, when weeklies expire Thursday).
+    """
     hour, minute = cutoff
-    return (now_et.hour, now_et.minute) >= (hour, minute)
+    from core.calendar import close_relative_time
+    limit = close_relative_time(dt.time(hour, minute), now_et.date())
+    return (now_et.hour, now_et.minute) >= (limit.hour, limit.minute)
 
 
 def expiring_before_next_session(symbol: str, now_et: dt.datetime,

@@ -357,6 +357,37 @@ def test_a_single_option_request_with_two_legs_is_refused() -> None:
     assert client.calls == []
 
 
+def test_an_extended_hours_single_option_day_limit_is_transmitted() -> None:
+    # Alpaca equity options extended hours (2026-12-22): day limit orders on designated underliers.
+    client = FakeClient(submit_option_order=order_payload())
+    adapter(client).submit(single_option_request(extended_hours=True))
+
+    sent = client.called("submit_option_order")[0]
+    assert sent["extended_hours"] is True
+    assert (sent["order_type"], sent["time_in_force"]) == ("limit", "day")
+
+
+def test_a_regular_single_option_order_does_not_ask_for_extended_hours() -> None:
+    client = FakeClient(submit_option_order=order_payload())
+    adapter(client).submit(single_option_request())
+
+    assert client.called("submit_option_order")[0]["extended_hours"] is False
+
+
+@pytest.mark.parametrize("overrides, message", [
+    ({"time_in_force": "gtc"}, "limit type and day time-in-force"),
+    ({"order_type": "market", "net_limit_price": None}, "limit type and day time-in-force"),
+])
+def test_extended_hours_option_orders_must_be_day_limits(overrides: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        single_option_request(extended_hours=True, **overrides)
+
+
+def test_extended_hours_multileg_orders_are_still_refused() -> None:
+    with pytest.raises(ValueError, match="equity or single-option"):
+        vertical_request(extended_hours=True)
+
+
 def test_a_credit_structure_sends_a_negative_limit_price() -> None:
     client = FakeClient(submit_multileg_order=order_payload())
     adapter(client).submit(

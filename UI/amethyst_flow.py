@@ -5,11 +5,19 @@ individual prints about 15 minutes late. Checked 2026-12-04 on one QQQ 0DTE cont
 prints from the open summed to 98.6% of the same feed's daily-bar volume. It carries no
 bid/ask at trade time, so buyer/seller side is unknown and is never inferred here.
 
+The tape runs from 07:30 ET (the early-morning option session, 07:30-09:25, for the designated underliers) to 15
+minutes after the close (ETF/index options, and the 16:00-16:15 after-hours session of the designated stocks).
+Alpaca marks every extended-hours print with condition 'v' (checked 2026-12-21/22; such prints exist from
+2026-10-19; an ETF's 16:00-16:15 prints are regular hours and carry no 'v'); they are labelled "Extended hours"
+and are not separated from regular prints in the summary. A name with no early session simply has no prints
+before 09:30.
+
 The tape is pulled incrementally in time windows, a few pages per request, because a
 full session near the money is large and the data rate limit is shared with the
 trading modules. Each completed window is saved once to
 Data/option_prints/alpaca/{session}/{SYMBOL}_{expiry}_{low}-{high}/ as its own parquet part
-(never rewritten), so a restart or a second look reloads from disk instead of re-downloading.
+(never rewritten), so a restart or a second look reloads from disk instead of re-downloading. Caches written before
+the 07:30 start (2026-12-22 and earlier) begin at 09:30; a reload keeps that start rather than filling the head.
 """
 from __future__ import annotations
 
@@ -28,6 +36,7 @@ ET = ZoneInfo("America/New_York")
 CACHE_ROOT = Path(__file__).resolve().parents[1] / "Data" / "option_prints" / "alpaca"
 FEED_DELAY = timedelta(minutes=16)  # the feed is 15 minutes late; keep a margin
 WINDOW = timedelta(minutes=15)
+TAPE_OPEN = time(7, 30)  # early-morning option session for the designated underliers
 PAGES_PER_CALL = 6
 PAGE_LIMIT = 10_000
 MAX_STRIKES = 50  # 50 strikes x call/put = the endpoint's 100-symbol limit
@@ -36,7 +45,7 @@ CANCEL_CODES = frozenset("ACEG")  # OPRA cancel messages, not trades
 MULTI_LEG_CODES = frozenset("fghijklmnopqrstu")
 CONDITION_LABELS = {"I": "Electronic", "S": "Sweep", "a": "Auction", "b": "Auction sweep",
                     "c": "Cross", "d": "Cross sweep", "e": "Floor", "D": "Late",
-                    "B": "Late", "F": "Late open", "H": "Late open", "J": "Reopen"}
+                    "B": "Late", "F": "Late open", "H": "Late open", "J": "Reopen", "v": "Extended hours"}
 _COLUMNS = ["ts", "contract", "price", "size", "cond"]
 
 
@@ -54,6 +63,10 @@ def _part_end(path: Path) -> datetime:
     return datetime.strptime(path.stem.split("_")[-1], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
 
 
+def _part_start(path: Path) -> datetime:
+    return datetime.strptime(path.stem.split("_")[-2], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+
+
 class _Tape:
     def __init__(self, symbol: str, expiry: date, session: date, strikes: list[float],
                  cache_root: Path | None = None) -> None:
@@ -61,8 +74,9 @@ class _Tape:
         self.strikes = strikes
         self.contracts = [(strike, kind) for strike in strikes for kind in ("C", "P")]
         self.ids = {occ_symbol(symbol, expiry, kind, strike): i for i, (strike, kind) in enumerate(self.contracts)}
-        self.open = datetime.combine(session, time(9, 30), tzinfo=ET).astimezone(timezone.utc)
-        # ETF and index options trade 15 minutes past the equity close.
+        self.open = datetime.combine(session, TAPE_OPEN, tzinfo=ET).astimezone(timezone.utc)
+        # ETF and index options trade 15 minutes past the equity close, and so do the designated stocks'
+        # options in the after-hours session.
         self.close = (datetime.combine(session, session_close_time(session), tzinfo=ET)
                       + timedelta(minutes=15)).astimezone(timezone.utc)
         self.covered_to = self.open
@@ -77,10 +91,14 @@ class _Tape:
             self._load_cache()
 
     def _load_cache(self) -> None:
-        """Reload saved windows; they are contiguous from the open, so coverage is the latest part's end."""
+        """Reload saved windows; they are contiguous from the open, so coverage is the latest part's end.
+
+        A cache begun before the 07:30 open existed starts at 09:30: the tape then starts there too (its head is
+        not filled in, so no window is fetched twice) and reports that start as tape_from."""
         parts = sorted(self.cache_dir.glob("part_*.parquet"), key=_part_end) if self.cache_dir.exists() else []
         if not parts:
             return
+        self.open = max(self.open, _part_start(parts[0]))
         names = {name: i for name, i in self.ids.items()}
         frames = []
         for part in parts:
@@ -218,6 +236,7 @@ class OptionTapeStore:
         out = {
             "symbol": symbol, "expiry": expiry.isoformat(), "session": tape.session.isoformat(),
             "strike_low": tape.strikes[0], "strike_high": tape.strikes[-1],
+            "tape_from": tape.open.isoformat(),
             "complete_through": covered_to.isoformat() if covered_to > tape.open else None,
             "backfilling": backfilling, "cancel_messages": cancels, "error": error,
             "thresholds": None, "summary": None, "rows": [], "matched": 0, "markers": [],

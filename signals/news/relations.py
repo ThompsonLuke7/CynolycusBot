@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pandas as pd
 
-from signals.meta_context.config import CONTEXT_BACKTEST_UNIVERSE_PATH
+from signals.news.subject import ELIGIBLE, subject_reason
 
 
 THEME_PATTERNS = (
@@ -67,32 +66,6 @@ SUPPLY_DEMAND_PATTERNS = (
 )
 
 
-def _tokens(value: object) -> set[str]:
-    return {token for token in re.findall(r"[A-Z0-9]{2,}", str(value or "").upper()) if len(token) >= 2}
-
-
-def _company_keywords(value: object) -> set[str]:
-    text = re.sub(r"\b(INC|CORP|CORPORATION|LTD|PLC|SA|ADR|CLASS|CL|COMMON|REIT|THE|AND|GROUP|HOLDINGS|HLDG|CO)\b", " ", str(value or "").upper())
-    return {token for token in re.findall(r"[A-Z0-9]{4,}", text) if len(token) >= 4}
-
-
-def load_company_keyword_map(universe_path: Path | str = CONTEXT_BACKTEST_UNIVERSE_PATH) -> dict[str, set[str]]:
-    path = Path(universe_path)
-    if not path.exists():
-        return {}
-    universe = pd.read_csv(path)
-    out: dict[str, set[str]] = {}
-    for row in universe.itertuples(index=False):
-        ticker = str(getattr(row, "ticker", "")).upper().replace("$", "").strip()
-        if not ticker:
-            continue
-        terms = set()
-        for field in ("notes", "sector", "type"):
-            terms.update(_company_keywords(getattr(row, field, "")))
-        out[ticker] = terms
-    return out
-
-
 def classify_news_relations(
     news: pd.DataFrame,
     *,
@@ -105,7 +78,6 @@ def classify_news_relations(
             if col not in out.columns:
                 out[col] = []
         return out
-    company_keywords = company_keywords or load_company_keyword_map()
     out = news.copy()
     relation_types = []
     confidences = []
@@ -118,23 +90,18 @@ def classify_news_relations(
             str(getattr(row, field, "") or "")
             for field in ("headline", "summary", "body", "url")
         )
-        upper_text = text.upper()
-        text_tokens = _tokens(upper_text)
         theme_like = any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in THEME_PATTERNS)
         negative_like = any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in NEGATIVE_PATTERNS)
         positive_like = any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in POSITIVE_PATTERNS)
         supply_demand_like = any(re.search(pattern, text, flags=re.IGNORECASE) for pattern in SUPPLY_DEMAND_PATTERNS)
-        direct = bool(ticker and ticker in text_tokens)
-        keywords = company_keywords.get(ticker, set())
-        direct_by_name = bool(keywords and len(keywords.intersection(text_tokens)) >= 1)
-
-        if source.startswith("sec"):
+        reason = subject_reason(ticker, getattr(row, "headline", ""), source, getattr(row, "summary", ""))
+        if reason == "structured" and source.startswith("sec_"):
             relation_type = "sec_filing_direct"
             confidence = 1.0
             is_direct = 1.0
-        elif direct or direct_by_name:
+        elif reason in ELIGIBLE:
             relation_type = "direct_mention"
-            confidence = 0.9 if direct else 0.75
+            confidence = 0.9
             is_direct = 1.0
         elif theme_like:
             relation_type = "theme_macro"

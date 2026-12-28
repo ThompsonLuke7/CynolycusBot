@@ -3357,3 +3357,36 @@ Yahoo nightly snapshot OK (last Fri 12-18); Meta earnings as-of waits on the Col
 {2026-12-21 15:15 ET} {agent: Codex} {RBLX swing cases; earnings status}
 Added four chart-selected RBLX windows to the swing registry and noted the 2025–April 2026 decline pending an earlier data source; historical scanner replay flagged May 1 short and Dec 8 long, actual capture unverified. Case measurement script passes for all 16 windows.
 Earnings guidance/reaction remains research-only; initial gap improvement, recovery text gains unresolved, labels/transcripts need independent point-in-time validation. Next: audit RBLX decisions and earnings timing, then prospective earnings ablation.
+
+{2026-12-21 15:56 ET} {agent: Codex} {RBLX case correction}
+Replaced incorrect calendar windows with user's five July 30–Dec 21 swing legs; May–June is a chop/whipsaw diagnostic, not a directional swing. Dec 21 endpoint explicitly unavailable pending a completed local bar; July 30 close predates the July 31 gap and misstates the rebound.
+Updated case report to flag missing endpoints; 17 cases run, 16 complete and 1 pending. Next: audit point-in-time decisions, earnings timing and actual capture, including flat/whipsaw outcomes in chop.
+{2026-12-22 01:18 ET} {agent: Claude} {retrain review, global policies, training_report charts}
+Imported all 5 Colab units (hashes match, 0 leaks); no variant passes the ADVICE §5 ship rule, so nothing is wired. New momentum ≈ plain 12-1 and live on the same rows (IC +0.067 vs live; P&L can't tell yet); HTF, 30m, SPY, levels and Meta don't work; arm X kept only on untradeable Meta L1.
+Fixed invisible Colab candles + SPY ticks in training_report.py (2 tests); research/retrain_review_2026-12-21 has a policy inventory (Meta 0.4 floor + ExecPolicy fit to old models) and a 2x2 system protocol. Next: momentum/Meta judged on IC over 12-1.
+
+{2026-12-22 02:26 ET} {agent: Claude} {news attribution, Meta news inputs, news library}
+Took over Codex's unfinished 12-21 news work: blind evals found ~2/3 of tagged news unrelated; issuer-subject@8 (signals/news/subject.py) keeps ~14% noise and drops ~4% real news on the frozen final round; wired into all readers and themes; library index rebuilt (928k rows). Full results in research/news_attribution_2026-12-22.
+Live Meta: filtering flips about half of each top 10 but leaves its overall ranking unchanged. Found a timing gap: news is grouped by publication time, so late articles reach past days and training saw more than live could. Tests: only failures that also exist on HEAD. Next: restart combined_server (still runs old code), then aggregate news as-of availability.
+{2026-12-22 10:13 ET} {agent: Claude} {retrain follow-ups E0-E4}
+Pre-registered + ran research/retrain_followups_2026-12-22: E0 old momentum IC 0.159 ≈ an ATR% rule (0.130), so old targets rewarded volatility; E1 momentum/Meta add nothing beyond 12-1 and lose to 52w-high (sel IC +0.026, 6/7 yrs); E2 HTF timing failed holdout; E3 SPY intraday momentum −0.3 bp gross; E4a seasonality real (+0.65 bp) but < 10 bp cost; E4b can't tell.
+Next (user's call): residual-after-12-1 momentum retrain (overnight matrix rebuild + Colab) vs adopting plain 52w-high/12-1 as the shadow baseline.
+{2026-12-22 12:06 ET} {agent: Claude} {live data / Alpaca IEX stream}
+Outside query on Alpaca IEX 15:59 bars: from server logs, 12-17 15:59 bars never arrived for SPY or ~99% of the 1,249-name universe (connection up, post-close bars on time); 12-18 all arrived (SPY ~16:00:01 ET). Same gap on ~9/19 sessions since 11-23 (SPY 16:00 decision + swing 15:30 30m bar never complete).
+We store no bar received_at and don't subscribe to updatedBars (corrections). No code changed. Next (user's call): check whether the missing 15:59 bar reaches next-day live features.
+{2026-12-22 12:10 ET} {agent: Claude} {live data / Alpaca IEX stream}
+REST cross-check: Alpaca /v2/stocks/bars (feed=iex) has 15:58+15:59 bars for SPY/WMT/V on 12-17 and 12-18, so the 12-17 gap is realtime-emission only and a ~16:01 REST top-up of 15:59 would close it. Technical reply drafted for the user to send; nothing sent.
+{2026-12-22 15:22 ET} {agent: Claude} {options data / extended hours}
+Checked Alpaca's extended-hours options (07:30-09:25, 16:00-16:15, 29 names). Data verified: Schwab stream caught both sessions for 27/29 (NOK, XLF not streamed); Alpaca delayed tape has them as condition 'v', from 2026-10-19 (none on sampled 11-19).
+Gaps, unfixed: Amethyst tape starts 09:30; recorder strike refresh starts 09:00; capture check starts 09:30; submit_option_order drops extended_hours. No code changed; fixes offered.
+{2026-12-22 15:51 ET} {agent: Claude} {options data / extended hours / orders}
+Implemented options extended hours: recorder pins all 29 names (NOK/XLF replace NVO/NET; still 2,840 contracts), strike refresh 07:15-16:15; Amethyst tape from 07:30 ('v' = "Extended hours"); capture check 07:30-16:30; Options Flow lists pinned names.
+Governed path allows single-option ext-hours DAY LIMIT (multi-leg still refused). 155 targeted tests pass; 10 unrelated failures pre-exist. Needs recorder + server restart (user's call); no paper order sent.
+
+{2026-12-24 00:47 ET} {agent: Claude} {Alpaca paper-account performance audit Dec 15–23}
+research/daily_live_reports/2026-12-15_to_2026-12-23.md: equity +$30,533 (+12.09%, SPY +5.31%), all from Dec 17–18 small-cap beta (marks verified vs SIP); Dec 22 −7.5%; max DD 9.4%. Module ledgers −$28,502 realized (225 closes); intraday structure −$9,233 (single-stock −$9,877, index ETF +$644).
+Bugs: Alpaca sold ITM Dec 18 calls at 15:31 (NTSK/S/DELL +$21,840 lifetime) with NO module ledger row, so the cert FAILs since 12-18 (3 unattributed); no pre-expiry exit exists. Margin cushion 0.98% ($2,763), limits unset. Next: expiry rule + attribution, set margin limits (user's call).
+
+{2026-12-24 02:38 ET} {agent: Claude} {option expiry sell cutoff; intraday engine lag}
+User: always sell options, never exercise. Expiry rules already existed (4H risk pass 15:45, intraday/SPY 15:40, 30m 15:45) but Alpaca's 15:30 sell-out beat them (09-18, 10-02, 10-05, 12-18). New core/option_expiry.py = 15:15 ET shared by all four; risk pass now half-day aware (was unreachable on 13:00 closes). Tests pass (3 pre-existing build_mixed_plan fails also fail on HEAD); risk pass live next pass, intraday/SPY/30m need a server restart.
+Lag: 775 intraday entries refused as stale (12-15..23): 53% in the 15 min after each :00/:30 (in-process SPY 15m inference 65-225s), 35% from two in-process Momentum dashboard scans (12-15/12-18 ~11:00, 49-52 min vs 7 min subprocess). Unfixed; next = move dashboard scan to a subprocess, then SPY inference/intraday into separate processes (user's call).

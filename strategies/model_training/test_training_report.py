@@ -93,3 +93,45 @@ def test_auto_examples_ranking_long_price(tmp_path):
                                                    example_bars=60), price=price, n_examples=1)
     assert {e["kind"] for e in res["examples"]} >= {"random", "most_hits"}
     assert all((tmp_path / e["file"]).exists() for e in res["examples"])
+
+
+def test_flat_bundle_prices_draw_a_line_not_invisible_candles(tmp_path, monkeypatch):
+    """The multi-ticker units pass open = high = low = close (decision price): the chart must still show it."""
+    import matplotlib.pyplot as plt
+
+    from core import shared_plotting
+    from strategies.model_training import training_report as tr
+
+    ts = pd.date_range("2024-03-04 15:00", periods=40, freq="h", tz="UTC")
+    c = 20 + np.cumsum(np.random.default_rng(1).normal(size=len(ts)))
+    price = pd.DataFrame({"open": c, "high": c, "low": c, "close": c}, index=ts)
+    pred = pd.DataFrame({"timestamp": ts, "score": np.linspace(0, 1, len(ts)), "label": [0, 1] * 20})
+    captured = {}
+    orig = shared_plotting.save_figure
+
+    def keep(fig, path, close=True):
+        captured["fig"] = fig
+        return orig(fig, path, close=False)
+
+    monkeypatch.setattr(shared_plotting, "save_figure", keep)
+    tr.plot_price_window(price, pred, 0.9, "flat", tmp_path / "flat.png")
+    ax_p = captured["fig"].axes[0]
+    assert any(len(line.get_xdata()) == len(ts) for line in ax_p.get_lines())
+    lo, hi = ax_p.get_ylim()
+    assert lo < c.min() and hi > c.max()          # label markers sit below/above the line, not on it
+    plt.close(captured["fig"])
+
+
+def test_window_ticks_spread_across_a_short_intraday_window():
+    """A 1-2 session minute window used to put both session-start labels at the left edge."""
+    from strategies.model_training.training_report import _window_ticks
+
+    day1 = pd.date_range("2025-07-10 15:59", periods=1, freq="min", tz="America/New_York")
+    day2 = pd.date_range("2025-07-11 09:30", "2025-07-11 15:59", freq="min", tz="America/New_York")
+    idx = day1.append(day2)
+    pos, lab = _window_ticks(idx, np.arange(len(idx)))
+    assert len(pos) >= 6 and pos.max() > len(idx) / 2
+    assert len(set(lab)) == len(lab)
+    many = pd.date_range("2025-01-02 14:30", periods=400, freq="4h", tz="UTC").tz_convert("America/New_York")
+    pos2, _ = _window_ticks(many, np.arange(len(many)))
+    assert 2 <= len(pos2) <= 13

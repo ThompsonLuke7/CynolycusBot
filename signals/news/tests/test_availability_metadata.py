@@ -154,8 +154,8 @@ def test_api_news_collection_captures_one_batch_observation(monkeypatch, tmp_pat
     def fake_fetch(*_args, **_kwargs):
         return pd.DataFrame(
             [
-                {"ticker": "ABC", "timestamp": "2026-07-30T13:01:00Z", "headline": "one"},
-                {"ticker": "ABC", "timestamp": "2026-07-30T13:02:00Z", "headline": "two"},
+                {"ticker": "ABC", "timestamp": "2026-07-30T13:01:00Z", "headline": "ABC one"},
+                {"ticker": "ABC", "timestamp": "2026-07-30T13:02:00Z", "headline": "ABC two"},
             ]
         )
 

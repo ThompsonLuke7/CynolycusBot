@@ -28,6 +28,7 @@ if str(REPO) not in sys.path:
 
 from core.API.Alpaca_API.options.options_api import AlpacaOptionsClient
 from core.live_4h_exec import ExecPolicy, execute_plan
+from core.option_expiry import EXPIRY_SELL_CUTOFF_HHMM
 from core.orphan_positions import find_orphans, log_orphans
 from core.live_risk_pass import (
     RiskPassConfig,
@@ -181,9 +182,11 @@ def main() -> int:
                          "earlier than the 4H calibration. Backtest at this cadence first.")
     ap.add_argument("--take-profit-trim", action="store_true",
                     help="OPT-IN: evaluate the take-profit trim between bars. Same caveat.")
-    ap.add_argument("--expiry-cutoff", default="15:45",
+    ap.add_argument("--expiry-cutoff", default=EXPIRY_SELL_CUTOFF_HHMM,
                     help="ET time after which an option on its last tradable session is "
-                         "flattened (default 15:45, matching the swing sleeve).")
+                         f"flattened (default {EXPIRY_SELL_CUTOFF_HHMM}, shared by every sleeve "
+                         "via core.option_expiry; must stay ahead of the broker's 15:30 "
+                         "expiry sell-out). Moved earlier on a half-day.")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

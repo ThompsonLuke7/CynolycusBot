@@ -54,7 +54,7 @@ from signals.news.dedup import deduplicate_news
 from signals.news.live_scorer import CatalystScorer
 from signals.news.schema import empty_news_frame
 from signals.news.information_direction import add_information_direction
-from signals.news.ticker_relevance import filter_frame
+from signals.news.subject import screen_collection
 from signals.news.sources import (
     fetch_alpaca_news,
     fetch_clinicaltrials_updates,
@@ -138,10 +138,10 @@ def collect_records(
     if raw.empty:
         return raw
     raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True, errors="coerce")
-    # Keep only the lookback window. `start` is already a tz-aware (UTC) datetime,
+    # Keep only the closed publication window. `start` is already a tz-aware (UTC) datetime,
     # so wrap it without the tz= kwarg (which rejects already-aware inputs).
     cutoff = pd.Timestamp(start)
-    raw = raw[raw["timestamp"] >= cutoff].copy()
+    raw = raw[raw["timestamp"].between(cutoff, pd.Timestamp(end))].copy()
     return deduplicate_news(raw)
 
 
@@ -217,18 +217,11 @@ def ingest_records(scorer: CatalystScorer, new: pd.DataFrame, *, ledger_path: Pa
         print("  all polled records already seen")
         return 0
 
-    # Google is queried as `"{ticker}" stock` and every hit is stamped with that
-    # ticker, so tickers colliding with finance vocabulary collect articles about
-    # something else entirely — RSI picking up Relative-Strength-Index pieces,
-    # GAP picking up "Shares Gap Up", FORM picking up "files Form 144", COO
-    # picking up officer-sale headlines. Drop those before they are scored.
-    new, off_topic = filter_frame(new)
-    if len(off_topic):
-        print(f"  dropped {len(off_topic)} off-topic record(s) "
-              f"(ticker named by query or mis-tagged; article about something else)")
-        for _, r in off_topic.head(3).iterrows():
-            print(f"    [{r['ticker']}] {str(r['headline'])[:70]} "
-                  f"-> {r['ticker_relevance_reason'][:44]}")
+    incoming = len(new)
+    new = screen_collection(new, archive_dir=ledger_path.parent / "attribution_rejections",
+                            observed_at=received_at)
+    if incoming > len(new):
+        print(f"  excluded {incoming - len(new)} record(s) without issuer attribution")
     if new.empty:
         print("  all polled records were off-topic")
         return 0
@@ -249,6 +242,10 @@ def ingest_records(scorer: CatalystScorer, new: pd.DataFrame, *, ledger_path: Pa
         "catalyst_family", "catalyst_subtype", "catalyst_score",
         "information_direction", "received_at", "scored_at", "content_hash",
     ]
+    # Trial titles omit the lead sponsor. Preserve the structured proof for ledger readers.
+    if "summary" in new and new["source"].eq("clinicaltrials").any():
+        new["summary"] = new["summary"].where(new["source"].eq("clinicaltrials"))
+        cols.append("summary")
     new = new[[c for c in cols if c in new.columns]]
 
     if ledger_path.exists():

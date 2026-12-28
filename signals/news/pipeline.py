@@ -31,6 +31,7 @@ from signals.news.catalyst_types import classify_catalyst_types, classify_source
 from signals.news.dedup import deduplicate_news
 from signals.news.earnings import enrich_earnings_catalyst_fields
 from signals.news.nlp import embed_texts_bge, finbert_scores_batch
+from signals.news.subject import issuer_rows, screen_collection
 from signals.news.relations import classify_news_relations
 from signals.news.schema import (
     TIMESTAMP_SEMANTICS_VERSION,
@@ -75,10 +76,6 @@ def collect_company_news(
     for a clean rebuild.
     """
     ensure_data_dirs()
-    # One observation timestamp describes the exact collection batch.  It is
-    # captured before any source call and is never replaced by event time,
-    # publication time, or a file timestamp.
-    batch_observed_at = datetime.now(timezone.utc)
     frames = []
     source_set = set(sources)
     if "finnhub" in source_set:
@@ -125,12 +122,16 @@ def collect_company_news(
         not frame.empty for frame in frames
     ) else empty_news_frame()
     if not raw.empty:
+        # A slow universe pull can span hours. A batch fallback is knowable only after receipt.
+        batch_observed_at = datetime.now(timezone.utc)
         raw = add_observation_metadata(raw, observed_at=batch_observed_at)
+        raw = screen_collection(raw, archive_dir=Path(output_path).parent / "attribution_rejections",
+                                observed_at=batch_observed_at)
     if not raw.empty:
         raw["timestamp"] = pd.to_datetime(raw["timestamp"], utc=True, errors="coerce")
         start_ts = pd.Timestamp(start, tz="UTC")
         end_ts = pd.Timestamp(end, tz="UTC") + pd.Timedelta(days=1)
-        timestamp_mask = raw["timestamp"].between(start_ts, end_ts)
+        timestamp_mask = raw["timestamp"].between(start_ts, min(end_ts, pd.Timestamp(batch_observed_at)))
         # Preserve invalid explicit occurrences for adapter quarantine rather
         # than turning them into absent rows during collection filtering.
         raw = raw.loc[timestamp_mask | raw["timestamp"].isna()].copy()
@@ -161,22 +162,19 @@ def collect_news_from_csv(
     """
 
     ensure_data_dirs()
-    out = classify_source_quality(
-        classify_catalyst_types(
-            enrich_earnings_catalyst_fields(
-                classify_news_relations(
-                    deduplicate_news(
-                        records_from_frame(
-                            pd.read_csv(input_csv),
-                            source="csv",
-                            observed_at=observed_at,
-                            collection_time=collection_time,
-                        )
-                    )
-                )
-            )
-        )
-    )
+    records = records_from_frame(pd.read_csv(input_csv), source="csv", observed_at=observed_at,
+                                 collection_time=collection_time)
+    records = deduplicate_news(records)
+    # Malformed rows carry an ingestion_quarantine_code and are kept so the
+    # catalyst adapter can quarantine them auditably; only well-formed rows can
+    # be judged for issuer attribution (signals.news.subject).
+    code = records.get("ingestion_quarantine_code", pd.Series(index=records.index, dtype=object))
+    quarantined = code.notna() & code.astype(str).str.strip().ne("")
+    screened = issuer_rows(records[~quarantined])
+    if int((~quarantined).sum()) > len(screened):
+        print(f"  excluded {int((~quarantined).sum()) - len(screened)} CSV record(s) without issuer attribution")
+    out = classify_news_relations(pd.concat([screened, records[quarantined]]).sort_index())
+    out = classify_source_quality(classify_catalyst_types(enrich_earnings_catalyst_fields(out)))
     parquet_safe_causal_metadata(out).to_parquet(output_path, index=False)
     return out
 

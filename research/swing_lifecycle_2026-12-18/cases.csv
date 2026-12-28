@@ -11,7 +11,8 @@ wmt_rotation,WMT,2026-10-05,2026-11-27,XLP,rotation,
 mu_dec11_momentum,MU,2026-12-11,2026-12-17,SMH,continuation,2026-12-11
 mu_dec14_momentum,MU,2026-12-14,2026-12-17,SMH,continuation,2026-12-14
 mu_dec16_momentum,MU,2026-12-16,2026-12-17,SMH,continuation,2026-12-16
-rblx_may_june_range,RBLX,2026-05-01,2026-06-30,QQQ,earnings_range,
-rblx_august_rebound,RBLX,2026-07-31,2026-08-31,QQQ,post_gap_rebound,
-rblx_september_october_swing,RBLX,2026-09-01,2026-10-30,QQQ,range_recovery,
-rblx_november_december_rebound,RBLX,2026-10-30,2026-12-17,QQQ,earnings_rebound,
+rblx_jul30_sep16_rally,RBLX,2026-07-30,2026-09-16,QQQ,long_momentum,
+rblx_sep16_nov02_decline,RBLX,2026-09-16,2026-11-02,QQQ,decline_earnings,
+rblx_nov02_nov11_rebound,RBLX,2026-11-02,2026-11-11,QQQ,post_earnings_rebound,
+rblx_nov11_nov17_pullback,RBLX,2026-11-11,2026-11-17,QQQ,pullback,
+rblx_nov17_dec21_rally,RBLX,2026-11-17,2026-12-21,QQQ,long_momentum,

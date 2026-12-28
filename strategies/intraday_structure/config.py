@@ -5,6 +5,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.option_expiry import EXPIRY_SELL_CUTOFF_HHMM
+
 
 MODULE_ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = MODULE_ROOT / "config" / "intraday_structure_v1.json"
@@ -114,7 +116,10 @@ class ExecutionPolicy:
     # behaviour rather than a fallback.
     allow_0dte: bool = True
     dte_cutoff_hhmm: str = "13:00"     # before -> 0DTE allowed; after -> next session
-    expiring_exit_hhmm: str = "15:40"  # force-flatten same-day expiries; never assigned
+    # Force-flatten same-day expiries; never exercised or assigned. Shared with
+    # every sleeve (core.option_expiry): it must beat the broker's own 15:30
+    # expiry sell-out, which the old 15:40 cutoff did not (2026-10-05 GOOGL).
+    expiring_exit_hhmm: str = EXPIRY_SELL_CUTOFF_HHMM
     min_dte: int = 0
     max_dte: int = 7
 

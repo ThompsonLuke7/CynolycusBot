@@ -1025,7 +1025,7 @@ function renderDaily(f){
 }
 function renderTape(f){
   const through=f.complete_through?etTime(f.complete_through):null;
-  document.getElementById('tapeStatus').innerHTML=esc(f.symbol+' '+f.expiry+' | strikes '+fmt(f.strike_low,2)+'-'+fmt(f.strike_high,2)+' | '+(through?(f.backfilling?'loading, complete to ':'through ')+through+' ET':'no trades loaded yet'))+(f.error?' <span class=err>'+esc(f.error)+'</span>':'');
+  document.getElementById('tapeStatus').innerHTML=esc(f.symbol+' '+f.expiry+' | strikes '+fmt(f.strike_low,2)+'-'+fmt(f.strike_high,2)+' | '+(through?(f.tape_from?'from '+etTime(f.tape_from)+', ':'')+(f.backfilling?'loading, complete to ':'through ')+through+' ET':'no trades loaded yet'))+(f.error?' <span class=err>'+esc(f.error)+'</span>':'');
   const s=f.summary,box=document.getElementById('tapeSummary');
   if(!s){box.textContent='No delayed trades available yet.';}
   else box.innerHTML=(f.backfilling?'<div class=err>Still loading: totals and percentiles cover only trades up to '+esc(through||'-')+' ET.</div>':'')+splitRow('Contracts',s.call_contracts,s.put_contracts,compact)+splitRow('Premium',s.call_premium,s.put_premium,usd)+splitRow('Top 1% premium',s.large_call_premium,s.large_put_premium,usd)+'<div>Busiest strikes: '+esc(s.top_strikes.map(x=>fmt(x.strike,2)+' ('+compact(x.contracts)+')').join(' · '))+'</div><div>Top 5% from '+usd(f.thresholds.top5)+' · top 1% from '+usd(f.thresholds.top1)+' · multi-leg '+fmt(100*(s.multi_leg_share||0),0)+'% of contracts · '+fmt(f.matched,0)+' trades match, showing '+fmt(f.rows.length,0)+'</div>';
