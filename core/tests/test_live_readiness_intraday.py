@@ -71,3 +71,14 @@ def test_wait_polls_until_the_stamp_lands_or_times_out(tmp_path):
                                                  now_fn=lambda: clock["t"],
                                                  sleep_fn=lambda s: clock.__setitem__("t", clock["t"] + timedelta(seconds=s)))
     assert not ok and waited == 50
+
+
+def test_a_half_day_has_only_its_ten_oclock_decision_bar():
+    # Thursday 2026-12-24 closed at 13:00; its 14:00 bar is after-hours prints.
+    ten = _et(2026, 12, 24, 10).astimezone(timezone.utc)
+    assert lr.is_half_day_after_hours_bar(_et(2026, 12, 24, 14))
+    assert not lr.is_half_day_after_hours_bar(_et(2026, 12, 24, 10))
+    assert not lr.is_half_day_after_hours_bar(_et(2026, 12, 23, 14))
+    assert lr.required_4h_bar_start(_et(2026, 12, 24, 16, 25)) == ten
+    assert lr.required_4h_bar_start(_et(2026, 12, 28, 9, 35)) == ten        # next session's open
+    assert lr.required_4h_bar_start(_et(2026, 12, 28, 16, 25)) == _et(2026, 12, 28, 14).astimezone(timezone.utc)

@@ -3390,3 +3390,55 @@ Bugs: Alpaca sold ITM Dec 18 calls at 15:31 (NTSK/S/DELL +$21,840 lifetime) with
 {2026-12-24 02:38 ET} {agent: Claude} {option expiry sell cutoff; intraday engine lag}
 User: always sell options, never exercise. Expiry rules already existed (4H risk pass 15:45, intraday/SPY 15:40, 30m 15:45) but Alpaca's 15:30 sell-out beat them (09-18, 10-02, 10-05, 12-18). New core/option_expiry.py = 15:15 ET shared by all four; risk pass now half-day aware (was unreachable on 13:00 closes). Tests pass (3 pre-existing build_mixed_plan fails also fail on HEAD); risk pass live next pass, intraday/SPY/30m need a server restart.
 Lag: 775 intraday entries refused as stale (12-15..23): 53% in the 15 min after each :00/:30 (in-process SPY 15m inference 65-225s), 35% from two in-process Momentum dashboard scans (12-15/12-18 ~11:00, 49-52 min vs 7 min subprocess). Unfixed; next = move dashboard scan to a subprocess, then SPY inference/intraday into separate processes (user's call).
+
+{2026-12-28 01:14 ET} {agent: Claude} {weekly refresh / Monday readiness}
+12-21 weekly run was missed and the 12-24 22:25 readiness died in stage 1 (WSL down), so the stamp (98 h old) would have blocked Monday entries. Launched ~01:13 ET: forced readiness -> weekly_refresh (15-day news lookback) -> forced readiness; IN PROGRESS, results not yet verified. nightly_market_data skipped (12-24 run complete, no session since).
+Schwab re-authed by user 01:13 ET, live quote OK; token expires Mon 2027-01-04 01:13 ET, so renew by Sunday 01-03. Next: verify stamps, label gate, integrity + alignment audits.
+
+{2026-12-28 08:15 ET} {agent: Claude} {weekly refresh / Monday readiness: result}
+Weekly refresh DONE 08:14 ET, all 11 stages exit 0; label gate ok (v4 agreement 0.73, regression 58/60, 144 themes). Readiness stamp 01:55 ET ok. 2nd readiness blocked (exit 76, live window), but all 2,680 momentum snapshot names have features; 30m swing context (01:55) and Meta matrix (01:52) predate the new news/themes.
+Integrity: 0 FAIL, 1 WARN (option moneyness). Alignment: FAIL on parity (Meta 14 feats on 12-24 half-day 16:00 slot, momentum 66, 30m 47) and drift in 5 modules; econ_calendar + swing30m_context PASS. Next: diagnose momentum rvol/dollar-volume rank parity; renew Schwab by Sun 01-03.
+
+{2026-12-29 01:36 ET} {agent: Claude} {paper performance Dec 24–28 vs Dec 15–23; did recent changes help}
+research/daily_live_reports/2026-12-24_to_2026-12-28.md: equity −$107 (−0.04%, SPY +0.56%), realized −$6,938 on 59 closes. No change can be credited: 15:15 expiry rule never fired, news filter can't tell yet, NOK/XLF ext-hours capture works; stale-entry drop (775 -> 23) had no fix behind it; recon PASS only because Dec 18 fills aged out of its 7-day window.
+New bug: Meta matrix refresh took ~9 min on 12-28 (2-10 s before), so HTF aborted its 14:25 run. Nightly killed 22:06; readiness catch-up running at 01:36, nightly queued. Next: diagnose matrix slowdown, attribute Dec 18 sales, set margin limits.
+
+{2026-12-29 02:00 ET} {agent: Claude} {needs-attention fixes: matrix, engine lag, ledgers, margin limits}
+Corrects the 01:36 entry: matrix rebuilds always take ~500 s; the 12-24 half-day after-hours bar (914 names) never counted as covered, so every 12-28 pass rebuilt (fixed in update_meta_matrix.py). Lag cause was the 30m swing scan (719/798 stale refusals; SPY inference 63), not SPY: scan features (live/feature_worker.py, exact parity on 40 names) and the Momentum dashboard scan now run in their own processes. Dec 18 sales booked (+$21,840); certificate carries unowned fills 30 days; limits 2.0x gross / 2% cushion.
+Tests pass except test_mixed_manage_and_entry (also fails on HEAD). Uncommitted. Next: restart combined_server after the queued nightly and before 09:30, then compare stale refusals with Dec 16-28.
+
+{2026-12-29 16:42 ET} {agent: Claude} {brainstorm: catching big wins}
+Repriced 997 expired option positions from our own fills (research/tail_capture_2026-12-29, exploratory, includes Oct-Nov 2026, print-based): 35% reached 2x by expiry, 2.3% closed at 2x+; yet hold / sell-at-2x / half-at-2x all lose more than the actual exits (-31% / -21% / -26% vs -13%). Sell-at-2x needs ~47% to break even; index intraday is nearest (42% vs ~46%, 36 days).
+Proposed (user call): separate paper big-win sleeve with its own bankroll and scorecard; first test = move forecast vs 0DTE straddle price. No live change.
+
+{2026-12-30 02:45 ET} {agent: Claude} {big winners: labels, cheap moves, separability}
+research/tail_capture_2026-12-29: SPY 0DTE straddles on forecast-cheap days do not work (cheap = other = -8.3%, 752 sessions); stock calls cheap vs realised vol +20.5 pp [-2,+44] = can't tell yet, a lead; 13 price-only entry facts do not separate our 2x winners (swing AUC 0.45, intraday 0.55). No label asked "will the option double".
+Next (user call): T2b on a point-in-time optionable list, then an option-payoff label + paper big-win book. No live change.
+
+{2026-12-30 02:50 ET} {agent: Claude} {public status page: design discussion}
+User asked for a simple public Cloudflare page of live/last-update info. Recommended: allowlisted JSON snapshot pushed from this machine to Cloudflare, shown as /live on research.cynolycus.net; never expose the UI gateway or tunnel. Repo is already public (anonymous GitHub API 200).
+Nothing built. Next (user call): after-close vs 15-min updates, and whether to show dollars and open positions.
+
+{2026-12-30 03:05 ET} {agent: Claude} {public performance + sources pages, local only}
+Built /performance (account + per-module graphs, SPY toggle, closed trades) and /sources in ../cynolycus-research, fed by scripts/public_site/export.py (percent only, allowlisted fields; 12 tests pass, site builds, controls checked in Chrome). Found 8 ledger sales (-$38,172, mostly Meta) from the previous paper account: excluded here, still counted by the hub.
+Not committed, pushed or scheduled. Next (user): preview, approve the first push, then a trading-day 08:30 ET job in combined_server.
+
+{2026-12-30 03:19 ET} {agent: Claude} {live/research parity: momentum, 30m swing, Meta/HTF matrix, drift audit}
+Fixed: live Meta/HTF matrix (cap/sector/type 0 and prior-session gap since June, plus ineligible names in ranks), 30m bar-sync race + themes frozen at 06-02, half-day 14:00 bar scoring, treasury holiday rows, false "frozen" flags. Matrix rebuild on a copy: 2,788/2,788 names equal research. Parity now has a 5% band and checks the matrix against research. Uncommitted.
+Open: restart server before 09:30 for 30m; momentum 16:25 slot lacks the after-hours hour (scores Spearman 0.9994+), matrix 14:00 bars same; SPY setup-prob mismatch; SLBT split seam; treasury + guidance-count drift need the retrain.
+
+{2026-12-30 03:59 ET} {agent: Claude} {big-win book: study + weekly shadow}
+research/big_win_book_2026-12-30 (133 weeks, top-500 PIT stocks): cheap options alone do not work; model top 10 can't tell; model+cheap+started book 29/52 doubled, +19.6% [-7,+46] = can't tell yet, best lead. v1 leaked future strikes (caught by parity replay, fixed, holdout read twice).
+New strategies/big_win_shadow (bigwin@1, no orders), hooked non-fatally into nightly_data_readiness.sh; first log = 12-31 decision; 9 tests pass, 735/735 replay rows match. Next: hold/runner exit + catalyst inputs prereg; ~$0.14 Databento entry quotes await user OK.
+
+{2026-12-30 16:32 ET} {agent: Claude} {public site / P&L attribution}
+"Unexplained" public loss solved: math is right (Alpaca activities match cash to $13, all 137 holdings match); the module ledgers miss ~277 sales + 20 expiries (30m Swing had no ledger before Sept; Meta's SNDK −$58,098 on 07-29 closed via the startup queue and never booked). Site P/L now comes only from Alpaca fills (scripts/public_site/broker_pnl.py), owners recovered from logs/plans (928/931 right on known orders).
+Alpaca end-of-day equity runs ~$40k below its own cash + shares at close (cause open). 14 tests + site build pass; nothing pushed. Next: user picks end-of-day vs live equity, approves push + 08:30 job.
+
+{2026-12-30 16:39 ET} {agent: Claude} {public site daily job}
+User: keep Alpaca end-of-day value; daily update 08:30 ET. Wired in UI/combined_server.py (PUBLIC_SITE_TIMES, trading days only), needs a server restart. export --publish pushes only the two data files and refuses until performance.astro is on origin/main or if other commits are unpushed.
+15 exporter + 33 scheduler tests pass; the real job run refused correctly (page not pushed). Next: user pushes the site repo and restarts the server; check the log after the first 08:30 run.
+
+{2026-12-30 17:34 ET} {agent: Claude} {runner study: OTM calls, story, 2017-2023 test}
+research/big_win_runners_2026-12-30: 0.35-delta calls on "beat + sales +20%" names averaged +28% held in unseen 2017-23 (real quotes), +22 pts vs similar stocks [+9,+35] = Works (secondary test); the primary hot-leader rule failed (-4 pts). Selling half at 2x or rolling gave most of it up. Databento ~$0.23.
+strategies/big_win_shadow/runner.py (runner@2, no orders) hooked into nightly_data_readiness.sh; 13 tests pass, replay matches 882/882. First log 12-31 close. Next: prereg weekly basket sizing/drawdown on portfolio level; SPX not run; SEC releases/sales files stale since late Sep.

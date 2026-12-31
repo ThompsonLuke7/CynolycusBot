@@ -670,6 +670,43 @@ class LiveSwingFeatureBuilder:
         self.last_sync = stats
         return stats
 
+    def sync_scan_bars(self, tickers: list[str], *, retries: int = 2, wait_s: float = 3.0,
+                       now_fn: Callable[[], pd.Timestamp] = lambda: pd.Timestamp.now(tz="UTC"),
+                       sleep: Callable[[float], None] | None = None,
+                       fetch: Callable[..., pd.DataFrame] = fetch_research_bars_multi) -> dict:
+        """``sync_recent_bars``, repeated until REST has the bucket this scan scores.
+
+        A scan fires the moment the first name closes its 30m bar, when this host's clock can
+        still read 14:59:59 and REST may not have the bar yet. The scan then ran on stream
+        bars, and a context ETF without a print in the last minute (USO, GLD, TLT) had no
+        closed bar at all: its returns were off on up to 84% of those rows and on none after
+        a full sync (2026-12-28/29). ``last_sync["lagging"]`` counts names still behind."""
+        import time as _time
+
+        sleep = sleep or _time.sleep
+        names = [t for t in dict.fromkeys(tickers) if self._bars.get(t)]
+        if not names:
+            return self.sync_recent_bars(tickers, fetch=fetch)
+        target = max(bucket_start(self._bars[t][-1]["timestamp"]) for t in names)
+        settle = (target + pd.Timedelta(minutes=BAR_MINUTES, seconds=wait_s) - now_fn()).total_seconds()
+        if 0 < settle <= 60:
+            sleep(settle)
+        total = {"synced": 0, "rest_bars": 0, "seconds": 0.0}
+        lagging = names
+        for attempt in range(retries + 1):
+            if attempt:
+                sleep(wait_s)
+            stats = self.sync_recent_bars(lagging, now=now_fn(), fetch=fetch)
+            for k in total:
+                total[k] += stats.get(k) or 0
+            lagging = [t for t in names
+                       if self._synced_through.get(t) is None or self._synced_through[t] < target]
+            if not lagging or stats["error"]:
+                break
+        self.last_sync = {**stats, **total, "requested": len(names), "attempts": attempt + 1,
+                          "lagging": len(lagging)}
+        return self.last_sync
+
     def _splice_rest_bars(self, ticker: str, rows: pd.DataFrame) -> int:
         """REST rows (one ticker, sorted, complete) into the deque; returns bars kept past REST."""
         rest = [{"timestamp": ts.to_pydatetime(), "symbol": ticker,
@@ -765,6 +802,7 @@ class LiveSwingFeatureBuilder:
         )
         if not hasattr(self, "_daily_ctx"):
             self._daily_ctx = DailyContextLookup()   # training export + nightly live rows
+        self._daily_ctx.reload_if_changed()
         frame = self._feature_frame(ticker)
         if frame is None:
             return None
@@ -783,6 +821,27 @@ class LiveSwingFeatureBuilder:
         for k, v in self._daily_ctx.get(ticker, frame.index[-1]).items():
             out[k] = v
         return out
+
+    # ---- the scan's worker process (live/feature_worker.py) ----
+
+    def scan_state(self, tickers: list[str]) -> dict:
+        """Everything ``compute_latest_full`` reads for these tickers, as a picklable copy."""
+        names = list(dict.fromkeys(tickers))
+        with self._lock:
+            return {"bars": {t: list(self._bars[t]) for t in names if t in self._bars},
+                    "last_ts": {t: self._last_ts[t] for t in names if t in self._last_ts},
+                    "daily_hist": {t: self._daily_hist[t] for t in names if t in self._daily_hist}}
+
+    def load_scan_state(self, state: dict) -> None:
+        with self._lock:
+            self._bars = {t: deque(rows, maxlen=WINDOW_SIZE) for t, rows in state["bars"].items()}
+            self._last_ts = dict(state["last_ts"])
+            self._daily_hist = dict(state["daily_hist"])
+
+    def store_daily_history(self, daily_hist: dict[str, pd.DataFrame]) -> None:
+        """Keep the sessions the worker rolled into the daily history (see _daily_history)."""
+        with self._lock:
+            self._daily_hist.update(daily_hist)
 
     def _spy_feature_frame(self) -> pd.DataFrame | None:
         """SPY's feature frame, rebuilt only when SPY's or a context ticker's bars change.

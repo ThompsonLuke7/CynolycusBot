@@ -21,7 +21,9 @@ Checks:
                           training 0.1-99.9% range), ``stuck`` (a cross-sectional feature
                           constant across the names of each decision), ``frozen`` (a
                           feature that changes daily in training, unchanged for >= 95% of
-                          names since the previous archived session), and, as WARN only,
+                          names since the previous archived session; a market-wide value,
+                          one number for every name, needs enough unchanged sessions in a
+                          row to be unlikely in training), and, as WARN only,
                           ``tail_shift`` (>= 60% of values in one training decile tail).
 ``econ_calendar``         the deterministic FOMC/NFP/CPI calendar the 30m model trained
                           on: schema, density, a forward high-impact event, and each kind
@@ -44,11 +46,13 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable, Iterable, Iterator
 
 import numpy as np
 import pandas as pd
 
 from core.calendar.us_market_calendar import next_trading_day
+from scripts.decision_state.parity_check import IDENTIFIERS
 
 REPO = Path(__file__).resolve().parents[1]
 ARCHIVE = REPO / "Data/research/decision_state"
@@ -109,6 +113,8 @@ RANGE_MARGIN = 0.05       # of the training 0.1-99.9% width (sampling and float3
 STUCK_GROUPS = 0.90       # share of live decision groups in which the feature is constant
 REF_VARIES = 0.80         # ...for a feature that varies within >= 80% of training groups
 FROZEN_UNCHANGED = 0.95
+FROZEN_CHANCE = 0.001     # market-wide feature: flag when training makes the run this unlikely
+MARKET_LOOKBACK = 8       # archived sessions read back for that run
 REF_CHANGES = 0.50        # ...for a feature unchanged session-over-session <= 50% in training
 TAIL_SHIFT = 0.60
 
@@ -229,12 +235,21 @@ def load_profile(module: str, features: list[str], *, n_groups: int = 400, seed:
 
 # --------------------------------------------------------------------------- drift
 
+def _market_value(df: pd.DataFrame, col: str) -> float | None:
+    """The session's last value of a feature that is one number for every name, else None."""
+    if col not in df.columns:
+        return None
+    s = pd.to_numeric(df.loc[df["bar_ts"] == df["bar_ts"].max(), col], errors="coerce")
+    return float(s.iloc[0]) if len(s) > 1 and s.notna().all() and s.nunique() == 1 else None
+
+
 def drift_flags(live: pd.DataFrame, prev: pd.DataFrame | None, profile: dict, *,
-                multi_name: bool) -> dict[str, list[dict]]:
+                multi_name: bool, earlier: Callable[[], Iterable[pd.DataFrame]] = tuple) -> dict[str, list[dict]]:
     """Flagged features by class for one module's live session. Pure.
 
     ``live``/``prev``: archived rows (``ticker``, ``bar_ts``, ``f__<feature>``) of the
-    session under audit and of the previous archived session.
+    session under audit and of the previous archived session. ``earlier()``: the sessions
+    before ``prev``, newest first; read only when a market-wide feature did not change.
     """
     flags: dict[str, list[dict]] = {k: [] for k in ("null_jump", "out_of_range", "stuck", "frozen", "tail_shift")}
     live = live.drop_duplicates(["bar_ts", "ticker"], keep="last")
@@ -274,6 +289,17 @@ def drift_flags(live: pd.DataFrame, prev: pd.DataFrame | None, profile: dict, *,
             a, b = pd.to_numeric(a.loc[both], errors="coerce"), pd.to_numeric(b.loc[both], errors="coerce")
             ok = a.notna() & b.notna()
             if int(ok.sum()) >= MIN_ROWS and float((a[ok] == b[ok]).mean()) >= FROZEN_UNCHANGED:
+                value = _market_value(live, col) if multi_name else None
+                if value is not None:
+                    # One observation, not one per name: the 10y yield printed 5.04 twice
+                    # running in 2026-12 and read as "frozen for 2,803 names".
+                    run = 1
+                    for older in earlier():
+                        if _market_value(older, col) != value:
+                            break
+                        run += 1
+                    if unchanged ** run >= FROZEN_CHANCE:
+                        continue
                 flags["frozen"].append({"feature": f, "names": int(ok.sum()), "train_unchanged": round(unchanged, 3)})
     return flags
 
@@ -302,7 +328,9 @@ def check_drift(module: str, day: date | None, *, rebuild: bool = False) -> Chec
         return Check(name, "SKIP", "no archived session")
     live = _load_archive(module, days[-1])
     prev = _load_archive(module, days[-2]) if len(days) > 1 else None
-    feats = sorted(c[3:] for c in live.columns if c.startswith("f__") and not is_label(c[3:]))
+    ignored = IDENTIFIERS.get(module, ())      # session counters etc., not model inputs
+    feats = sorted(c[3:] for c in live.columns
+                   if c.startswith("f__") and not is_label(c[3:]) and c[3:] not in ignored)
     if live.empty or not feats:
         return Check(name, "SKIP", f"{days[-1]}: no archived features")
     prof = load_profile(module, feats, rebuild=rebuild)
@@ -310,7 +338,16 @@ def check_drift(module: str, day: date | None, *, rebuild: bool = False) -> Chec
         return Check(name, "SKIP", "no training reference configured or found")
     prof = {**prof, "features": {f: v for f, v in prof["features"].items() if f in set(feats)}}
     multi = live["ticker"].nunique() > 1
-    flags = drift_flags(live, prev, prof, multi_name=multi)
+    older_days = days[-2 - MARKET_LOOKBACK:-2][::-1]
+    cache: list[pd.DataFrame] = []
+
+    def earlier() -> Iterator[pd.DataFrame]:
+        for i, d in enumerate(older_days):
+            if i == len(cache):
+                cache.append(_load_archive(module, d))
+            yield cache[i]
+
+    flags = drift_flags(live, prev, prof, multi_name=multi, earlier=earlier)
     hard = {k: v for k, v in flags.items() if v and k != "tail_shift"}
     covered = len(prof["features"])
     parts = [f"{k} {len(v)} ({', '.join(x['feature'] for x in v[:4])}{'...' if len(v) > 4 else ''})"

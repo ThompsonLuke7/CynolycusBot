@@ -63,6 +63,10 @@ def current_decision() -> tuple[str | None, str | None]:
     return _DECISION.get()
 
 
+#: How long an unattributed fill keeps failing the certificate after it leaves the fetch window.
+UNATTRIBUTED_CARRY_DAYS = 30
+
+
 def _n(value: Any) -> float | None:
     try:
         value = float(value)
@@ -267,6 +271,25 @@ def _module_exit_totals(root: Path, order_id: str) -> tuple[float, float]:
     return qty, proceeds
 
 
+def _open_quarantined_fills(base: Path, owners: dict, *, seen: set[str]) -> list[dict]:
+    """Recent quarantined fills that still have no owner but have left the fetch window.
+
+    ``ingest_fills`` looks back 7 days, so the three 2026-12-18 broker sales (+$21,840 in no
+    ledger) turned the certificate from FAIL to PASS on 12-28 by ageing out, unresolved.
+    """
+    since = datetime.now(timezone.utc) - timedelta(days=UNATTRIBUTED_CARRY_DAYS)
+    still_open: dict[str, dict] = {}
+    for row in _read_jsonl(base / "quarantine.jsonl"):
+        fill = row.get("activity") or {}
+        fid = str(fill.get("id") or "")
+        if not fid or fid in seen or str(fill.get("order_id") or "") in owners:
+            continue
+        when = fill.get("transaction_time")
+        if when and datetime.fromisoformat(str(when).replace("Z", "+00:00")) >= since:
+            still_open[fid] = fill
+    return list(still_open.values())
+
+
 def reconcile_account(client, *, account_label: str = "paper", root: str | Path | None = None,
                       after: str | None = None, until: str | None = None) -> dict:
     """Return a durable PASS/FAIL certificate; never repair a strategy ledger."""
@@ -282,6 +305,8 @@ def reconcile_account(client, *, account_label: str = "paper", root: str | Path 
         owners.setdefault(oid, row)
 
     unmatched, ledger_mismatches, checked = [], [], []
+    if after is None:
+        unmatched.extend(_open_quarantined_fills(base, owners, seen={str(f.get("id")) for f in fills}))
     by_order: dict[str, list[dict]] = {}
     for fill in fills:
         by_order.setdefault(str(fill.get("order_id") or ""), []).append(fill)

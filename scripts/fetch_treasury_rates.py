@@ -174,7 +174,10 @@ def main():
                   f"keeping last-good {OUT.name} ({stale_days:.0f}d stale)")
             return
         raise RuntimeError(f"treasury fetch failed and no cached data exists: {fetch_exc}") from fetch_exc
-    tr = tr.ffill().dropna(how="all")
+    # FRED lists every weekday (market holidays blank); the Treasury XML overlay skips them,
+    # and FRED posts a holiday's blank row days late. Without a fixed weekday grid the
+    # 5-row change moved after the decision (12-25's row appeared on 2026-12-29).
+    tr = tr.reindex(pd.bdate_range(tr.index.min(), tr.index.max())).ffill().dropna(how="all")
     tr.index.name = "date"
     tr = tr.reset_index()
     tr["spread_2s10s"] = tr["year10"] - tr["year2"]

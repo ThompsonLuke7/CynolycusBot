@@ -61,3 +61,49 @@ def test_live_postprocessing_covers_full_deployed_feature_manifest():
         expected = scorer_cls().feature_columns
         missing = [c for c in expected if c.startswith(live_only_prefixes) and c not in out.columns]
         assert not missing, f"{label} manifest columns not produced by live post-processing: {missing}"
+
+
+def _matrix(bars: dict[str, int]) -> pd.DataFrame:
+    return pd.DataFrame([(pd.Timestamp(ts, tz="UTC"), f"T{i}") for ts, n in bars.items() for i in range(n)],
+                        columns=["timestamp", "ticker"])
+
+
+def test_a_half_days_after_hours_bar_counts_as_covered():
+    """2026-12-24 closed at 13:00: its 14:00 ET bar held 914 of ~2,800 names, never counted as
+    covered, and every 12-28 pass rebuilt the whole panel until HTF's run timed out."""
+    bars = {"2026-12-22 19:00": 280, "2026-12-23 15:00": 280, "2026-12-23 19:00": 280,
+            "2026-12-24 15:00": 280, "2026-12-24 19:00": 91}
+    assert updater.last_covered_timestamp(_matrix(bars)) == pd.Timestamp("2026-12-24 19:00", tz="UTC")
+
+
+@pytest.mark.parametrize("stray", [{"2026-12-24 19:00": 1}, {"2026-12-28 19:00": 91}])
+def test_a_smoke_test_row_or_a_thin_full_day_bar_is_still_not_covered(stray):
+    bars = {"2026-12-22 19:00": 280, "2026-12-23 15:00": 280, "2026-12-23 19:00": 280,
+            "2026-12-24 15:00": 280, **stray}
+    assert updater.last_covered_timestamp(_matrix(bars)) == pd.Timestamp("2026-12-24 15:00", tz="UTC")
+
+
+def test_a_half_days_after_hours_bar_is_never_added_or_waited_for(monkeypatch):
+    ten, two = (pd.Timestamp(f"2026-12-24 {h}:00", tz="America/New_York").tz_convert("UTC") for h in (10, 14))
+    panel = pd.DataFrame({"x": 1.0}, index=pd.MultiIndex.from_tuples(
+        [(ten, "A"), (two, "A")], names=["timestamp", "ticker"]))
+    through = pd.Timestamp("2026-12-24 17:30", tz="America/New_York").to_pydatetime()
+    kept = updater.complete_bars_only(panel, fetched_through=through)
+    assert list(kept.index.get_level_values(0)) == [ten]
+    monkeypatch.setattr(updater, "_read_bars", lambda path: pd.DataFrame({"timestamp": [ten, two]}))
+    assert updater._latest_reference_bar_timestamp(fetched_through=through) == ten
+
+
+def test_matrix_universe_is_the_research_one(monkeypatch):
+    """Eligible names only, without the context ETFs research never ranks."""
+    from signals.meta_context.meta_ranker import update_meta_matrix as umm
+
+    calls = {}
+
+    def fake(**kw):
+        calls.update(kw)
+        return ["NVDA", "SPY", "XLK", "AAPL"]
+
+    monkeypatch.setattr(umm, "shared_tickers", fake)
+    assert umm.matrix_universe() == ["AAPL", "NVDA"]
+    assert calls == {"eligible_only": True, "rebuild": False}

@@ -34,6 +34,7 @@ from core.decision_state_archive import archive_decision_state, new_run_id, utc_
 from strategies.multi_ticker_swing.config.pipeline_config import MODULE_ROOT
 from strategies.multi_ticker_swing.live.universe import TickerConfig, load_universe
 from strategies.multi_ticker_swing.live.feature_builder import LiveSwingFeatureBuilder
+from strategies.multi_ticker_swing.live.feature_worker import ScanFeatureWorker
 from strategies.multi_ticker_swing.live.catalyst_signal import (
     LiveCatalystSignal,
     catalyst_ev_multiplier,
@@ -72,6 +73,8 @@ class RankerSwingScanner:
 
         import dataclasses
         self._fb = feature_builder
+        # Feature work off this process's GIL: the scan starved the other live modules.
+        self._worker = ScanFeatureWorker(feature_builder)
         uni = load_universe(universe_path) if universe_path else load_universe()
         # v2 policy runs the SPY macro veto OFF — this is a new model, learn live what it needs.
         # TickerConfig is frozen, so rebuild each with spy_min=0 (runner skips the veto when 0).
@@ -90,6 +93,10 @@ class RankerSwingScanner:
     @property
     def universe(self) -> dict[str, TickerConfig]:
         return self._universe
+
+    def close(self) -> None:
+        """Stop the feature worker process; a later scan starts a new one."""
+        self._worker.close()
 
     # -- core: features -> RAW calibrated P(win) per side --------------------
 
@@ -134,19 +141,17 @@ class RankerSwingScanner:
             return []
 
         # Training-rule REST bars for these names and the context tickers before scoring
-        # (LiveSwingFeatureBuilder.sync_recent_bars). Never raises.
+        # (LiveSwingFeatureBuilder.sync_scan_bars). Never raises.
         from strategies.multi_ticker_swing.config.pipeline_config import CONTEXT_TICKERS
-        sync = getattr(self._fb, "sync_recent_bars", None)
+        sync = getattr(self._fb, "sync_scan_bars", None)
         if sync is not None:
             sync(list(candidates) + list(CONTEXT_TICKERS))
 
-        rows: list[tuple[str, pd.Series]] = []
-        for ticker in candidates:
-            if self._fb.get_last_bar(ticker) is None:
-                continue
-            feat = self._fb.compute_latest_full(ticker)
-            if feat is not None:
-                rows.append((ticker, feat))
+        with_bars = [t for t in candidates if self._fb.get_last_bar(t) is not None]
+        worker = getattr(self, "_worker", None)
+        feats = (worker.compute(with_bars) if worker is not None
+                 else {t: self._fb.compute_latest_full(t) for t in with_bars})
+        rows = [(t, feats[t]) for t in with_bars if feats[t] is not None]
         if not rows:
             return []
 

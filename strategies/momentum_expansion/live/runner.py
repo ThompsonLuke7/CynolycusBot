@@ -63,15 +63,11 @@ from core.decision_state_archive import (
     new_run_id,
     utc_now,
 )
-from core.live_readiness import wait_for_intraday_bars
+from core.live_readiness import is_half_day_after_hours_bar, wait_for_intraday_bars
 from core.live_signal_audit import append_jsonl, build_signal_audit
 from signals.meta_context.meta_ranker.options_exec import equity_order_tif, route_option_or_shares
 from strategies.momentum_expansion.data.load_bars import load_1d, load_1h, load_4h
-from strategies.momentum_expansion.data.session_open import (
-    append_session_open,
-    fetch_session_opens,
-    session_day,
-)
+from strategies.momentum_expansion.data.session_open import SessionOpenDailyLoader
 from strategies.momentum_expansion.data.universe import (
     filter_context_only_tickers,
     get_candidate_pool,
@@ -150,7 +146,7 @@ def _load_context_4h() -> dict[str, pd.DataFrame]:
     ctx: dict[str, pd.DataFrame] = {}
     for sym in list(CONTEXT_TICKERS) + list(SECTOR_ETFS):
         try:
-            df = load_4h(sym)
+            df = load_4h_for_scoring(sym)
         except FileNotFoundError:
             continue
         if df.empty:
@@ -160,6 +156,20 @@ def _load_context_4h() -> dict[str, pd.DataFrame]:
             continue
         ctx[sym] = df
     return ctx
+
+
+def load_4h_for_scoring(ticker: str) -> pd.DataFrame:
+    """4H bars ending at the newest decision bar.
+
+    A half-day's 14:00 ET bar holds after-hours prints only, and only for about a third of
+    the names. Left as the last bar it split the cross-section across two timestamps, so
+    the ranks covered 1,777 of 2,790 names (2026-12-24 16:32, 12-28 09:44). Trimmed only at
+    the live edge: once a newer bar exists it is history, as in the research build.
+    """
+    df = load_4h(ticker)
+    while not df.empty and is_half_day_after_hours_bar(df.index[-1]):
+        df = df.iloc[:-1]
+    return df
 
 
 def _load_daily(ticker: str) -> pd.DataFrame | None:
@@ -172,40 +182,6 @@ def _load_daily(ticker: str) -> pd.DataFrame | None:
         return load_1d(ticker)
     except (FileNotFoundError, OSError):
         return None
-
-
-class SessionOpenDailyLoader:
-    """Daily loader that adds today's official open as a partial daily row.
-
-    Training's daily_gap_pct / daily_gap_z_60 use the session's own open; intraday
-    the daily cache has no row for today, so without this the live edge falls back
-    to the previous session's gap. The opens are fetched once, lazily, the first
-    time a ticker's daily bars lack today (so a pre-open pass or a preview scan on
-    a fake panel makes no request). Every other daily feature is correct without
-    it (see feature_matrix_4h._with_live_edge_daily_rows).
-    """
-
-    def __init__(self, tickers, base=None, fetch=None, day=None):
-        self._tickers = list(tickers)
-        self._base = base or _load_daily
-        self._fetch = fetch or fetch_session_opens
-        self._day = day if day is not None else session_day()
-        self.opens: dict[str, float] | None = None
-
-    def __call__(self, ticker: str) -> pd.DataFrame | None:
-        daily = self._base(ticker)
-        if daily is None or daily.empty:
-            return daily
-        if self.opens is None:
-            try:
-                self.opens = self._fetch(self._tickers)
-            except Exception as exc:  # noqa: BLE001 - degrade to the previous gap
-                logger.warning("momentum: session opens unavailable (%s); daily_gap_* use the "
-                               "previous session's gap", exc)
-                self.opens = {}
-            logger.info("momentum: session opens for %s: %d/%d tickers",
-                        self._day.date(), len(self.opens), len(self._tickers))
-        return append_session_open(daily, self.opens.get(str(ticker).upper()), self._day)
 
 
 def _ticker_meta_or_none():
@@ -400,9 +376,9 @@ class MomentumLiveRunner:
         # the structural check that would have caught it immediately.
         ctx_4h = _load_context_4h()
         panel_tickers = feature_universe(tickers)
-        daily_loader = SessionOpenDailyLoader(panel_tickers)
+        daily_loader = SessionOpenDailyLoader(panel_tickers, base=_load_daily)
         result = build_live_feature_panel_4h(
-            tickers=panel_tickers, load_4h_bars=load_4h, load_1d_bars=daily_loader,
+            tickers=panel_tickers, load_4h_bars=load_4h_for_scoring, load_1d_bars=daily_loader,
             ctx_4h=ctx_4h, tail=1, ticker_meta=_ticker_meta_or_none(),
         )
         if result.panel.empty:

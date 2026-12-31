@@ -31,23 +31,17 @@ def app(monkeypatch):
 
 
 def _install_build(app, monkeypatch, *, duration: float, calls: list):
-    """Make the real ``_build_scan`` run against a runner that just sleeps.
+    """Make the real ``_build_scan`` run against a scan process that just sleeps.
 
     Deliberately NOT a patch of ``_build_scan`` itself: the bug lived in that
     method's stamping, so the tests have to execute it.
     """
-    class FakeRunner:
-        def __init__(self, **kw):
-            calls.append(time.time())
+    def fake_scan(top_k):
+        calls.append(time.time())
+        time.sleep(duration)
+        return [{"rank": 1, "ticker": "MRNA", "expansion": 1.25, "trigger": "4h_break", "close": 42.0}]
 
-        def evaluate_now(self):
-            time.sleep(duration)
-            return [{"rank": 1, "ticker": "MRNA", "expansion_score": 1.25,
-                     "trigger_rule": "4h_break", "bar_close": 42.0}]
-
-    stub = types.ModuleType("strategies.momentum_expansion.live.runner")
-    stub.MomentumLiveRunner = FakeRunner
-    monkeypatch.setitem(sys.modules, "strategies.momentum_expansion.live.runner", stub)
+    monkeypatch.setattr(md, "run_scan_subprocess", fake_scan)
 
 
 def test_scan_returns_without_waiting_for_the_build(app, monkeypatch):
@@ -120,3 +114,41 @@ def test_expired_cache_is_served_while_it_refreshes(app, monkeypatch):
     assert out["stale"] is True
     assert out["building"] is True
     assert out["age_s"] >= 0.5
+
+
+def test_scan_picks_formats_the_runner_triggers_and_never_trades(monkeypatch):
+    seen = {}
+
+    class FakeRunner:
+        def __init__(self, **kw):
+            seen.update(kw)
+
+        def evaluate_now(self):
+            return [{"rank": i, "ticker": t, "expansion_score": 1.23456, "trigger_rule": "4h_break",
+                     "bar_close": 42.0} for i, t in enumerate(["MRNA", "AMD", "MU"], start=1)]
+
+    stub = types.ModuleType("strategies.momentum_expansion.live.runner")
+    stub.MomentumLiveRunner = FakeRunner
+    monkeypatch.setitem(sys.modules, "strategies.momentum_expansion.live.runner", stub)
+
+    picks = md.scan_picks(2)
+    assert seen == {"auto_trade": False}
+    assert picks[0] == {"rank": 1, "ticker": "MRNA", "expansion": 1.235, "trigger": "4h_break", "close": 42.0}
+    assert len(picks) == 2
+
+
+def test_scan_runs_in_another_process_and_reports_its_failure(monkeypatch):
+    """In-process it shared the GIL with the live bar consumers (2026-12-15, 12-18)."""
+    def fake_run(argv, **kw):
+        assert argv[1:3] == ["-m", "UI.momentum_dashboard"]
+        out = argv[argv.index("--scan-out") + 1]
+        if argv[-1] == "3":
+            with open(out, "w") as fh:
+                fh.write('[{"ticker": "MRNA"}]')
+            return types.SimpleNamespace(returncode=0, stdout="")
+        return types.SimpleNamespace(returncode=1, stdout="boom")
+
+    monkeypatch.setattr(md.subprocess, "run", fake_run)
+    assert md.run_scan_subprocess(3) == [{"ticker": "MRNA"}]
+    with pytest.raises(RuntimeError, match="boom"):
+        md.run_scan_subprocess(4)

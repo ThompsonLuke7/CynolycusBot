@@ -866,3 +866,28 @@ Writeup [Alpaca paper-account performance audit, December 15–23](./daily_live_
 - Alpaca, Trading API [Get Account](https://docs.alpaca.markets/us/reference/getaccount-1), paper endpoint read December 24, 2026. Order-by-ID lookups (alpaca-py `get_order_by_id`) for the three Dec 18 liquidation orders; documentation page for that endpoint not consulted (link incomplete).
 - Alpaca, Market Data API [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars): raw SIP daily closes (SPY, QQQ, IWM, IWC, held names) and Dec 18 1-minute bars (NTSK, S, DELL), retrieved December 24, 2026.
 - Alpaca, [Options Trading Overview](https://docs.alpaca.markets/us/docs/options-trading-overview) and [Options Expiration & 0 DTE FAQ](https://docs.alpaca.markets/us/docs/options-expiration-0-dte-faq), undated documentation accessed December 24, 2026: expiry-day evaluation from 3:30 pm ET and best-efforts liquidation of ITM options the account cannot exercise.
+
+## 2026-12-29 — Alpaca paper-account follow-up, December 24–28
+
+Writeup [Alpaca paper-account follow-up, December 24–28](./daily_live_reports/2026-12-24_to_2026-12-28.md).
+
+- Alpaca, Market Data API [Historical Bars](https://docs.alpaca.markets/us/reference/stockbars): raw SIP daily closes for SPY, QQQ, IWM, IWC, December 22–28, 2026; retrieved December 29, 2026.
+- Alpaca, Trading API [Get Account](https://docs.alpaca.markets/us/reference/getaccount-1): paper endpoint, read December 29, 2026.
+
+## 2026-12-30 — Catching big winners: cheap options and separability
+
+Writeup: [Can we catch the big winners?](./tail_capture_2026-12-29/README.md).
+
+- Goyal & Saretto (2009), *Cross-section of option returns and volatility*, Journal of Financial Economics 94(2): [abstract](https://ideas.repec.org/a/eee/jfinec/v94y2009i2p310-326.html). Abstract only.
+- 0DTE SPX variance risk premium working paper, SSRN 4641356. **Incomplete:** seen in a search summary; title and authors not verified.
+- Data: Databento OPRA cbbo-1m; [Alpaca historical option bars](https://docs.alpaca.markets/us/reference/optionbars).
+
+Writeup: [Big-win book](./big_win_book_2026-12-30/README.md).
+
+- No external papers. Data: [Alpaca historical option bars](https://docs.alpaca.markets/us/reference/optionbars), [Alpaca stock bars](https://docs.alpaca.markets/us/reference/stockbars), Schwab option chains recorded by this repo.
+
+### Runner study (2026-12-30): [writeup](big_win_runners_2026-12-30/README.md)
+- [Alpaca historical option bars](https://docs.alpaca.markets/reference/optionbars), Alpaca (data).
+- [OPRA.PILLAR consolidated option quotes](https://databento.com/datasets/OPRA.PILLAR), Databento (data).
+- [EDGAR APIs: company facts, submissions, 8-K exhibits](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), U.S. SEC (data).
+- Yahoo Finance earnings calendar, unofficial endpoint, no stable citation page (data; incomplete source details).

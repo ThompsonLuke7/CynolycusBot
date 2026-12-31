@@ -72,3 +72,31 @@ def test_client_account_partition_is_not_silently_paper_for_live():
         _trading_base = "https://paper-api.alpaca.markets"
     assert account_label_for_client(LiveClient()) == "live"
     assert account_label_for_client(PaperClient()) == "paper"
+
+
+def test_an_unattributed_fill_keeps_failing_after_it_leaves_the_fetch_window(tmp_path):
+    """2026-12-28: three unowned broker sales aged out of the 7-day window and the
+    certificate turned PASS with nothing resolved."""
+    from datetime import datetime, timedelta, timezone
+
+    from core.broker_fill_reconciliation import reconcile_account, register_order_ownership
+
+    when = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+    fill = {"id": "f1", "order_id": "o1", "symbol": "NTSK", "side": "sell", "qty": "21",
+            "price": "9", "transaction_time": when}
+
+    class Client:
+        fills = [fill]
+
+        def get_account_activities(self, **kw):
+            return self.fills
+
+    client = Client()
+    assert reconcile_account(client, root=tmp_path)["status"] == "FAIL"
+    client.fills = []                                        # aged out of the broker query
+    cert = reconcile_account(client, root=tmp_path)
+    assert cert["status"] == "FAIL" and [f["id"] for f in cert["unattributed_fills"]] == ["f1"]
+
+    register_order_ownership(order_id="o1", module="momentum_expansion", symbol="NTSK", side="sell",
+                             qty=21, route="option", root=tmp_path, ledger="none")
+    assert reconcile_account(client, root=tmp_path)["status"] == "PASS"

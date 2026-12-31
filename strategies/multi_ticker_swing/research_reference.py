@@ -64,6 +64,36 @@ def _meta_for(ticker: str, universe: pd.DataFrame, enc: tuple[dict, dict, dict])
     return {**meta, **(training_meta(ticker) or {})}
 
 
+def news_as_served(keys: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """News features for (ticker, date) ``keys`` as the live rows had them.
+
+    The news file's daily rows are rewritten as late articles arrive, so a later rebuild
+    disagrees with a correct live row. Each session is joined to the snapshot saved with its
+    live context rows (refresh_daily_context.snapshot_news_signal: the last one taken before
+    09:30 ET). Sessions without a snapshot are left out and keep the current file's values."""
+    from strategies.multi_ticker_swing.live.refresh_daily_context import NEWS_SNAPSHOT_DIR
+    from strategies.multi_ticker_swing.models import export_for_colab as ex
+
+    snaps = sorted((pd.to_datetime(p.stem.split("_taken_")[1], format="%Y%m%dT%H%M%SZ", utc=True), p)
+                   for p in NEWS_SNAPSHOT_DIR.glob("asof_*_taken_*.parquet"))
+    out, cols, current = [], [], None
+    for day, group in keys.groupby("date"):
+        opened = (pd.Timestamp(day).tz_localize(NY) + pd.Timedelta(hours=9, minutes=30)).tz_convert("UTC")
+        path = next((p for taken, p in reversed(snaps) if taken < opened), None)
+        if path is None:
+            continue
+        snap = pd.read_parquet(path)
+        if current is None:
+            current = pd.read_parquet(ex.NEWS_CATALYST_SIGNAL)
+            current["timestamp"] = pd.to_datetime(current["timestamp"], utc=True)
+        snap["timestamp"] = pd.to_datetime(snap["timestamp"], utc=True)
+        older = current[current["timestamp"] < snap["timestamp"].min()]     # snapshots keep 14 days
+        joined, cols, _ = ex._join_news_context(group[["ticker", "date"]].copy(),
+                                                pd.concat([older, snap], ignore_index=True))
+        out.append(joined[["ticker", "date"] + cols])
+    return (pd.concat(out, ignore_index=True) if out else pd.DataFrame(columns=["ticker", "date"])), cols
+
+
 def build_reference(keys: pd.DataFrame, *,
                     fetch: Callable[[str, pd.Timestamp, pd.Timestamp], pd.DataFrame] = fetch_research_30m,
                     daily_context: bool = True) -> tuple[pd.DataFrame, dict]:
@@ -141,7 +171,15 @@ def build_reference(keys: pd.DataFrame, *,
         info["daily_context_sources"] = sources
         ref["date"] = ex._norm_date(ref["bar_ts"])
         ref = ref.drop(columns=[c for c in cols if c in ref.columns])
-        ref = ref.merge(ctx_df[["ticker", "date"] + cols], on=["ticker", "date"], how="left").drop(columns=["date"])
+        ref = ref.merge(ctx_df[["ticker", "date"] + cols], on=["ticker", "date"], how="left")
+        served, news_cols = news_as_served(ref[["ticker", "date"]].drop_duplicates())
+        info["news_snapshot_sessions"] = int(served["date"].nunique())
+        if news_cols:
+            j = ref[["ticker", "date"]].merge(served.assign(_served=True), on=["ticker", "date"], how="left")
+            hit = j["_served"].eq(True).to_numpy()
+            for c in [c for c in news_cols if c in ref.columns]:
+                ref[c] = np.where(hit, pd.to_numeric(j[c], errors="coerce"), pd.to_numeric(ref[c], errors="coerce"))
+        ref = ref.drop(columns=["date"])
     for c in ref.columns:
         if c not in ("bar_ts", "ticker") and ref[c].dtype == object:
             ref[c] = pd.to_numeric(ref[c], errors="coerce")

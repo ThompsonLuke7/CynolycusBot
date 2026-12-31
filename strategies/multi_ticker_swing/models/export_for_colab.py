@@ -20,6 +20,8 @@ import pyarrow.parquet as pq
 
 from signals.location_features import add_daily_high_low_gap_features, add_liquidity_zone_features
 from signals.meta_context.build_meta_ranker_matrix import (
+    THEME_MAX_CARRY_DAYS,
+    load_dynamic_theme_features,
     CALENDAR_MACRO_COLS,
     NEWS_CATALYST_COLS,
     _join_calendar_macro_features,
@@ -41,8 +43,6 @@ EXPORT_DIR = TRAINING_MATRIX.parent.parent / "training_export"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 NEWS_CATALYST_SIGNAL = REPO_ROOT / "signals/meta_context/data/processed/news_catalyst_signal.parquet"
 CBOE_OPTIONS_SUMMARY = REPO_ROOT / "signals/news/data/processed/cboe_options_summary.parquet"
-DYNAMIC_THEME_FEATURES_HISTORY = REPO_ROOT / "themes/dynamic_theme/outputs/ticker_theme_features_history.parquet"
-DYNAMIC_THEME_FEATURES = REPO_ROOT / "themes/dynamic_theme/outputs/ticker_theme_features.parquet"
 
 THEME_CONTEXT_COLS = [
     "primary_theme_rank",
@@ -139,11 +139,14 @@ def _daily_context_keys(df: pd.DataFrame) -> pd.DataFrame:
     return keys[["ticker", "date"]].drop_duplicates().reset_index(drop=True)
 
 
-def _join_news_context(keys: pd.DataFrame) -> tuple[pd.DataFrame, list[str], str | None]:
+def _join_news_context(keys: pd.DataFrame,
+                       news: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[str], str | None]:
+    """News as-of the prior day; ``news`` replaces the current signal file (a dated snapshot)."""
     cols = [c for c in NEWS_CATALYST_COLS if c != "news_catalyst_score_std"]
-    if not NEWS_CATALYST_SIGNAL.exists():
-        return keys.copy(), [], None
-    news = pd.read_parquet(NEWS_CATALYST_SIGNAL)
+    if news is None:
+        if not NEWS_CATALYST_SIGNAL.exists():
+            return keys.copy(), [], None
+        news = pd.read_parquet(NEWS_CATALYST_SIGNAL)
     if news.empty or not {"timestamp", "ticker"}.issubset(news.columns):
         return keys.copy(), [], str(NEWS_CATALYST_SIGNAL)
 
@@ -192,10 +195,10 @@ def _join_cboe_context(keys: pd.DataFrame) -> tuple[pd.DataFrame, list[str], str
 
 
 def _join_theme_context(keys: pd.DataFrame) -> tuple[pd.DataFrame, list[str], str | None]:
-    path = DYNAMIC_THEME_FEATURES_HISTORY if DYNAMIC_THEME_FEATURES_HISTORY.exists() else DYNAMIC_THEME_FEATURES
-    if not path.exists():
+    loaded = load_dynamic_theme_features()
+    if loaded is None:
         return keys.copy(), [], None
-    theme = pd.read_parquet(path)
+    theme, path = loaded
     if theme.empty or not {"ticker", "date"}.issubset(theme.columns):
         return keys.copy(), [], str(path)
 
@@ -209,8 +212,12 @@ def _join_theme_context(keys: pd.DataFrame) -> tuple[pd.DataFrame, list[str], st
         .last()
         .sort_values(["ticker", "date"])
     )
+    theme["_source_date"] = theme["date"]
     out = _asof_prior_day_ticker(keys, theme)
-    return out, feature_cols, str(path)
+    # Same staleness rule as Meta's join; no training row is older than 4 days.
+    stale = (out["date"] - out["_source_date"]).dt.days > THEME_MAX_CARRY_DAYS
+    out.loc[stale, feature_cols] = np.nan
+    return out.drop(columns="_source_date"), feature_cols, str(path)
 
 
 def _add_context_features(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], dict[str, str | None]]:

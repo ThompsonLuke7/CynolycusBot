@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Iterable, Mapping
 from zoneinfo import ZoneInfo
 
-from core.calendar import is_trading_day, next_trading_day, prev_trading_day
+from core.calendar import is_early_close, is_trading_day, next_trading_day, prev_trading_day
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_READINESS_PATH = _REPO_ROOT / "Data/readiness/latest_success.json"
@@ -170,6 +170,22 @@ def write_intraday_bars_stamp(*, end: datetime, tickers: int, errors: int, scope
     return payload
 
 
+def is_half_day_after_hours_bar(bar_start: datetime) -> bool:
+    """True for the 14:00 ET 4H bar of a 13:00-close session: after-hours prints only.
+
+    Never a decision bar. The Meta training matrix holds 0-2 names on these bars, and about
+    1,000 of 2,800 names print on one, so on 2026-12-24 Meta and HTF ranked 835 names on
+    after-hours prints and momentum ranked the 1,777 names that had none.
+    """
+    start_et = bar_start.astimezone(_ET)
+    return start_et.time() >= time(13, 30) and is_early_close(start_et.date())
+
+
+def _last_decision_bar_end(day) -> datetime:
+    """End of the last 4H bar of ``day`` a decision may score."""
+    return datetime.combine(day, _FIRST_4H_BAR_END if is_early_close(day) else _RTH_CLOSE, tzinfo=_ET)
+
+
 def required_intraday_bars_end(now: datetime | None = None) -> datetime:
     """Instant the hourly cache must be fetched through for a 4H decision at ``now``.
 
@@ -177,16 +193,17 @@ def required_intraday_bars_end(now: datetime | None = None) -> datetime:
     (needs the 13:00-14:00 hour); from 16:00 it is today's 14:00 bar, needed through
     the 16:00 close. The 16:00-17:00 ET bucket the research bar also holds cannot be
     fetched by a 16:25 pass and is a known, separate parity gap. Before 14:00, or on a
-    non-trading day, it is the previous session through its close.
+    non-trading day, it is the previous session's last decision bar. A half-day has only
+    its 10:00 bar (see is_half_day_after_hours_bar).
     """
     now_et = (now or datetime.now(timezone.utc)).astimezone(_ET)
     today = now_et.date()
     if is_trading_day(today) and now_et.time() >= _RTH_CLOSE:
-        target = datetime.combine(today, _RTH_CLOSE, tzinfo=_ET)
+        target = _last_decision_bar_end(today)
     elif is_trading_day(today) and now_et.time() >= _FIRST_4H_BAR_END:
         target = datetime.combine(today, _FIRST_4H_BAR_END, tzinfo=_ET)
     else:
-        target = datetime.combine(prev_trading_day(today), _RTH_CLOSE, tzinfo=_ET)
+        target = _last_decision_bar_end(prev_trading_day(today))
     return target.astimezone(timezone.utc)
 
 

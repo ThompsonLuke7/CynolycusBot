@@ -132,3 +132,14 @@ def test_econ_calendar_fails_when_one_kind_of_event_runs_out(tmp_path, monkeypat
     cal[cal["event"] != NFP_EVENT].to_parquet(path, index=False)
     check = aa.check_econ_calendar(date(2026, 12, 14))
     assert check.status == "FAIL" and NFP_EVENT in check.detail
+
+
+def test_market_wide_value_is_one_observation(profile):
+    """The 10y yield printing the same value twice is not a frozen feed; a week of it is."""
+    same = lambda day: _live(day, seed=1, vix_z=5.04)  # noqa: E731
+    prof = {"features": {"vix_z": {**profile["features"]["vix_z"], "unchanged": 0.09, "q001": 0.0, "q999": 9.0}}}
+    live, prev = same("2025-09-10"), same("2025-09-09")
+    moved = [_live("2025-09-08", seed=3)]
+    stuck = [same(d) for d in ("2025-09-08", "2025-09-05")]
+    assert _flagged(drift_flags(live, prev, prof, multi_name=True, earlier=lambda: moved)) == {}
+    assert _flagged(drift_flags(live, prev, prof, multi_name=True, earlier=lambda: stuck)) == {"frozen": ["vix_z"]}

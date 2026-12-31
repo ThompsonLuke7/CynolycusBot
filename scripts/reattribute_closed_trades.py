@@ -64,6 +64,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from core.broker_fill_reconciliation import register_order_ownership  # noqa: E402
 from core.live_4h_exec import closed_trade_record, parse_occ_expiry, route_for_symbol  # noqa: E402
 
 REASON = "reattributed_to_entry_owner"
@@ -330,6 +331,14 @@ def apply_plan(plan: dict, root: Path, account: str, stamp: str) -> None:
         with (source_dir / "ledger_repairs.jsonl").open("a") as fh:
             fh.write(json.dumps({**repair, "module": plan["source"], "to_module": plan["dest"],
                                  "row": plan["row"]}, default=str, allow_nan=False) + "\n")
+    elif row.get("order_id"):
+        # The broker sent this exit itself, so no module registered it and the fill
+        # certificate reports it as unattributed. ledger="none": there is no
+        # exit_fills row to compare the fill with.
+        register_order_ownership(
+            order_id=row["order_id"], module=plan["dest"], symbol=row["order_symbol"], side="sell",
+            qty=row["qty"], route=row["route"], entry_avg_price=row["entry_avg_price"],
+            reason=row["exit_reason"], account_label=account, root=root, ledger="none")
     row["ledger_repair"] = repair
     with _locked(dest_ledger):
         repair["dest_backup"] = _backup(dest_ledger, stamp)

@@ -364,6 +364,25 @@ fi
   if [ "$LEVEL_FADE_STATUS" -ne 0 ]; then
     echo "[$(ts)] WARNING: level-fade shadow trader failed (exit=$LEVEL_FADE_STATUS); research only, readiness unaffected"
   fi
+  # Big-win shadow book (strategies/big_win_shadow/README.md, rule bigwin@1): after the last session of
+  # each week, logs which calls the frozen study models would pick; settles them after expiry.
+  # Research only: no orders, no account access. Most nights it has nothing to do.
+  run_timed "post: big-win shadow book" \
+    "${READINESS_BIG_WIN_TIMEOUT_SECONDS:-1200}" \
+    "$PYTHON" -u -m strategies.big_win_shadow.run --auto
+  BIG_WIN_STATUS=$?
+  if [ "$BIG_WIN_STATUS" -ne 0 ]; then
+    echo "[$(ts)] WARNING: big-win shadow book failed (exit=$BIG_WIN_STATUS); research only, readiness unaffected"
+  fi
+  # Runner shadow log (strategies/big_win_shadow/runner.py, rule runner@2): stocks that beat estimates with
+  # sales up 20%+, slightly out-of-the-money calls. Uses the bars the step above saved. No orders, no account access.
+  run_timed "post: runner shadow log" \
+    "${READINESS_RUNNER_TIMEOUT_SECONDS:-1200}" \
+    "$PYTHON" -u -m strategies.big_win_shadow.runner --auto
+  RUNNER_STATUS=$?
+  if [ "$RUNNER_STATUS" -ne 0 ]; then
+    echo "[$(ts)] WARNING: runner shadow log failed (exit=$RUNNER_STATUS); research only, readiness unaffected"
+  fi
   echo "[$(ts)] nightly_data_readiness.sh complete status=$STATUS"
 } >> "$LOG_FILE" 2>&1
 

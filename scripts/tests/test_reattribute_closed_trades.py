@@ -223,6 +223,8 @@ def test_an_unbooked_broker_exit_is_written_for_the_entry_owner(adopted):
     assert row["realized_pnl"] == pytest.approx((0.59 - 0.51) * 19 * 100)
     assert (row["order_id"], row["entry_order_id"]) == (SELL, BUY)
     assert row["exit_reason"] == "booked_from_broker_fill"
+    (owner,) = _rows(root, "broker_reconciliation/paper", "order_registry.jsonl")
+    assert (owner["order_id"], owner["module"], owner["ledger"]) == (SELL, "intraday_structure", "none")
 
 
 def test_an_exit_already_in_a_ledger_is_not_booked_again(adopted):

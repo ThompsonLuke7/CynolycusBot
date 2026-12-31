@@ -989,6 +989,9 @@ class SwingLiveRunner:
         self._stop_event.set()
         if getattr(self, "_scan_batcher", None) is not None:
             self._scan_batcher.stop()
+        close_worker = getattr(getattr(self, "_scanner", None), "close", None)
+        if close_worker is not None:
+            close_worker()
         # Best-effort wake the queue.get
         try:
             self._bar_queue.put_nowait({"_sentinel": True})

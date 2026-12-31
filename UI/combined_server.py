@@ -708,6 +708,24 @@ def _run_premarket_plan() -> None:
     logger.info("Pre-open plan: finished (exit=%s)", result.returncode)
 
 
+def _run_public_site_export() -> None:
+    """Refresh research.cynolycus.net's performance and sources pages. This pushes to a public site."""
+    import subprocess
+
+    repo_root = Path(__file__).resolve().parents[1]
+    argv = [sys.executable, "-m", "scripts.public_site.export", "--publish"]
+    env = {**os.environ, "PYTHONPATH": str(repo_root), "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        result = subprocess.run(argv, cwd=str(repo_root), env=env, timeout=600, capture_output=True, text=True)
+    except subprocess.TimeoutExpired:
+        logger.error("Public site update timed out after 10 minutes")
+        return
+    if result.returncode:
+        logger.error("Public site update failed (exit %s): %s", result.returncode, result.stderr.strip()[-600:])
+    else:
+        logger.info("Public site update: %s", result.stdout.strip().splitlines()[-1])
+
+
 def _run_intraday_market_state() -> None:
     """Append the newest 30-minute intraday market state (SPY/QQQ range state).
 
@@ -1998,6 +2016,14 @@ def run_combined(
         os.environ.get("PREMARKET_PLAN_TIMES", "09:00"),
         _run_premarket_plan,
         label="Pre-open plan", tag="READ-ONLY",
+    )
+
+    # Public site: once a trading day, before the open. Alpaca posts a session's
+    # end-of-day value overnight. Set the env var to "" to disable.
+    public_site_schedulers = _schedule_loop(
+        os.environ.get("PUBLIC_SITE_TIMES", "08:30"),
+        _run_public_site_export,
+        label="Public site update", tag="PUBLISHES", trading_days_only=True,
     )
 
     # Intraday market state: 16 min after each 30-minute clock (SIP bars arrive

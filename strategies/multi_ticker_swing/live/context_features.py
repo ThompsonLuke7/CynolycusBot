@@ -99,16 +99,31 @@ class DailyContextLookup:
     ticker/date). A row older than ``max_age_days`` before the bar is NOT served: the
     export ends 2026-06-03 and serving its last row made every November decision use
     June earnings/treasury/news/theme values. Missing context is NaN (the model's
-    missing-value path), and the gap is logged once."""
+    missing-value path), and the gap is logged once.
+
+    The files are re-read when they change: the nightly refresh rewrites the live file while
+    a server that runs overnight keeps this object."""
 
     def __init__(self, path: Path | str = TRAINING_DAILY_CONTEXT, live_path: Path | str | None = LIVE_DAILY_CONTEXT,
                  max_age_days: int = MAX_CONTEXT_AGE_DAYS) -> None:
         self._max_age = pd.Timedelta(days=max_age_days)
+        self._paths = [Path(p) for p in (path, live_path) if p is not None]
+        self._load()
+
+    def _file_versions(self) -> tuple:
+        return tuple(p.stat().st_mtime_ns if p.exists() else None for p in self._paths)
+
+    def reload_if_changed(self) -> None:
+        if self._file_versions() != self._versions:
+            self._load()
+
+    def _load(self) -> None:
         self._warned_stale = False
-        frames = [pd.read_parquet(p) for p in (path, live_path) if p is not None and Path(p).exists()]
+        self._versions = self._file_versions()
+        frames = [pd.read_parquet(p) for p in self._paths if p.exists()]
         self._ok = bool(frames)
         if not self._ok:
-            logger.warning("DailyContextLookup: %s missing — daily context served as NaN", path)
+            logger.warning("DailyContextLookup: %s missing — daily context served as NaN", self._paths[0])
             self._df = pd.DataFrame()
             self._cols: list[str] = []
             return

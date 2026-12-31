@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 import pandas as pd
+from dotenv import load_dotenv
 
 from signals.events.forward_guidance.data.sec_client import SecClient, html_to_text
 
@@ -58,13 +59,14 @@ def pick_exhibit(index_items: list[dict]) -> str | None:
     return None
 
 
-def fetch_ticker(sec: SecClient, ticker: str, cik: str, done: set[str]) -> list[dict]:
+def fetch_ticker(sec: SecClient, ticker: str, cik: str, done: set[str], since: str | None = None) -> list[dict]:
     rows = []
     try:
-        filings = sec.all_submission_filings(cik)
+        # The recent page alone covers a refresh; older pages are only needed for the first full pull.
+        filings = sec.all_submission_filings(cik, include_archives=since is None)
     except Exception as exc:  # noqa: BLE001
         return [{"ticker": ticker, "cik": cik, "status": f"submissions_error: {exc}"[:200]}]
-    for _, f in earnings_8ks(filings).iterrows():
+    for _, f in earnings_8ks(filings, since or START).iterrows():
         acc = str(f["accessionNumber"])
         if acc in done:
             continue
@@ -116,8 +118,10 @@ def main() -> None:
     ap.add_argument("--min-interval", type=float, default=0.12,
                     help="seconds between SEC requests; raise it when sharing the 10 req/s budget "
                          "with the live server's forward-guidance feed (503s otherwise)")
+    ap.add_argument("--since", help="only filings from this date on (YYYY-MM-DD): a quick refresh")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    load_dotenv(REPO / ".env")  # SEC_USER_AGENT, set by the owner
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     meta = SecClient(cache_dir=META_CACHE, min_interval_s=args.min_interval)
     sec = SecClient(min_interval_s=args.min_interval)  # uncached: submissions/index JSON are not worth keeping
@@ -128,7 +132,7 @@ def main() -> None:
     pairs = universe_map(meta, args.tickers)
     buf: list[dict] = []
     for i, (t, cik) in enumerate(pairs, 1):
-        buf.extend(fetch_ticker(sec, t, cik, done))
+        buf.extend(fetch_ticker(sec, t, cik, done, args.since))
         if i % 50 == 0 or i == len(pairs):
             _write_manifest(buf)
             buf = []

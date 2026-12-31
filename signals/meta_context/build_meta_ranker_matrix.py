@@ -235,6 +235,27 @@ def _asof_prior_day_ticker(spine: pd.DataFrame, right: pd.DataFrame) -> pd.DataF
     return merged.set_index("index").sort_index()
 
 
+def load_dynamic_theme_features() -> tuple[pd.DataFrame, Path] | None:
+    """Every published theme row: the frozen history plus the weekly file's newer dates.
+
+    The history file ends 2026-06-02; the weekly refresh writes only the current file. The
+    30m swing context read the history alone, so it served June themes until 2026-12-30.
+    None when neither file exists.
+    """
+    path = DYNAMIC_THEME_FEATURES_HISTORY if DYNAMIC_THEME_FEATURES_HISTORY.exists() else DYNAMIC_THEME_FEATURES
+    if not path.exists():
+        return None
+    dtf = pd.read_parquet(path)
+    dtf["date"] = pd.to_datetime(dtf["date"]).dt.normalize()
+    if path == DYNAMIC_THEME_FEATURES_HISTORY and DYNAMIC_THEME_FEATURES.exists():
+        current = pd.read_parquet(DYNAMIC_THEME_FEATURES)
+        current["date"] = pd.to_datetime(current["date"]).dt.normalize()
+        missing_dates = set(current["date"].unique()) - set(dtf["date"].unique())
+        if missing_dates:
+            dtf = pd.concat([dtf, current[current["date"].isin(missing_dates)]], ignore_index=True)
+    return dtf, path
+
+
 def join_theme_context(spine: pd.DataFrame, *, verbose: bool = True) -> tuple[pd.DataFrame, list[str]]:
     """Join dynamic theme context as-of the prior day, nulling stale carry-forward.
 
@@ -249,8 +270,8 @@ def join_theme_context(spine: pd.DataFrame, *, verbose: bool = True) -> tuple[pd
     ticker's primary theme, used by the cross-context groupby) followed by the
     numeric context features.
     """
-    path = DYNAMIC_THEME_FEATURES_HISTORY if DYNAMIC_THEME_FEATURES_HISTORY.exists() else DYNAMIC_THEME_FEATURES
-    if not path.exists():
+    loaded = load_dynamic_theme_features()
+    if loaded is None:
         if verbose:
             print("  WARNING: dynamic_theme features not found — theme context will be NaN")
         spine["theme"] = np.nan
@@ -260,17 +281,9 @@ def join_theme_context(spine: pd.DataFrame, *, verbose: bool = True) -> tuple[pd
         spine["theme_days_since_refresh"] = np.nan
         return spine, ["theme"] + numeric + ["theme_days_since_refresh"]
 
+    dtf, path = loaded
     if verbose:
-        print(f"  loading from {path.name} ...")
-    dtf = pd.read_parquet(path)
-    dtf["date"] = pd.to_datetime(dtf["date"]).dt.normalize()
-    # If both history and current-day exist, append current-day for any missing dates
-    if path == DYNAMIC_THEME_FEATURES_HISTORY and DYNAMIC_THEME_FEATURES.exists():
-        today_dtf = pd.read_parquet(DYNAMIC_THEME_FEATURES)
-        today_dtf["date"] = pd.to_datetime(today_dtf["date"]).dt.normalize()
-        missing_dates = set(today_dtf["date"].unique()) - set(dtf["date"].unique())
-        if missing_dates:
-            dtf = pd.concat([dtf, today_dtf[today_dtf["date"].isin(missing_dates)]], ignore_index=True)
+        print(f"  loaded {path.name} ...")
     # Rename primary_theme → theme so cross-context groupby still works
     dtf = dtf.rename(columns={"primary_theme": "theme"})
     dtf["theme_source_date"] = dtf["date"]

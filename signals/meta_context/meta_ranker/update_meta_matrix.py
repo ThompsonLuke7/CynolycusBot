@@ -29,8 +29,16 @@ import pandas as pd
 
 warnings.filterwarnings("ignore")
 
-from core.live_readiness import four_hour_bar_end, intraday_bars_fetched_through
+from core.live_readiness import (
+    four_hour_bar_end,
+    intraday_bars_fetched_through,
+    is_half_day_after_hours_bar,
+)
+from core.shared_universe.universe import shared_tickers
 from strategies.momentum_expansion.config.momentum_config import CONTEXT_TICKERS, SECTOR_ETFS
+from strategies.momentum_expansion.data.session_open import SessionOpenDailyLoader
+from strategies.momentum_expansion.data.universe import filter_context_only_tickers
+from strategies.momentum_expansion.features.feature_matrix_4h import research_ticker_meta
 from strategies.momentum_expansion.features.live_feature_panel_4h import (
     assert_manifest_coverage,
     build_live_feature_panel_4h,
@@ -57,7 +65,6 @@ def _atomic_to_parquet(df: pd.DataFrame, out_path, **kwargs) -> None:
     df.to_parquet(tmp, **kwargs)
     tmp.replace(out_path)
 MATRIX = HERE / "meta_ranker_matrix.parquet"
-UNIVERSE = REPO / "Data/shared/universe/shared_universe.csv"
 ROLL_DAYS = 400  # rolling window kept in the matrix (long-lookback features need ~1yr)
 REFERENCE_BAR_TICKERS = ("SPY", "QQQ")
 
@@ -107,6 +114,10 @@ def rebuild_staleness_reason(
 #: Bars sampled to establish the expected per-bar breadth of the matrix.
 _BREADTH_LOOKBACK_BARS = 40
 
+#: Coverage bar for a half-day's 14:00 ET bar. The session closed at 13:00, so it holds only
+#: after-hours prints: 927 names on 2026-11-27 and 914 on 12-24, against ~2,800 normally.
+_HALF_DAY_MIN_FRACTION = 0.15
+
 
 def last_covered_timestamp(
     existing: pd.DataFrame, *, min_fraction: float = 0.5
@@ -128,6 +139,11 @@ def last_covered_timestamp(
     median breadth of the last ``_BREADTH_LOOKBACK_BARS`` bars. On a matrix
     whose bars are all genuinely thin this degrades to the newest bar, which is
     the old behaviour.
+
+    A half-day's 14:00 ET bar has its own, lower bar (_HALF_DAY_MIN_FRACTION). Under the
+    normal rule it never counted, so every run until the next full bar rebuilt the whole
+    panel (~9 min) to add nothing: on 2026-12-28 four such passes pushed the real bar to
+    14:41:52 and HTF's 14:25 run had already given up at 14:40.
     """
     if existing.empty:
         return None
@@ -135,7 +151,11 @@ def last_covered_timestamp(
     expected = float(counts.tail(_BREADTH_LOOKBACK_BARS).median())
     if not expected > 0:
         return counts.index[-1]
-    covered = counts[counts >= min_fraction * expected]
+    need = pd.Series(min_fraction * expected, index=counts.index)
+    recent = counts.index[-_BREADTH_LOOKBACK_BARS:]
+    half_day = [ts for ts in recent if is_half_day_after_hours_bar(pd.Timestamp(ts))]
+    need.loc[half_day] = min(min_fraction, _HALF_DAY_MIN_FRACTION) * expected
+    covered = counts[counts >= need]
     return covered.index[-1] if len(covered) else None
 
 
@@ -147,11 +167,15 @@ def complete_bars_only(panel: pd.DataFrame, *, fetched_through, now=None) -> pd.
     13:00 hour: Meta and HTF then scored that row at 14:20/14:25. Keep a bar only when
     the last successful universe catch-up (``core.live_readiness`` stamp) fetched through
     its end. Without a stamp, fall back to the wall clock less the SIP delay.
+
+    A half-day's 14:00 ET bar (after-hours prints only) is never kept: it is not a
+    decision bar (core.live_readiness.is_half_day_after_hours_bar).
     """
     if panel.empty:
         return panel
     fetched_through = _complete_cutoff(fetched_through, now=now)
     starts = pd.DatetimeIndex(panel.index.get_level_values(0)).unique()
+    starts = starts[[not is_half_day_after_hours_bar(ts) for ts in starts]]
     ok = {ts for ts in starts if four_hour_bar_end(pd.Timestamp(ts).to_pydatetime()) <= fetched_through}
     dropped = [ts for ts in starts if ts not in ok]
     if dropped:
@@ -182,7 +206,8 @@ def _latest_reference_bar_timestamp(*, fetched_through=None, now=None) -> pd.Tim
         if bars is not None and not bars.empty:
             stamps = pd.to_datetime(bars["timestamp"], utc=True)
             done = [ts for ts in stamps.tail(8)
-                    if four_hour_bar_end(pd.Timestamp(ts).to_pydatetime()) <= cutoff]
+                    if four_hour_bar_end(pd.Timestamp(ts).to_pydatetime()) <= cutoff
+                    and not is_half_day_after_hours_bar(ts)]
             if done:
                 latest.append(max(done))
     return max(latest) if latest else None
@@ -198,6 +223,15 @@ def _load_4h_for_panel(ticker: str) -> pd.DataFrame:
 def _load_1d_for_panel(ticker: str) -> pd.DataFrame | None:
     b = _read_bars(BARS_1D / f"{ticker}.parquet")
     return None if b is None else b.set_index("timestamp")
+
+
+def matrix_universe() -> list[str]:
+    """The names the research file ranks over: shared eligible, minus context-only ETFs.
+
+    The xsec_* ranks depend on who is in the panel. Building over the whole universe file let
+    ~200 ineligible names in on any rebuild that followed the nightly full catch-up (intraday
+    they have no fresh bar) and shifted every rank the momentum and HTF models read."""
+    return sorted(filter_context_only_tickers(shared_tickers(eligible_only=True, rebuild=False)))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -233,12 +267,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.tickers:
         tickers = [t.upper() for t in args.tickers]
     else:
-        tickers = sorted(pd.read_csv(UNIVERSE)["ticker"].dropna().astype(str).str.upper().unique())
+        tickers = matrix_universe()
     ctx_4h = _load_context()
     logger.info("building live features for %d tickers since %s ...", len(tickers), max_ts)
     result = build_live_feature_panel_4h(
         tickers=tickers, load_4h_bars=_load_4h_for_panel,
-        load_1d_bars=_load_1d_for_panel, ctx_4h=ctx_4h, since=max_ts,
+        # Today's open and the metadata encodings, as the research build has them. Without
+        # them every live row since 2026-06 had market cap/sector/type/ETF = 0 and the
+        # previous session's gap in its momentum, HTF and Meta inputs (found 2026-12-30).
+        load_1d_bars=SessionOpenDailyLoader(tickers, base=_load_1d_for_panel),
+        ctx_4h=ctx_4h, since=max_ts, ticker_meta=research_ticker_meta(),
     )
     if result.panel.empty:
         print("no new bars to add — matrix already current.")

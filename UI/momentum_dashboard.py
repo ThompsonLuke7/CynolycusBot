@@ -17,7 +17,9 @@ import json
 import logging
 import math
 import os
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -37,6 +39,41 @@ from UI.performance import module_performance
 logger = logging.getLogger(__name__)
 SCAN_TTL = 1800.0  # a full-universe evaluate_now() measured 1018s on 2026-08-24;
                    # the TTL must exceed the build or the cache is stale on arrival.
+SCAN_TIMEOUT_S = 3600.0
+
+
+def scan_picks(top_k: int) -> list[dict]:
+    """One full-universe preview scan (never trades). Minutes of CPU: see run_scan_subprocess."""
+    from strategies.momentum_expansion.live.runner import MomentumLiveRunner
+
+    runner = MomentumLiveRunner(auto_trade=False)  # display only — never trades
+    triggers = runner.evaluate_now() or []
+    return [
+        {"rank": int(t.get("rank", i + 1)), "ticker": t.get("ticker"),
+         "expansion": round(float(t.get("expansion_score", 0) or 0), 3),
+         "trigger": t.get("trigger_rule"), "close": t.get("bar_close")}
+        for i, t in enumerate(triggers[:top_k])
+    ]
+
+
+def run_scan_subprocess(top_k: int) -> list[dict]:
+    """``scan_picks`` in its own process.
+
+    Inside combined_server the scan shares the GIL with the live bar consumers: the
+    2026-12-15 and 12-18 scans ran 49-52 minutes (7 in a subprocess) and the intraday
+    engine fell up to 34 minutes behind, refusing its entries as stale.
+    """
+    with tempfile.TemporaryDirectory(prefix="momentum_scan_") as tmp:
+        out = Path(tmp) / "picks.json"
+        proc = subprocess.run(
+            [sys.executable, "-m", "UI.momentum_dashboard", "--scan-out", str(out), "--top-k", str(int(top_k))],
+            cwd=str(REPO), env={**os.environ, "PYTHONPATH": str(REPO)}, timeout=SCAN_TIMEOUT_S,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+        )
+        if proc.returncode != 0 or not out.exists():
+            tail = "\n".join((proc.stdout or "").splitlines()[-15:])
+            raise RuntimeError(f"scan process exit={proc.returncode}\n{tail}")
+        return json.loads(out.read_text())
 
 
 def _json_safe(o: Any) -> Any:
@@ -116,15 +153,7 @@ class MomentumDashboardApp:
         """One full universe scan, off the request path. Stamped when it ENDS."""
         try:
             try:
-                from strategies.momentum_expansion.live.runner import MomentumLiveRunner
-                runner = MomentumLiveRunner(auto_trade=False)  # display only — never trades
-                triggers = runner.evaluate_now() or []
-                picks = [
-                    {"rank": int(t.get("rank", i + 1)), "ticker": t.get("ticker"),
-                     "expansion": round(float(t.get("expansion_score", 0) or 0), 3),
-                     "trigger": t.get("trigger_rule"), "close": t.get("bar_close")}
-                    for i, t in enumerate(triggers[: self.top_k])
-                ]
+                picks = run_scan_subprocess(self.top_k)
                 out = {"picks": picks, "ts": datetime.now(timezone.utc).isoformat()}
             except Exception as exc:  # noqa: BLE001
                 logger.error("momentum scan failed: %s", exc)
@@ -333,3 +362,19 @@ def make_server(host: str, port: int, app: MomentumDashboardApp) -> MomentumHTTP
     srv.daemon_threads = True
     srv.app = app
     return srv
+
+
+def main() -> int:
+    """Scan worker for ``run_scan_subprocess``: write the top picks as JSON and exit."""
+    import argparse
+
+    ap = argparse.ArgumentParser(description=main.__doc__)
+    ap.add_argument("--scan-out", required=True, type=Path)
+    ap.add_argument("--top-k", type=int, default=10)
+    args = ap.parse_args()
+    args.scan_out.write_text(json.dumps(_json_safe(scan_picks(args.top_k))))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

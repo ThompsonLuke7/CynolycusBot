@@ -106,3 +106,37 @@ def append_session_open(daily: pd.DataFrame | None, open_px: float | None,
     out = pd.concat([daily, row])
     out.index = pd.DatetimeIndex(out.index, name=daily.index.name)
     return out
+
+
+class SessionOpenDailyLoader:
+    """Daily loader that adds today's official open as a partial daily row.
+
+    Training's daily_gap_pct / daily_gap_z_60 use the session's own open; intraday
+    the daily cache has no row for today, so without this the live edge falls back
+    to the previous session's gap. The opens are fetched once, lazily, the first
+    time a ticker's daily bars lack today (so a pre-open pass or a preview scan on
+    a fake panel makes no request). Every other daily feature is correct without
+    it (see feature_matrix_4h._with_live_edge_daily_rows). ``base``: ticker -> daily bars.
+    """
+
+    def __init__(self, tickers, base, fetch=None, day=None):
+        self._tickers = list(tickers)
+        self._base = base
+        self._fetch = fetch or fetch_session_opens
+        self._day = day if day is not None else session_day()
+        self.opens: dict[str, float] | None = None
+
+    def __call__(self, ticker: str) -> pd.DataFrame | None:
+        daily = self._base(ticker)
+        if daily is None or daily.empty:
+            return daily
+        if self.opens is None:
+            try:
+                self.opens = self._fetch(self._tickers)
+            except Exception as exc:  # noqa: BLE001 - degrade to the previous gap
+                logger.warning("session opens unavailable (%s); daily_gap_* use the "
+                               "previous session's gap", exc)
+                self.opens = {}
+            logger.info("session opens for %s: %d/%d tickers",
+                        self._day.date(), len(self.opens), len(self._tickers))
+        return append_session_open(daily, self.opens.get(str(ticker).upper()), self._day)

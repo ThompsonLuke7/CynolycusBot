@@ -186,3 +186,41 @@ def test_spy_frame_is_reused_until_spy_or_context_bars_change(monkeypatch):
     assert b._spy_feature_frame() == "frame2"
     b.append_bar("SPY", _bar(_utc("2026-11-20 14:59")))
     assert b._spy_feature_frame() == "frame3" and calls == ["SPY", "SPY", "SPY"]
+
+
+def _rest(symbols, *stamps):
+    return pd.DataFrame([{"symbol": s, "timestamp": _utc(ts), "open": 2.0, "high": 2.5, "low": 1.5,
+                          "close": 2.0, "volume": 900.0} for s in symbols for ts in stamps])
+
+
+def test_scan_sync_waits_for_the_scored_bucket_and_for_a_quiet_context_etf():
+    """2026-12-28/29: the scan synced at 09:59:59.6 and USO had no 09:30 bar in 84% of rows."""
+    b = _builder()
+    b.append_bar("AAA", _bar(_utc("2026-12-29 09:59"), c=1.0))
+    b.append_bar("USO", _bar(_utc("2026-12-28 15:59"), c=1.0))      # no print yet: older bucket
+    clock = {"t": pd.Timestamp(_utc("2026-12-29 09:59:59"))}
+    asked = []
+
+    def fetch(symbols, start, end):
+        asked.append(symbols)
+        got = ["AAA"] if len(asked) == 1 else symbols               # REST has USO's bar a moment later
+        return _rest(got, "2026-12-29 09:30")
+
+    def sleep(s):
+        clock["t"] += pd.Timedelta(seconds=s)
+
+    st = b.sync_scan_bars(["AAA", "USO"], now_fn=lambda: clock["t"], sleep=sleep, fetch=fetch)
+    bucket = pd.Timestamp(_utc("2026-12-29 09:30"))
+    assert all(pd.Timestamp(b._bars[t][-1]["timestamp"]) == bucket and b._bars[t][-1]["close"] == 2.0
+               for t in ("AAA", "USO"))
+    assert asked == [["AAA", "USO"], ["USO"]] and st["lagging"] == 0 and st["attempts"] == 2
+
+
+def test_scan_sync_gives_up_on_a_name_without_a_bar():
+    b = _builder()
+    b.append_bar("AAA", _bar(_utc("2026-12-29 09:59")))
+    b.append_bar("USO", _bar(_utc("2026-12-28 15:59")))
+    slept = []
+    st = b.sync_scan_bars(["AAA", "USO"], now_fn=lambda: pd.Timestamp(_utc("2026-12-29 10:05")),
+                          sleep=slept.append, fetch=lambda *a: _rest(["AAA"], "2026-12-29 09:30"))
+    assert st["lagging"] == 1 and slept == [3.0, 3.0] and st["error"] is None
